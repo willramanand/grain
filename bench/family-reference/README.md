@@ -86,3 +86,28 @@ runs first in pairs one and four. The candidate runs first in pairs two
 and three. A pair ratio divides candidate median time by starting median
 time. The summary uses the median of all four ratios. This is a separate
 diagnostic for regressions within Grain.
+
+## Recheck vector warps and SuperSimplex
+
+The [warp comparison](../results/warps/README.md) uses the same four-pair
+protocol on ten families. These cover SuperSimplex plus single, independent
+and progressive warps with gradient-grid, SuperSimplex matrix and
+SuperSimplex outer-product displacements. The same driver runs all
+seven shapes. The pinned builds are `424cfb0` and `1e651ed`.
+
+To audit the recorded data and reproduce the tables, run the following commands.
+
+```powershell
+python -B bench/family-reference/progress.py bench/results/warps
+python -B bench/family-reference/classic.py bench/results/warps --suite warps
+python -B bench/family-reference/classic.py bench/results/warps --suite recheck
+```
+
+To collect a new focused sample, copy the two full reports
+`before.json` and `comparison.json` into a separate directory, then run
+the second command with that directory and add
+`--agni .work/pin/bin/agni.exe --cpu 6`. Keep the same compiler and CPU
+for the two revisions. The third command audits a separate confirmation
+run of all shapes for the three families with flagged position cases.
+It accepts the same collection arguments as the second command.
+These commands leave production sources untouched.

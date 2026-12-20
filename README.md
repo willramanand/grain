@@ -11,9 +11,9 @@ Grain is a procedural noise library for Agni. Build a field from generators, tra
 | Repeating textures, RGBA8 and 4D grids | [Run a texture example](docs/fields.md#a-repeating-terrain-texture) |
 | Binary recipes and compatibility | [Read the wire format](docs/recipes.md) |
 | Native C or foreign language access | [Build a shared library](bindings/native/README.md) · [Use the sampler from Python](tools/studio/README.md#use-from-another-process) |
-| Target support and performance | [CPU dispatch](docs/target-support.md) · [Measured workloads](bench/results/streaming/README.md) · [Verification](docs/parity-review.md) |
+| Target support and performance | [CPU dispatch](docs/target-support.md) · [Measured workloads](bench/results/warps/README.md) · [Verification](docs/parity-review.md) |
 
-Grain uses its own gradients, seeds, numerical conventions and recipe format. On the recorded Windows x64 host the two automatic sessions passed 10/10 and 9/10 original grid limits. The smaller AVX2 comparison measures different output fields on equivalent workloads. Against its starting build, Grain took less time in 262 of 273 pooled comparisons. It beat FastNoise2 in 47 pooled comparisons and in 19 across all four passes. Host load varied during measurement. [Explore the results offline](bench/results/streaming/workloads.html) or [read the tables and caveats](bench/results/streaming/README.md).
+Grain uses its own gradients, seeds, numerical conventions and recipe format. On the tested Windows x64 host Grain recorded a lower pooled median time than FastNoise2 in 52 of 273 small AVX2 comparisons. Host load varied. The two libraries produce different fields. The [measurement report](bench/results/warps/README.md) includes a separate alternating-build check for the 70 SuperSimplex and gradient-grid cases. [Explore all timings offline](bench/results/warps/workloads.html) or read the [earlier grid qualification](bench/results/streaming/README.md#original-grid-qualification).
 
 ## Run a first tile
 

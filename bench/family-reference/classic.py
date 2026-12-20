@@ -1,4 +1,4 @@
-"""Recheck classic families in alternating Grain builds using a private family driver."""
+"""Recheck selected families in alternating Grain builds using a private family driver."""
 import argparse
 import csv
 import hashlib
@@ -18,6 +18,14 @@ sys.path.insert(0, str(BENCH))
 import timing
 
 FAMILIES = ("perlin", "simplex", "perlin_fbm", "perlin_ridged")
+WARPS = ("super_simplex",) + tuple(
+    f"{basis}_{mode}"
+    for basis in ("gradient_grid", "super_outer", "super_matrix")
+    for mode in ("warp", "independent", "progressive")
+)
+# All seven shapes of the three families flagged by the warp recheck.
+RECHECK = ("super_outer_warp", "super_outer_progressive", "gradient_grid_progressive")
+SUITES = {"classic": FAMILIES, "warps": WARPS, "recheck": RECHECK}
 ROUNDS = 9
 ORDER = ("before", "after", "after", "before", "after", "before", "before", "after")
 
@@ -30,7 +38,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build(directory, revision, compiler, manifest):
+def build(directory, revision, compiler, manifest, families):
     # Build only from sources recorded by the full run. Never change the checkout.
     if sha(compiler.read_bytes()) != manifest["agni_sha256"]:
         raise ValueError("Compiler differs from paired run")
@@ -50,7 +58,7 @@ def build(directory, revision, compiler, manifest):
     main = driver / "src/main.agni"
     code = main.read_text(encoding="utf8")
     index = code.index("    var two = ArrayList<Work2>")
-    condition = " && ".join(f'id != "{family}"' for family in FAMILIES)
+    condition = " && ".join(f'id != "{family}"' for family in families)
     guard = f"    if ({condition}) {{return ok();}}\n"
     main.write_bytes((code[:index] + guard + code[index:]).encode())
     exe = directory / "classic.exe"
@@ -74,7 +82,7 @@ def summarize(rows, expected):
         times[k][i, r] = ns / (calls * count)
     trials = {(i, r) for i in range(len(ORDER)) for r in range(ROUNDS)}
     if set(times) != set(expected) or any(set(t) != trials for t in times.values()):
-        raise ValueError("Incomplete classic run")
+        raise ValueError("Incomplete focused run")
     results = []
     for k, samples in sorted(times.items()):
         per_pass = [median(samples[i, r] for r in range(ROUNDS)) for i in range(len(ORDER))]
@@ -99,23 +107,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--agni", type=Path)
-    parser.add_argument("--before", default="d450828")
-    parser.add_argument("--after", default="1398527")
+    parser.add_argument("--suite", choices=SUITES, default="classic")
+    parser.add_argument("--before")
+    parser.add_argument("--after")
     parser.add_argument("--cpu", type=int, default=6)
     args = parser.parse_args()
     folder = args.directory
+    families = SUITES[args.suite]
+    before = args.before or ("d450828" if args.suite == "classic" else "424cfb0")
+    after = args.after or ("1398527" if args.suite == "classic" else "1e651ed")
     reports = [json.loads((folder / name).read_bytes())
                for name in ("before.json", "comparison.json")]
     if reports[0]["grain_preflight_by_pass"] != reports[1]["grain_preflight_by_pass"]:
         raise ValueError("Preflight changed across builds")
     expected = {key(row): row["digest"] for row in reports[0]["grain_preflight_by_pass"][0]
-                if row["family"] in FAMILIES}
-    path = folder / "classic-trials.csv"
+                if row["family"] in families}
+    if {k[0] for k in expected} != set(families):
+        raise ValueError("Missing preflight families")
+    path = folder / f"{args.suite}-trials.csv"
     if args.agni:
         with tempfile.TemporaryDirectory() as tmp:
-            exes = {name: build(Path(tmp) / name, revision, args.agni.resolve(), report)
+            exes = {name: build(Path(tmp) / name, revision, args.agni.resolve(), report, families)
                     for name, revision, report in zip(("before", "after"),
-                                                       (args.before, args.after), reports)}
+                                                       (before, after), reports)}
             timing.affinity(os.getpid(), args.cpu, set_mask=True)
             rows = []
             for i, name in enumerate(ORDER):
@@ -126,7 +140,7 @@ def main():
             write(path, rows)
     with path.open(encoding="utf8", newline="") as stream:
         results = summarize(csv.DictReader(stream), expected)
-    write(folder / "classic.csv", results)
+    write(folder / f"{args.suite}.csv", results)
 
 
 if __name__ == "__main__":

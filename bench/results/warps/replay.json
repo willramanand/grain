@@ -1,0 +1,166 @@
+{
+  "measured": "cc26ca08111c7089bd277d5b6a9287bc4a886a307d72adaed90e68592d643e95",
+  "replay": "80f4ea41ee0a0bd399fcc458e768b8b9f262aa8ce84947ef8349f6eb5a295052",
+  "compiler": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+  "source_sha256": {
+    "src\\batches.agni": "878d6c81ac9ba895ee043f1bb24dd93a0df3ed708284b79a3912cdbf7dd88756",
+    "src\\bulk.agni": "ea3ddcb414a0d1b784548c99de293349be003aa53f51e7713cb5360d746989fc",
+    "src\\codec.agni": "f57d3fe8918c3539ae335e690533f822329c15c459f0f990526791268d7af451",
+    "src\\cpu.agni": "6e985a1ccf0988c71ddd7e5618f306ebcad6f74512989ff6aa29006df92ed62b",
+    "src\\domain.agni": "9e5f8edd08331a9c0aa40023fdd6262e391010417e981698a8754eb1d0088302",
+    "src\\evaluate.agni": "e1b199491341ff47df75abf47a6f29e7a1ed4ee68918af1ea2a27829eeab0a90",
+    "src\\generator_vectors.agni": "126c6d7203f70e02867deb473e2f0a0453aae868967465059475a52f588f95f2",
+    "src\\generators.agni": "0483e4b3ea183699440e25e3fae37184cb7f69f172ea60ef86e737eff6a1720f",
+    "src\\kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+    "src\\lib.agni": "76bb90f440da3ed5b10d988939d5b1f89930929021cbabb68c700232483efdab",
+    "src\\limits.agni": "546408b060ee95072f81a6a13f12a8768706db9d0dea992f96653ee307ac68c5",
+    "src\\packets.agni": "0b61bece16cc19c6634e7340306dd5c9a2b399f18cbac6a105646aabeb1b5ebd",
+    "src\\plan.agni": "c2e098f78d2e2db3cf27f1473fc808c765929f77aaa41905d7337c628ed91353",
+    "src\\plane.agni": "583292ba6c2785aa68101f82a4f9934de38aaca021230bf863eb9692d3d8fe79",
+    "src\\program.agni": "fca9c3700871e6cec6146e7e4d1544b4b9334953c81371ff3381838b82b85a75",
+    "src\\recipe.agni": "ff0826936f618052875101a635703df3510792278e8d722ebc8c8919bf6ec46c",
+    "src\\rounded.agni": "f5c70c23e530130a7d988278f07b1710b0acbc9460e0dc6dbc90c6fe4c2f574c",
+    "src\\schedule.agni": "f7dc3b756cf0696779b8a3829775e153f619fcada69855163053897585b5807c",
+    "src\\schedule4.agni": "4db5ecfae8dabe0b902606bd9f43232af554f50d3c6b4ddeff3ee37ac4a691ab",
+    "src\\schedule8.agni": "e55c7af36b05219158a6d0814e701b5517be27fdb8b9a2ed82fed247b06dc1dd",
+    "src\\search.agni": "7060465b91a20e1c68371dd1f959087cc9fe64370df20b149181100615b2c0ec",
+    "src\\simplex.agni": "210f1794fc7f4f48259d6bb545abd4aa7adbdca758b730d601f17e67e08a39f1",
+    "src\\stream.agni": "7f45e7c293de60e28ac1adf5967027eb7f9fbfb6fd71341351e9ed1bc19368f1",
+    "src\\support.agni": "69fe7ca53bf94f6c791ffed123ec0743727f581576f72ad4cd1fc28e83c436a4",
+    "src\\tiles.agni": "248b4eb05f9cc435d5432c8c75f14569398314a9ee0414b1b8c43ccaba791f4e",
+    "src\\volume.agni": "d9626afb18e5bfb6c86cf16d4dc22d3457aa5afca98a2aac97bc9b4710d78090",
+    "src\\wide.agni": "24a84187f157a3519e285a22707a8f030e6f5f7589709850273f1a4c926159f3",
+    "bench\\candidate\\src\\main.agni": "35c42f83dae41aacf944b8358601d01280f26bdc333e8c9d91034f3f4c5f0c5c"
+  },
+  "files_with_different_bytes": [
+    "src\\batches.agni",
+    "src\\bulk.agni",
+    "src\\codec.agni",
+    "src\\cpu.agni",
+    "src\\domain.agni",
+    "src\\evaluate.agni",
+    "src\\generator_vectors.agni",
+    "src\\generators.agni",
+    "src\\kernel.agni",
+    "src\\lib.agni",
+    "src\\limits.agni",
+    "src\\packets.agni",
+    "src\\plan.agni",
+    "src\\plane.agni",
+    "src\\program.agni",
+    "src\\recipe.agni",
+    "src\\rounded.agni",
+    "src\\schedule.agni",
+    "src\\schedule4.agni",
+    "src\\schedule8.agni",
+    "src\\search.agni",
+    "src\\simplex.agni",
+    "src\\stream.agni",
+    "src\\support.agni",
+    "src\\tiles.agni",
+    "src\\volume.agni",
+    "src\\wide.agni",
+    "bench\\candidate\\src\\main.agni"
+  ],
+  "cases": {
+    "P2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "P3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "R3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "T2": {
+      "samples_per_path": 768,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "H2": {
+      "samples_per_path": 867,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "C3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "B2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    }
+  }
+}
