@@ -99,7 +99,10 @@ branches and depend on this compiler and build. The [current evidence](../probes
 of YMM registers addressed through RSP. These counts include arguments
 and locals, omit other addressing modes and cannot identify dynamic
 spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/72f7ca0/probes/evidence.json)
-used the same probe source. A symbol can include different inlined
+had fewer calls. For a comparison with the same consumer, see the
+[qualification trace](../bench/results/row-batches/qualification-probe.json).
+The expanded consumer produced identical instruction and YMM reference
+counts in the procedures below. A symbol can include different inlined
 work between builds. The probe appends a relative address to duplicate
 symbols. Ranges cover both specializations of an AVX2 procedure.
 
@@ -120,22 +123,21 @@ symbols. Ranges cover both specializations of an AVX2 procedure.
 | schedule4::execute | 314 | 314 | 0 | 0 | 0 |
 | schedule8::execute | 910 | 795–1029 | 49 | 14–15 | 25–27 |
 | schedule8::run_octaves | — | 201–209 | — | 18 | 12 |
-| schedule8::grid | 368–398 | 450–549 | 8–35 | 18–36 | 6–20 |
+| schedule8::grid | 368–398 | 458–802 | 8–35 | 34–40 | 8–32 |
 | schedule8::positions | 475–506 | 507–535 | 5–32 | 5–32 | 3–4 |
 
-The simplex grid now includes a separate sparse loop. The [full-group
-comparison](../bench/results/hot-loops/README.md#loop-analysis) follows
-only the relevant branch of the timed executable. Whole-procedure
+The simplex grid includes a separate sparse loop. The [full-group
+comparison](../bench/results/row-batches/README.md#loop-analysis)
+follows the relevant branch of the timed executable. Whole-procedure
 counts above cover the probe executable, including cold paths.
 
 The former executor emitted three sites each for `block8` and
 `perlin3x8`. Each new executor has one `run_octaves` call site.
-The helper has one site for each underlying kernel. Counting both
-procedures gives 32–33 static YMM stores and 37–39 reads through RSP
-per specialization, compared to 49 and 58. This excludes the grid
-and position callers shown separately. The grid caller can now have
-more stores. Portable4 uses XMM registers, so zero YMM accesses say
-nothing about its local memory traffic.
+The helper has one site for each underlying kernel. Adding the two
+procedures excludes the grid and position callers shown separately.
+The grid caller now includes a short-row path for small plans.
+Portable4 uses XMM registers, so zero YMM accesses say nothing about
+its local memory traffic.
 
 No AVX-family mnemonic appeared in the inspected fill, perlin2, block4 or
 fractal2x4 bodies, and no fused multiply-add appeared in the inspected
@@ -227,7 +229,7 @@ requests including debugger effects. Do not add the two series.
 
 * The control requested 16,384 bytes and reallocated to 32,772 bytes.
 * Recipe creation requested 12,096 bytes over 35 runtime allocations.
-  Sixteen preparations requested 18,304 bytes in total, including
+  Seventeen preparations requested 19,552 bytes in total, including
   1,040 bytes per B2 plan. No preparation reallocation was observed.
   These are cumulative request sizes. Peak and retained memory are unmeasured.
 * The probe reused preallocated arrays of 289 and 816 floats. It made
@@ -235,15 +237,19 @@ requests including debugger effects. Do not add the two series.
   cases were Perlin, simplex, six-octave fBm, B2 and clamped B2. The
   volume cases were Perlin, simplex, four-octave fBm and five-octave
   ridged. Both raw and normalized sums ran for fBm, ridged and B2.
-  Each volume plan ran at both 16×3×17 and 17×3×2 to cover depth
+  Each specialized volume plan ran at both 16×3×17 and 17×3×2 to cover depth
   stripes and the shallow fallback. Simplex also ran with x step 16
   at 17×17 and 17×3×2 to exercise direct corner hashing alongside the
   unit-step packed tables. Strict clamped plans covered automatic,
   portable4 and scalar selection. A larger strict 3D graph used the
   second scratch tier. Each round also filled 289 positions for the
   automatic clamped graph, the larger graph and 3D Perlin.
+  Three more calls exercised sparse whole-row simplex hashing at
+  steps 97 and 83, an 8×9 clamped graph and a 7×9×3 clamped graph.
+  The two narrow cases cover full and padded lanes across two full
+  four-row batches and a trailing row.
 * No runtime allocation, reallocation or observed Windows heap request
-  occurred during the 27,000 warm fills or 1,000 rejected B2 short-output
+  occurred during the 30,000 warm fills or 1,000 rejected B2 short-output
   requests. The 288-float error buffer retained every sentinel. These
   measurements cover the stated calls and configuration only.
 * No caller scratch was required. Local AVX2 data arrays occupy

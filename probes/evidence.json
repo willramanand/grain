@@ -967,7 +967,7 @@
       "ymm_stack_reads": 0,
       "ymm_stack_stores": 0
     },
-    "schedule4::execute@24190": {
+    "schedule4::execute@24af0": {
       "calls": {
         "grain_probe!crux_panic": 7,
         "grain_probe!fractal2x4": 1,
@@ -1076,7 +1076,7 @@
       "ymm_stack_reads": 0,
       "ymm_stack_stores": 0
     },
-    "schedule4::grid@23b90": {
+    "schedule4::grid@244f0": {
       "calls": {
         "grain_probe!crux_panic": 7,
         "grain_probe!execute": 1,
@@ -1188,7 +1188,7 @@
       "ymm_stack_reads": 0,
       "ymm_stack_stores": 0
     },
-    "schedule4::positions@24750": {
+    "schedule4::positions@250b0": {
       "calls": {
         "grain_probe!crux_panic": 9,
         "grain_probe!execute": 2,
@@ -1316,7 +1316,7 @@
       "ymm_stack_reads": 27,
       "ymm_stack_stores": 15
     },
-    "schedule8::execute@24f80": {
+    "schedule8::execute@258e0": {
       "calls": {
         "grain_probe!crux_panic": 21,
         "grain_probe!run_octaves": 1
@@ -1388,98 +1388,96 @@
     },
     "schedule8::grid": {
       "calls": {
-        "grain_probe!crux_panic": 11,
-        "grain_probe!execute": 2,
+        "grain_probe!crux_panic": 15,
+        "grain_probe!execute": 3,
         "grain_probe!memset": 1
       },
-      "code_bytes": 2779,
+      "code_bytes": 4220,
       "opcodes": {
-        "add": 25,
+        "add": 30,
         "and": 6,
-        "call": 14,
-        "cmovae": 2,
-        "cmovb": 1,
-        "cmp": 24,
+        "call": 19,
+        "cmovae": 3,
+        "cmovb": 2,
+        "cmp": 60,
         "dec": 1,
-        "inc": 2,
+        "inc": 4,
         "int": 1,
-        "ja": 1,
+        "ja": 4,
         "jb": 8,
-        "jbe": 3,
-        "je": 23,
-        "jmp": 8,
-        "jne": 3,
-        "jo": 6,
-        "js": 8,
-        "lea": 36,
-        "mov": 81,
-        "neg": 1,
-        "nop": 6,
+        "jbe": 6,
+        "je": 44,
+        "jmp": 13,
+        "jne": 9,
+        "jo": 11,
+        "js": 12,
+        "lea": 48,
+        "mov": 115,
+        "nop": 12,
         "or": 4,
         "pop": 8,
         "push": 8,
         "ret": 1,
-        "shl": 2,
+        "shl": 4,
         "shr": 5,
-        "sub": 4,
-        "test": 9,
-        "vaddps": 8,
-        "vaddss": 6,
+        "sub": 8,
+        "test": 7,
+        "vaddps": 10,
+        "vaddss": 11,
         "vandps": 14,
         "vblendvps": 28,
-        "vbroadcastss": 18,
+        "vbroadcastss": 29,
         "vcmpunordss": 28,
-        "vcvtsi2ss": 14,
-        "vextractf128": 3,
-        "vextractps": 6,
-        "vmaxps": 1,
+        "vcvtsi2ss": 21,
+        "vextractf128": 4,
+        "vextractps": 2,
+        "vmaxps": 2,
         "vmaxss": 7,
-        "vminps": 5,
+        "vminps": 7,
         "vminss": 7,
-        "vmovaps": 45,
-        "vmovshdup": 4,
-        "vmovss": 6,
-        "vmovups": 1,
-        "vmulps": 4,
-        "vmulss": 2,
+        "vmovaps": 79,
+        "vmovshdup": 6,
+        "vmovss": 28,
+        "vmovups": 2,
+        "vmulps": 5,
+        "vmulss": 7,
         "vorps": 14,
-        "vshufpd": 4,
-        "vshufps": 4,
-        "vzeroupper": 13,
-        "xor": 6
+        "vshufpd": 6,
+        "vshufps": 5,
+        "vzeroupper": 17,
+        "xor": 10
       },
-      "static_instructions": 549,
-      "ymm_stack_reads": 20,
-      "ymm_stack_stores": 18
+      "static_instructions": 802,
+      "ymm_stack_reads": 32,
+      "ymm_stack_stores": 34
     },
-    "schedule8::grid@208a0": {
+    "schedule8::grid@211a0": {
       "calls": {
         "grain_probe!__chkstk": 1,
-        "grain_probe!crux_panic": 9,
+        "grain_probe!crux_panic": 10,
         "grain_probe!execute": 1
       },
-      "code_bytes": 2335,
+      "code_bytes": 2418,
       "opcodes": {
-        "add": 8,
+        "add": 7,
         "and": 2,
-        "call": 11,
+        "call": 12,
+        "cmovae": 1,
         "cmovb": 1,
-        "cmp": 28,
+        "cmp": 25,
         "dec": 1,
         "inc": 2,
         "int": 1,
         "ja": 1,
-        "jae": 10,
-        "jb": 2,
-        "jbe": 3,
-        "je": 13,
+        "jb": 4,
+        "jbe": 2,
+        "je": 23,
         "jmp": 6,
         "jne": 3,
         "jo": 3,
         "js": 2,
-        "lea": 31,
-        "mov": 63,
-        "neg": 1,
+        "lea": 26,
+        "mov": 66,
         "nop": 7,
         "or": 1,
         "pop": 8,
@@ -1488,7 +1486,7 @@
         "shl": 1,
         "shr": 2,
         "sub": 4,
-        "test": 3,
+        "test": 4,
         "vaddps": 2,
         "vaddss": 3,
         "vandps": 14,
@@ -1497,14 +1495,14 @@
         "vcmpunordss": 28,
         "vcvtsi2ss": 5,
         "vextractf128": 3,
-        "vextractps": 6,
+        "vextractps": 1,
         "vmaxps": 1,
         "vmaxss": 7,
         "vminps": 2,
         "vminss": 7,
-        "vmovaps": 52,
+        "vmovaps": 58,
         "vmovshdup": 4,
-        "vmovss": 6,
+        "vmovss": 17,
         "vmovups": 1,
         "vmulps": 1,
         "vmulss": 2,
@@ -1513,11 +1511,11 @@
         "vshufps": 4,
         "vxorps": 1,
         "vzeroupper": 11,
-        "xor": 5
+        "xor": 4
       },
-      "static_instructions": 450,
-      "ymm_stack_reads": 6,
-      "ymm_stack_stores": 36
+      "static_instructions": 458,
+      "ymm_stack_reads": 8,
+      "ymm_stack_stores": 40
     },
     "schedule8::positions": {
       "calls": {
@@ -1584,7 +1582,7 @@
       "ymm_stack_reads": 4,
       "ymm_stack_stores": 5
     },
-    "schedule8::positions@21c80": {
+    "schedule8::positions@225e0": {
       "calls": {
         "grain_probe!__chkstk": 1,
         "grain_probe!crux_panic": 10,
@@ -1691,7 +1689,7 @@
       "ymm_stack_reads": 12,
       "ymm_stack_stores": 18
     },
-    "schedule8::run_octaves@25f40": {
+    "schedule8::run_octaves@268a0": {
       "calls": {
         "grain_probe!block8": 1,
         "grain_probe!crux_panic": 5,
@@ -2298,6 +2296,7 @@
         1040,
         1248,
         1248,
+        1248,
         4160,
         1248,
         832,
@@ -2332,6 +2331,8 @@
         832,
         1040,
         1040,
+        1248,
+        1248,
         1248,
         1248,
         1248,
@@ -2479,7 +2480,7 @@
     }
   },
   "source_sha256_lf": {
-    "probes/consumer/src/main.agni": "f7afd7648910f92450ac9d3284318f6a216b7b09dc4c3ae8e0ea294b49510853",
+    "probes/consumer/src/main.agni": "c258d1f422a476d6480e5fef8bf851bd6e91981b3a55d46a0f2ae334fb630ac0",
     "src/bulk.agni": "e33f6b4b1a83b7e4512755a454106cc921e9e450d59a8eb0b1d8d8d7f245a25a",
     "src/codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
     "src/cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
@@ -2491,7 +2492,7 @@
     "src/recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
     "src/schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
     "src/schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
-    "src/schedule8.agni": "57090ca530281a4180d671b4776a211da195e7a9b4f59fe61ec6a2684409c390",
+    "src/schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
     "src/simplex.agni": "d0be1212232c0da12bd2784b0978e580f958a6e4aa2d25b5b3f0fc9e7bb27969",
     "src/volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a"
   },

@@ -1,5 +1,7 @@
 # Independent review of the hot loops
 
+This report covers the [first optimization pass](https://github.com/willramanand/grain/tree/4db33b6b89003ca3783180e5c78bf408b897af88). The [subsequent pass](../bench/results/row-batches/README.md) addresses the eight-wide row regression. Use the earlier checkout for the original source, verification logs and probes.
+
 ## FastNoise2 comparison eligibility
 
 I reviewed revision `b7069d2` against the [benchmark contract](../bench/Grain-Benchmark-Kit/contract.json), [Grain runner](../bench/candidate/src/main.agni), [direct C++ runner](../bench/reference/main.cpp) and [earlier mapping](benchmark-review.md#eligibility). The ten primary cases and separate B2 support **W, equivalent work**. This classification covers the fast automatic comparison and the separate strict matched-AVX2 diagnostic. It makes no timing determination. This review covers eligibility and the first Grain-only diagnostic session. I did not run new benchmarks or rebuild the executables for this audit.
