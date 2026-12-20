@@ -1,0 +1,55 @@
+agni 0.9.0 eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9
+. strict format, check and lint passed
+examples\basic strict format, check and lint passed
+examples\showcase strict format, check and lint passed
+tests\oracle strict format, check and lint passed
+probes\consumer strict format, check and lint passed
+probes\workers strict format, check and lint passed
+bench\candidate strict format, check and lint passed
+bench\diagnostics strict format, check and lint passed
+dev Built .\.agni\build\dev\tests\grain-tests.exe
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/bounds.agni ... ok
+program tests/partitions.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/tiles.agni ... ok
+program result: ok. 5 passed; 0 failed; 0 filtered out
+masked Built .\.agni\build\dev\tests\grain-tests.exe (cache hit)
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/bounds.agni ... ok
+program tests/partitions.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/tiles.agni ... ok
+program result: ok. 5 passed; 0 failed; 0 filtered out
+tiles 32, overlapping comparisons 34848, disagreements 0
+density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
+B2 262144 samples, range -1.6114043..1.8328668, scalar 237978700 ns, fused 72697700 ns, materialized 84666800 ns
+B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
+replayed 33153 samples exactly, rejected generator revision 2
+dev oracle passed, 120 rows
+release Built .\.agni\build\release\tests\grain-tests.exe
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/bounds.agni ... ok
+program tests/partitions.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/tiles.agni ... ok
+program result: ok. 5 passed; 0 failed; 0 filtered out
+masked Built .\.agni\build\release\tests\grain-tests.exe (cache hit)
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/bounds.agni ... ok
+program tests/partitions.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/tiles.agni ... ok
+program result: ok. 5 passed; 0 failed; 0 filtered out
+tiles 32, overlapping comparisons 34848, disagreements 0
+density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
+B2 262144 samples, range -1.6114043..1.8328668, scalar 78786800 ns, fused 32349300 ns, materialized 34170700 ns
+B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
+replayed 33153 samples exactly, rejected generator revision 2
+release oracle passed, 120 rows
+
+Verification passed

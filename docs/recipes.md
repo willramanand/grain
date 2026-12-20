@@ -1,0 +1,54 @@
+# Recipe format and preparation
+
+## Persist a field
+
+```agni
+let bytes = try terrain.encode2(.strict);
+let saved = try grain::decode(bytes.as_slice());
+let field = try saved.prepare2(.auto);
+```
+
+See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimension()`, `numerical_profile()`, `prepare2`, `prepare3` and `encode()`. Choosing a different backend does not change the saved profile. A dimension mismatch is an error.
+
+## Native revision 1
+
+All records are packed sequences of **little-endian u32 words**. Floating-point words are exact IEEE binary32 bits. There is no padding, optional trailer, pointer, dispatch mode or cached machine state. The stable identities below cover the [numerical specification](numerics-v1.md). Change the relevant revision if observable behavior changes.
+
+| Byte offset | Header meaning |
+| ---: | --- |
+| 0 | ASCII `GRAN`, integer `0x4e415247` |
+| 4 | Schema 1, including operation tags and parameter layout |
+| 8 | Generator 1, including spatial mixer, gradient choice, interpolation, simplex variants, signed seed bits, octave seed advance, normalization and transform order |
+| 12 | Coordinate revision 1, input units, indexed x-fastest grids, axis order x/y[/z] and separate step and offset operations |
+| 16 | Dimension 2 or 3 |
+| 20 | Strict 0 or fast 1 |
+| 24 | Node count 1–256 |
+| 28 | Result node, equal to the count |
+
+Each **44-byte node** starts at `32 + 44 * (id - 1)`. IDs start at one. Words 0, 1 and 2 are the operation tag and inputs A and B. Words 3–6 are the float parameters p, q, r and s. The final four words are signed i32 octave count, gain bits, lacunarity bits and a normalization flag (0 or 1). For non-fractal operations write exactly 1, 0.5, 2.0 and 1. Unused references and unused parameter words must be zero.
+
+| Tag | Operation | Inputs | Parameters in order |
+| ---: | --- | --- | --- |
+| 1 | Perlin | Domain A | Feature size |
+| 2 | Simplex | Domain A | Feature size |
+| 3 | Perlin fBm | Domain A | Feature size and explicit octave settings |
+| 4 | Ridged Perlin | Domain A | Feature size and explicit octave settings |
+| 5 | Constant | None | Value |
+| 6–9 | Add, multiply, min, max | Scalar A and B | None |
+| 10 | Clamp | Scalar A | Low, high |
+| 11 | Remap | Scalar A | Source low, source high, destination start, destination end |
+| 12 | Coordinate transform | Domain A | Scale, x offset, y offset, z offset |
+
+Domain zero is the original point. Other domain inputs must identify a prior transform. Scalar inputs must identify prior value nodes. Self-references, forward references, unused nodes and a domain result are rejected. Topological order makes cycles impossible. `invalid_graph` reports the offending node and reference. The decoder checks length, revisions and count before allocating the bounded node list. A valid record occupies 76 to 11,296 bytes. The caller handles file size limits before reading an entire untrusted file.
+
+## Execution
+
+The [builder](../src/recipe.agni) interns identical nodes during composition. Its equality key includes both input references, every float bit and the fractal settings. All nodes in one plan use the same dimension, seed context, profile and revision. Applying a transform prepends a domain to every affected leaf. A shifted copy cannot erroneously share the original evaluation.
+
+The [planner](../src/plan.agni) enforces 256 nodes, depth 32 and 4,096 base evaluations per sample. Bounds propagate forward for values and backward for domains. Preparation can reject mathematically safe graphs when the conservative bounds cannot establish safety. The package uses Agni's standard collection allocation policy during construction, preparation and encoding. Heap exhaustion has no promised recoverable error path.
+
+A single leaf or fractal and a two-dimensional fBm plus ridge-times-Perlin expression retain direct kernel parameters. The fused path computes the three branches for the same lane group and stores the combined result. Other shapes use a [bounded schedule](../src/schedule.agni) with slots recycled on the last read. Scalar batches contain up to four points. `describe().scratch_bytes()` reports the size of the local data array, 432 bytes for up to eight simultaneous slots, 12,336 bytes for larger schedules and zero for specializations. Compiler spills, stack frames and caller buffers are separate. No caller workspace is required.
+
+## Frozen example
+
+The [tile recipe](../fixtures/replay/tile.grain) is strict 2D normalized fBm at feature size 46 with six layers. Its [binding](../fixtures/replay/tile.binding) stores three little-endian signed i32 words for seed 1337 and origins −128, −64. The showcase fixes counts 257, 129, steps 1, 1 and offsets 0.75, 0.5. The SHA-256 of all 33,153 little-endian output words is `12f1f582eb689d4b897b121e5ba768a2b48826de6bd296348f0585dd96b9a829`. The [verification script](../tools/verify.py) compares the recipe, binding, preview and output digest before starting the second process. [Negative tests](../tests/recipes.agni) cover every shorter record length, an appended byte, changed revisions, illegal tags, flags, references, dimensions, defaults and depth.
