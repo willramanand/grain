@@ -1,0 +1,63 @@
+module lib;
+
+import std::math;
+import std::slice;
+import kernel;
+import domain;
+pub import domain::{Axis, Backend, Options, Profile, Grid2, Grid3, Range, Error};
+
+pub struct Noise {
+    size: f32;
+}
+pub fn perlin(feature_size: f32): Noise {
+    return { size: feature_size };
+}
+pub struct Field2 {
+    scale: f32;
+    limit: f32;
+}
+
+pub fn Noise.prepare2(self: &Noise, options: Options): Field2 fails Error {
+    if (!self.size.is_finite() || self.size <= 0.0) {
+        return err(.invalid_parameter { node: 0 });
+    }
+    if (options.backend != .auto && options.backend != .scalar) {
+        return err(.unsupported_backend { requested: options.backend });
+    }
+    let scale: f32 = 1.0 / self.size;
+    if (!scale.is_finite()) {
+        return err(.invalid_parameter { node: 0 });
+    }
+    return ok(Field2 { scale: scale, limit: (8388608.0 / scale).min(16777216.0) });
+}
+
+pub fn Field2.sample(self: &Field2, x: f32, y: f32, seed: i32): f32 fails Error {
+    try domain::check_point(x, self.limit, 0);
+    try domain::check_point(y, self.limit, 1);
+    return ok(kernel::perlin2(x * self.scale, y * self.scale, seed));
+}
+
+pub fn Field2.fill_grid(
+    self: &Field2,
+    out: SliceMut<f32>,
+    grid: Grid2,
+    seed: i32
+): Range? fails Error {
+    let box: Grid3 = { x: grid.x, y: grid.y, z: { count: 1 } };
+    try box.validate(out.len(), self.limit);
+    if (out.is_empty()) {
+        return ok(null);
+    }
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    var index: usize = 0;
+    for (y in 0..grid.y.count) {
+        let v = grid.y.at(y) * self.scale;
+        for (x in 0..grid.x.count) {
+            let n = kernel::perlin2(grid.x.at(x) * self.scale, v, seed);
+            out[index] = n;
+            span.include(n);
+            index += 1;
+        }
+    }
+    return ok(span);
+}

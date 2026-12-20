@@ -1,0 +1,66 @@
+module kernel;
+
+import std::math;
+
+pub(pkg) struct Octaves {
+    pub(pkg) count: i32;
+    pub(pkg) scales: f32[16];
+    pub(pkg) amplitudes: f32[16];
+    pub(pkg) divisor: f32;
+    pub(pkg) ridged: bool;
+}
+
+pub(pkg) const X_PRIME: u32 = 0x9E3779B1;
+pub(pkg) const Y_PRIME: u32 = 0x85EBCA77;
+pub(pkg) const Z_PRIME: u32 = 0xC2B2AE3D;
+pub(pkg) const LONG: f32 = 0.9238795325112867;
+pub(pkg) const SHORT: f32 = 0.3826834323650898;
+pub(pkg) const GAIN2: f32 = 1.4142135623730951;
+
+fn mix(code: u32): u32 {
+    let h = (code ^ (code >> 16)) *% 0x7FEB352D;
+    let k = (h ^ (h >> 15)) *% 0x846CA68B;
+    return k ^ (k >> 16);
+}
+
+fn cell2(i: i32, j: i32, seed: i32): u32 {
+    return seed.cast_unsigned() +% (i.cast_unsigned() *% X_PRIME) +% (j.cast_unsigned() *% Y_PRIME);
+}
+
+fn dot2(code: u32, x: f32, y: f32): f32 {
+    let h = mix(code);
+    var a = LONG;
+    var b = SHORT;
+    if ((h & 4) != 0) {
+        a = SHORT;
+        b = LONG;
+    }
+    if ((h & 1) != 0) {
+        a = -a;
+    }
+    if ((h & 2) != 0) {
+        b = -b;
+    }
+    return x * a + y * b;
+}
+
+fn fade(t: f32): f32 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+
+fn blend(a: f32, b: f32, t: f32): f32 => a + t * (b - a);
+
+pub(pkg) fn perlin2(x: f32, y: f32, seed: i32): f32 {
+    let i = x.floor();
+    let j = y.floor();
+    let u = x - i;
+    let v = y - j;
+    let s = fade(u);
+    let base = cell2(i as i32, j as i32, seed); // Checked domain and integral floors.
+    let north = base +% Y_PRIME;
+    let a = blend(dot2(base, u, v), dot2(base +% X_PRIME, u - 1.0, v), s);
+    let b = blend(
+        dot2(north, u, v - 1.0),
+        dot2(north +% X_PRIME, u - 1.0, v - 1.0),
+        s
+    );
+    return blend(a, b, fade(v)) * GAIN2 + 0.0;
+}

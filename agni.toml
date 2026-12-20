@@ -1,0 +1,4 @@
+[package]
+entry = 'src/lib.agni'
+name = 'grain'
+version = '0.1.0'

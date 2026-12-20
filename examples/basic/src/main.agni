@@ -1,0 +1,27 @@
+module main;
+
+import grain;
+
+fn tile(): void fails grain::Error {
+    let hills = grain::perlin(64.0);
+    let field = try hills.prepare2({});
+    var heights: f32[289] = [0.0; 289];
+    let grid = grain::Grid2 {
+        x: { origin: -16, count: 17 },
+        y: { origin: -8, count: 17 }
+    };
+    let span = try field.fill_grid(&mut heights, grid, 1337);
+    let corner = try field.sample(-16.0, -8.0, 1337);
+    assert(heights[0] == corner);
+    if let bounds = span {
+        assert(bounds.min < bounds.max);
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    return match tile() {
+        ok() => 0,
+        err(problem) => problem.exit_code(),
+    };
+}

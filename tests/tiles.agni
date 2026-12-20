@@ -1,0 +1,83 @@
+module tiles;
+
+import grain;
+import std::math;
+
+fn stitch(backend: grain::Backend, step: f32, offset: f32): void fails grain::Error {
+    let recipe = grain::perlin(64.0);
+    let field = try recipe.prepare2({ backend: backend });
+    let y = grain::Axis { origin: -8, count: 17, step: step, offset: offset };
+    let x = grain::Axis { origin: -16, count: 33, step: step, offset: offset };
+    var whole: f32[561] = [0.0; 561];
+    var left: f32[291] = [99.0; 291];
+    var right: f32[289] = [0.0; 289];
+    let seed: i32 = -1729;
+    let span = try field.fill_grid(&mut whole, { x: x, y: y }, seed);
+    var half = x;
+    half.count = 17;
+    var other = half;
+    other.origin = 0;
+    try field.fill_grid(&mut right, { x: other, y: y }, seed);
+    try field.fill_grid(left[1..290], { x: half, y: y }, seed);
+    assert(left[0] == 99.0 && left[290] == 99.0);
+    var lo = whole[0];
+    var hi = lo;
+    for (j in 0..17) {
+        for (i in 0..33) {
+            let n = whole[j * 33 + i];
+            let expected = try field.sample(
+                ((i as f32) - 16.0) * step + offset,
+                ((j as f32) - 8.0) * step + offset,
+                seed
+            );
+            assert(n.to_bits() == expected.to_bits());
+            if (i <= 16) {
+                assert(left[1 + j * 17 + i].to_bits() == n.to_bits());
+            }
+            if (i >= 16) {
+                assert(right[j * 17 + i - 16].to_bits() == n.to_bits());
+            }
+            lo = lo.min(n);
+            hi = hi.max(n);
+        }
+    }
+    if let r = span {
+        assert(r.min == lo && r.max == hi);
+    } else {
+        assert(false);
+    }
+    var guard: f32[1] = [99.0];
+    match field.fill_grid(&mut guard, { x: x, y: y }, seed) {
+        ok(_) => {
+            assert(false);
+        },
+        err(problem) => {
+            match problem {
+                .length { axis, expected, actual } => {
+                    assert(axis == 3 && expected == 561 && actual == 1);
+                },
+                _ => {
+                    assert(false);
+                },
+            }
+        },
+    }
+    assert(guard[0] == 99.0);
+    return ok();
+}
+
+fn main(): i32 {
+    match stitch(.scalar, 1.0, 0.0) {
+        ok() => {},
+        err(problem) => {
+            return problem.exit_code();
+        },
+    }
+    match stitch(.scalar, 0.625, -0.25) {
+        ok() => {},
+        err(problem) => {
+            return problem.exit_code();
+        },
+    }
+    return 0;
+}

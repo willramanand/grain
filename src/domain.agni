@@ -1,0 +1,121 @@
+module domain;
+
+import std::math;
+import std::ops;
+
+pub enum Backend impl Copy, ops::Eq {
+    auto,
+    scalar,
+    portable4,
+    avx2
+}
+pub enum Profile impl Copy, ops::Eq {
+    strict,
+    fast
+}
+pub struct Options impl Copy {
+    pub profile: Profile = .strict;
+    pub backend: Backend = .auto;
+}
+
+pub enum Error impl Copy {
+    invalid_parameter { pub node: usize },
+    unsupported_backend { pub requested: Backend },
+    invalid_axis { pub axis: usize },
+    domain_out_of_range { pub axis: usize },
+    size_overflow,
+    length { pub axis: usize, pub expected: usize, pub actual: usize },
+}
+
+pub struct Range impl Copy {
+    pub min: f32;
+    pub max: f32;
+}
+
+pub(pkg) fn Range.include(self: &mut Range, value: f32) {
+    self.min = self.min.min(value);
+    self.max = self.max.max(value);
+}
+
+pub struct Axis impl Copy {
+    pub origin: i64 = 0;
+    pub count: usize;
+    pub step: f32 = 1.0;
+    pub offset: f32 = 0.0;
+}
+
+pub struct Grid2 impl Copy {
+    pub x: Axis;
+    pub y: Axis;
+}
+pub struct Grid3 impl Copy {
+    pub x: Axis;
+    pub y: Axis;
+    pub z: Axis;
+}
+
+pub(pkg) fn Axis.at(self: &Axis, i: usize): f32 {
+    return ((self.origin + (i as i64)) as f32) * self.step + self.offset; // i is bounded by the validated axis count.
+}
+
+pub(pkg) fn check_point(q: f32, limit: f32, axis: usize): void fails Error {
+    if (!(q >= -limit && q <= limit)) {
+        return err(.domain_out_of_range { axis: axis });
+    }
+    return ok();
+}
+
+pub(pkg) fn Axis.validate(self: &Axis, axis: usize, limit: f32): void fails Error {
+    if (!self.step.is_finite() || self.step <= 0.0 || !self.offset.is_finite()) {
+        return err(.invalid_axis { axis: axis });
+    }
+    if (
+        self.origin < -1048576 || self.origin > 1048576 ||
+            self.count > (1048577 - self.origin) as usize // Origin bounds guarantee a positive difference.
+    ) {
+        return err(.domain_out_of_range { axis: axis });
+    }
+    let first = self.at(0);
+    try check_point(first, limit, axis);
+    if (self.count > 1) {
+        let last = self.at(self.count - 1);
+        try check_point(last, limit, axis);
+        // Two roundings. Keep the step larger than their combined worst-case spacing.
+        let extent = first.max(-first).max(last.max(-last));
+        if (self.step < 1.0e-30 || extent > self.step * 4194304.0) {
+            return err(.domain_out_of_range { axis: axis });
+        }
+    }
+    return ok();
+}
+
+pub(pkg) fn check_length(actual: usize, expected: usize, axis: usize): void fails Error {
+    if (actual != expected) {
+        return err(.length { axis: axis, expected: expected, actual: actual });
+    }
+    return ok();
+}
+
+pub(pkg) fn Grid3.validate(self: &Grid3, length: usize, limit: f32): void fails Error {
+    try self.x.validate(0, limit);
+    try self.y.validate(1, limit);
+    try self.z.validate(2, limit);
+    // The axis bound already limits a plane to less than 2^43 samples.
+    let area = self.x.count * self.y.count;
+    if (self.z.count > 0 && area > 4611686018427387903 / self.z.count) {
+        return err(.size_overflow);
+    }
+    return check_length(length, area * self.z.count, 3);
+}
+
+/// Small nonzero exit codes for command-line consumers.
+pub fn Error.exit_code(self: &Error): i32 {
+    return match self {
+        .invalid_parameter { node: _ } => 1,
+        .unsupported_backend { requested: _ } => 2,
+        .invalid_axis { axis: _ } => 3,
+        .domain_out_of_range { axis: _ } => 4,
+        .size_overflow => 5,
+        .length { axis: _, expected: _, actual: _ } => 6,
+    };
+}

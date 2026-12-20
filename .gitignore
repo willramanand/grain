@@ -1,0 +1,8 @@
+.work/
+.agni/
+build/
+target/
+*.exe
+*.obj
+*.pdb
+__pycache__/
