@@ -1,0 +1,11 @@
+[package]
+name = "grain-native"
+version = "0.1.0"
+entry = "src/lib.agni"
+
+[lib]
+kind = "shared"
+name = "grain"
+
+[dependencies]
+grain = { path = "../.." }

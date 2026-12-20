@@ -75,6 +75,7 @@ def verify_examples(profile, release):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oracle", action="store_true", help="also run full AVX2 host matrix using NumPy")
+    parser.add_argument("--native", action="store_true", help="also build and test the C ABI with CMake and C11")
     args = parser.parse_args()
     if sha(AGNI) != DIGEST or stdlib_digest() != "eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9":
         raise RuntimeError("Unexpected compiler or standard library. See tools/pin.ps1")
@@ -83,7 +84,7 @@ def main():
     run(sys.executable, ROOT / "tools/packets.py", "--check", "--agni", AGNI)
     print("SIMD lattice specializations match the formatted source template")
     packages = [ROOT]
-    for name in ("examples", "tests", "probes", "bench"):
+    for name in ("examples", "tests", "probes", "bench", "bindings"):
         packages.extend(sorted(p.parent for p in (ROOT / name).glob("*/agni.toml")))
     for package in packages:
         verify_package(package)
@@ -110,6 +111,10 @@ def main():
     print("Studio sampler and loopback checks passed")
     print(run("node", "--test", "graph.test.mjs", "interop.test.mjs", cwd=studio))
     print(run(sys.executable, "-m", "unittest", "test_score", cwd=ROOT / "bench/Grain-Benchmark-Kit"))
+    if args.native:
+        run(sys.executable, "-B", ROOT / "bindings/native/build.py", "--agni", AGNI)
+        run(sys.executable, "-B", ROOT / "bindings/tests/check.py")
+        print("C header, linker, handle lifetime and sampler comparisons passed")
     print("Verification passed")
 
 

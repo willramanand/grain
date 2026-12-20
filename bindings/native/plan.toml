@@ -1,0 +1,11 @@
+schema_version=2
+entry_package="native"
+[[packages]]
+id="native"
+root="bindings/native"
+entry="src/lib.agni"
+dependencies={grain="grain"}
+[[packages]]
+id="grain"
+root="."
+entry="src/lib.agni"

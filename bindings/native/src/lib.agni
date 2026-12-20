@@ -1,0 +1,421 @@
+module lib;
+
+import grain as g;
+import std::memory;
+import std::option;
+import std::slice;
+
+c struct GrainAxis {
+    origin: i64;
+    count: usize;
+    step: f32;
+    offset: f32;
+}
+
+c struct GrainSlice {
+    data: (const f32*)?;
+    length: usize;
+}
+
+c struct GrainRange {
+    min: f32;
+    max: f32;
+}
+
+c struct GrainInfo {
+    revision: u32;
+    dimensions: u32;
+    profile: u32;
+    backend: u32;
+    lanes: usize;
+    evaluations: usize;
+    live_slots: usize;
+    scratch_bytes: usize;
+    input_limit: f32;
+    output_bound: f32;
+}
+
+enum Prepared {
+    plane { value: g::Field2 },
+    volume { value: g::Field3 },
+    space { value: g::Field4 }
+}
+
+struct GrainField {
+    prepared: Prepared;
+}
+
+fn GrainField.description(self: &GrainField): g::Description {
+    return match &self.prepared {
+        .plane { value } => value.describe(),
+        .volume { value } => value.describe(),
+        .space { value } => value.describe(),
+    };
+}
+
+fn prepare(data: Slice<u8>, backend: g::Backend): GrainField fails g::Error {
+    let recipe = try g::decode(data);
+    if (recipe.dimension() == 2) {
+        let field = try recipe.prepare2(backend);
+        return ok(GrainField { prepared: .plane { value: move field } });
+    }
+    if (recipe.dimension() == 3) {
+        let field = try recipe.prepare3(backend);
+        return ok(GrainField { prepared: .volume { value: move field } });
+    }
+    let field = try recipe.prepare4(backend);
+    return ok(GrainField { prepared: .space { value: move field } });
+}
+
+const BAD_POINTER: i32 = 12;
+const ALLOCATION: i32 = 13;
+const MAX_SAMPLES: usize = 2305843009213693951;
+
+fn backend_id(backend: g::Backend): u32 {
+    return match backend {
+        .auto => 0,
+        .scalar => 1,
+        .portable4 => 2,
+        .avx2 => 3,
+        .avx512 => 4,
+    };
+}
+
+/// Return the C interface revision, independent of the recipe revision.
+export C fn grain_abi_version(): u32 => 1;
+
+// SAFETY: A non-null status points to a writable int32_t for this call.
+unsafe fn report(status: i32*?, code: i32) {
+    if let ptr = status {
+        /// SAFETY(raw-rw): The caller provides exclusive writable storage.
+        unsafe {
+            ptr.write(code);
+        }
+    }
+}
+
+/// Decode and prepare a recipe. Release the returned handle with grain_destroy.
+/// Backend 0 selects auto, 1 scalar, 2 portable4, 3 AVX2, 4 AVX512F.
+/// SAFETY: recipe contains the declared number of readable bytes. Optional status must be writable.
+export C unsafe fn grain_prepare(
+    recipe: (const u8*)?,
+    bytes: usize,
+    backend: u32,
+    status: i32*?
+): GrainField*? {
+    /// SAFETY(ffi): recipe is borrowed only during decode. The caller owns status.
+    unsafe {
+        if (bytes < 32 || bytes > 14368) {
+            report(status, 9);
+            return null;
+        }
+        let selected: g::Backend = match backend {
+            0 => .auto,
+            1 => .scalar,
+            2 => .portable4,
+            3 => .avx2,
+            4 => .avx512,
+            _ => {
+                report(status, 2);
+                return null;
+            },
+        };
+        if let input = recipe {
+            let data = Slice.from_raw_parts(input, bytes);
+            match prepare(data, selected) {
+                ok(value) => {
+                    if let raw = memory::alloc(
+                        memory::size_of<GrainField>(),
+                        memory::align_of<GrainField>()
+                    ) {
+                        let ptr = memory::transmute<GrainField*>(raw);
+                        ptr.write(move value);
+                        report(status, 0);
+                        return ptr;
+                    }
+                    report(status, ALLOCATION);
+                },
+                err(e) => {
+                    report(status, e.exit_code());
+                },
+            }
+        } else {
+            report(status, BAD_POINTER);
+        }
+    }
+    return null;
+}
+
+/// Release an owned plan. A null pointer is accepted.
+/// SAFETY: The handle is live and exclusively owned. Release it once.
+export C unsafe fn grain_destroy(field: GrainField*?) {
+    if let ptr = field {
+        /// SAFETY(alloc): Take ownership once and free the original allocation with matching layout.
+        unsafe {
+            let owned = ptr.read();
+            memory::free(
+                memory::transmute<u8*>(ptr),
+                memory::size_of<GrainField>(),
+                memory::align_of<GrainField>()
+            );
+            discard move owned;
+        }
+    }
+}
+
+/// Retrieve the immutable prepared plan metadata.
+/// SAFETY: The handle is live. info is writable and disjoint from it.
+export C unsafe fn grain_describe(field: (const GrainField*)?, info: GrainInfo*?): i32 {
+    if let ptr = field {
+        if let dest = info {
+            /// SAFETY(raw-rw): The caller provides a live handle and a separate writable record.
+            unsafe {
+                let p = (*ptr).description();
+                let profile: u32 = if (p.profile == .strict) { 0 } else { 1 };
+                dest.write(
+                    GrainInfo {
+                        revision: p.revision as u32, // Checked revision is 1 or 2.
+                        dimensions: p.dimensions as u32, // Checked prepared dimensions are 2 through 4.
+                        profile: profile,
+                        backend: backend_id(p.backend),
+                        lanes: p.lanes,
+                        evaluations: p.evaluations,
+                        live_slots: p.live_slots,
+                        scratch_bytes: p.scratch_bytes(),
+                        input_limit: p.input_limit,
+                        output_bound: p.output_bound
+                    }
+                );
+            }
+            return 0;
+        }
+    }
+    return BAD_POINTER;
+}
+
+// SAFETY: Span is either null or caller-owned storage outside all other views.
+unsafe fn finish(span: GrainRange*?, values: g::Range?): i32 {
+    if let extrema = values {
+        if let ptr = span {
+            /// SAFETY(raw-rw): Only a successful, nonempty fill publishes extrema.
+            unsafe {
+                ptr.write(GrainRange { min: extrema.min, max: extrema.max });
+            }
+        }
+    }
+    return 0;
+}
+
+fn check_output(out: f32*?, length: usize): i32 {
+    if (length > MAX_SAMPLES) {
+        return 5;
+    }
+    if (length > 0 && out == null) {
+        return BAD_POINTER;
+    }
+    return 0;
+}
+
+fn grid(
+    field: &GrainField,
+    axes: Slice<GrainAxis>,
+    seed: i32,
+    out: SliceMut<f32>
+): g::Range? fails g::Error {
+    var a: g::Axis[4] = [g::Axis { count: 1 }; 4];
+    for (i in 0..axes.len()) {
+        let v = axes[i];
+        a[i] = { origin: v.origin, count: v.count, step: v.step, offset: v.offset };
+    }
+    return match &field.prepared {
+        .plane { value } => value.fill_grid(out, { x: a[0], y: a[1] }, seed),
+        .volume { value } => value.fill_grid(
+            out,
+            { x: a[0], y: a[1], z: a[2] },
+            seed
+        ),
+        .space { value } => value.fill_grid(
+            out,
+            { x: a[0], y: a[1], z: a[2], w: a[3] },
+            seed
+        ),
+    };
+}
+
+/// Fill the x-fastest grid with exactly length samples. Axes are ordered x, y, z, w.
+/// SAFETY: Use a live field and dimensions readable axes. The writable output and
+/// optional span must be disjoint from each other and all inputs.
+export C unsafe fn grain_grid(
+    field: (const GrainField*)?,
+    axes: (const GrainAxis*)?,
+    dimensions: usize,
+    seed: i32,
+    out: f32*?,
+    length: usize,
+    span: GrainRange*?
+): i32 {
+    let code = check_output(out, length);
+    if (code != 0) {
+        return code;
+    }
+    if let ptr = field {
+        if let src = axes {
+            var spare: f32 = 0.0;
+            let base = out.unwrap_or(&raw mut spare);
+            /// SAFETY(ffi): The handle and axes are borrowed for this call. The caller
+            /// owns length writable floats. The local spare anchors an empty slice only.
+            unsafe {
+                if ((*ptr).description().dimensions != dimensions) {
+                    return 11;
+                }
+                let input = Slice.from_raw_parts(src, dimensions);
+                var anchor: u8 = 0;
+                let target = SliceMut.from_raw_parts_mut(&mut anchor, base, length);
+                return match grid(&*ptr, input, seed, target) {
+                    ok(values) => finish(span, values),
+                    err(e) => e.exit_code(),
+                };
+            }
+        }
+    }
+    return BAD_POINTER;
+}
+
+// SAFETY: All active coordinate arrays were checked for length, null and output overlap.
+unsafe fn positions(
+    field: &GrainField,
+    axes: Slice<GrainSlice>,
+    seed: i32,
+    out: SliceMut<f32>
+): g::Range? fails g::Error {
+    let n = out.len();
+    let first = axes[0].data.expect("nonempty x");
+    let second = axes[1].data.expect("nonempty y");
+    /// SAFETY(raw-rw): Callers supply n readable elements per active axis.
+    unsafe {
+        let x = Slice.from_raw_parts(first, n);
+        let y = Slice.from_raw_parts(second, n);
+        return match &field.prepared {
+            .plane { value } => value.fill_positions(out, x, y, seed),
+            .volume { value } => {
+                let third = axes[2].data.expect("nonempty z");
+                return value.fill_positions(
+                    out,
+                    x,
+                    y,
+                    Slice.from_raw_parts(third, n),
+                    seed
+                );
+            },
+            .space { value } => {
+                let third = axes[2].data.expect("nonempty z");
+                let fourth = axes[3].data.expect("nonempty w");
+                return value.fill_positions(
+                    out,
+                    x,
+                    y,
+                    Slice.from_raw_parts(third, n),
+                    Slice.from_raw_parts(fourth, n),
+                    seed
+                );
+            },
+        };
+    }
+}
+
+/// Sample equal-length coordinate arrays in input order. Every array has length values.
+/// SAFETY: Use a live field and dimensions readable descriptors, each with
+/// readable coordinates. Output and optional span must be separate writable storage.
+export C unsafe fn grain_positions(
+    field: (const GrainField*)?,
+    axes: (const GrainSlice*)?,
+    dimensions: usize,
+    seed: i32,
+    out: f32*?,
+    length: usize,
+    span: GrainRange*?
+): i32 {
+    let code = check_output(out, length);
+    if (code != 0) {
+        return code;
+    }
+    if let ptr = field {
+        if let src = axes {
+            /// SAFETY(ffi): The caller supplies a live handle and descriptors. Check
+            /// dimensions and all lengths before borrowing the sample buffers.
+            unsafe {
+                if ((*ptr).description().dimensions != dimensions) {
+                    return 11;
+                }
+                let input = Slice.from_raw_parts(src, dimensions);
+                for (axis in input) {
+                    if (axis.length != length) {
+                        return 6;
+                    }
+                }
+                if (length == 0) {
+                    return 0;
+                }
+                let dest = out.expect("nonempty output");
+                for (axis in input) {
+                    if let data = axis.data {
+                        let a = data.addr();
+                        let b = dest.addr();
+                        if (a.max(b) - a.min(b) < length * 4) {
+                            return BAD_POINTER;
+                        }
+                    } else {
+                        return BAD_POINTER;
+                    }
+                }
+                var anchor: u8 = 0;
+                let target = SliceMut.from_raw_parts_mut(&mut anchor, dest, length);
+                return match positions(&*ptr, input, seed, target) {
+                    ok(values) => finish(span, values),
+                    err(e) => e.exit_code(),
+                };
+            }
+        }
+    }
+    return BAD_POINTER;
+}
+
+/// Fill one XY period from a 4D field with positive steps and no repeated endpoint.
+/// SAFETY: Use a live field. The output and optional span must be writable and disjoint.
+export C unsafe fn grain_tileable(
+    field: (const GrainField*)?,
+    width: usize,
+    height: usize,
+    step_x: f32,
+    step_y: f32,
+    seed: i32,
+    out: f32*?,
+    length: usize,
+    span: GrainRange*?
+): i32 {
+    let code = check_output(out, length);
+    if (code != 0) {
+        return code;
+    }
+    if let ptr = field {
+        let tile = g::Tile2 { width: width, height: height, step_x: step_x, step_y: step_y };
+        var spare: f32 = 0.0;
+        let base = out.unwrap_or(&raw mut spare);
+        /// SAFETY(ffi): Handle and caller-owned sample buffer remain live for the fill.
+        /// The local spare is used only to represent a zero-length output.
+        unsafe {
+            return match &(*ptr).prepared {
+                .space { value } => {
+                    var anchor: u8 = 0;
+                    let target = SliceMut.from_raw_parts_mut(&mut anchor, base, length);
+                    return match value.fill_tileable(target, tile, seed) {
+                        ok(values) => finish(span, values),
+                        err(e) => e.exit_code(),
+                    };
+                },
+                _ => 11,
+            };
+        }
+    }
+    return BAD_POINTER;
+}
