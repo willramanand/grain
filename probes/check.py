@@ -1,5 +1,6 @@
 """Run the isolated probe programs and inspect the Windows release image with CDB."""
 import argparse
+import hashlib
 from collections import Counter
 import json
 from pathlib import Path
@@ -82,36 +83,88 @@ def allocations(cdb):
     return events
 
 
-def codegen(cdb, function):
-    log = run(cdb, "-y", ".", "-c", f"x grain_probe!*; u grain_probe!{function} L700; q",
-              IMAGE.name, cwd=IMAGE.parent)
-    # Bound each symbol by the next function in this image. CDB's uf may
-    # include adjacent functions and lose labels for inlined sites.
-    symbols = {name: int(addr.replace(chr(96), ""), 16)
-               for addr, name in re.findall(r"^(\w+\x60\w+) grain_probe!(\S+) \(", log, re.M)}
-    lo = symbols[function]
-    hi = min(address for address in symbols.values() if address > lo)
-    ops = {}
-    for addr, op, args in re.findall(r"^(\w+\x60\w+) [0-9a-f]+ +(\w+) *(.*)$", log, re.M):
-        address = int(addr.replace(chr(96), ""), 16)
-        if lo <= address < hi and op != "int":
-            ops[address] = (op, args)
-    if not ops or max(ops) + 32 < hi:
-        raise RuntimeError(f"Incomplete disassembly for {function}")
+def image_base(log):
+    address = re.search(r"^ModLoad: (\w+\x60\w+) \S+\s+.*grain-probe\.exe", log, re.M)
+    if address is None:
+        raise RuntimeError("CDB did not load grain-probe.exe")
+    return int(address[1].replace("`", ""), 16)
+
+
+def inspect_symbol(cdb, offset, size, name):
+    # Several modules have their own grid function. Disassemble by relative
+    # address, resolve the source file from line records and use the exact
+    # procedure size from this build's debug symbols.
+    body = f"u grain_probe+{offset:#x} grain_probe+{offset + size - 1:#x}"
+    log = run(cdb, "-y", ".", "-lines", "-c", f"{body}; q", IMAGE.name, cwd=IMAGE.parent)
+    source = re.search(r"^grain_probe!\w+ \[.*[\\/](\w+)\.agni @ \d+\]:", log, re.M)
+    if source is None:
+        raise RuntimeError(f"Missing source location for {name}")
+    lo = image_base(log) + offset
+    cursor = lo
     calls = Counter()
     opcodes = Counter()
     stores = 0
-    for op, args in ops.values():
+    for addr, raw, op, args in re.findall(
+            r"^(\w+\x60\w+) ([0-9a-f]+) +(\w+) *(.*)$", log, re.M):
+        address = int(addr.replace("`", ""), 16)
+        if not lo <= address < lo + size:
+            continue
+        if address != cursor:
+            raise RuntimeError(f"Gap at {cursor - lo:#x} in {name}")
+        cursor += len(raw) // 2
         opcodes[op] += 1
         if op == "call":
             calls[args.split()[0]] += 1
         if "ymmword ptr [rsp" in args.split(",")[0]:
             stores += 1
-    return {
-        "static_instructions": len(ops),
+    if cursor != lo + size:
+        raise RuntimeError(f"Incomplete disassembly for {name}, got {cursor-lo} of {size} bytes")
+    return f"{source[1]}::{name}", {
+        "code_bytes": size,
+        "static_instructions": sum(opcodes.values()),
         "calls": calls,
         "ymm_stack_stores": stores,
         "opcodes": opcodes,
+    }
+
+
+def codegen(cdb):
+    symbols = run(cdb, "-y", ".", "-c", "x /v grain_probe!*; q", IMAGE.name, cwd=IMAGE.parent)
+    base = image_base(symbols)
+    names = {
+        "grid", "grid8", "evaluate8", "block8", "fractal2x8", "block4",
+        "fractal2x4", "fill", "perlin2", "branch", "octave", "accumulate",
+        "interpolate", "ramp", "face", "corner", "combine", "volume", "plane",
+        "block2", "block3", "corner2", "corner3", "evaluate2", "evaluate3",
+        "table2", "table3", "encode3", "start2", "start3",
+    }
+    report = {}
+    for addr, length, name in re.findall(
+            r"^prv func +(\w+\x60\w+) +([0-9a-f]+) grain_probe!(\w+) ", symbols, re.M):
+        if name not in names:
+            continue
+        offset = int(addr.replace("`", ""), 16) - base
+        key, stats = inspect_symbol(cdb, offset, int(length, 16), name)
+        report[key] = stats
+    baseline = {"bulk::fill", "cpu::block4", "cpu::fractal2x4", "kernel::perlin2"}
+    required = baseline | {"plane::grid", "volume::grid", "simplex::grid", "bulk::grid8"}
+    if missing := required.difference(report):
+        raise RuntimeError(f"Missing procedure evidence: {sorted(missing)}")
+    for name, stats in report.items():
+        for op in stats["opcodes"]:
+            if op.startswith(("vfm", "vfnm")):
+                raise RuntimeError(f"Unexpected fused operation {op} in {name}")
+            if name in baseline and op.startswith("v"):
+                raise RuntimeError(f"Unexpected vector extension {op} in {name}")
+    return report
+
+
+def source_hashes():
+    sources = [*sorted((ROOT / "src").glob("*.agni")), CONSUMER / "src/main.agni"]
+    return {
+        path.relative_to(ROOT).as_posix():
+        hashlib.sha256(path.read_text(encoding="utf-8").encode()).hexdigest()
+        for path in sources
     }
 
 
@@ -123,13 +176,17 @@ def main():
     parser.add_argument("--skip-debugger", action="store_true")
     args = parser.parse_args()
     agni = args.agni.resolve()
+    report = {
+        "version": run(agni, "--version").strip(),
+        "expected_rejections": EXPECTED,
+        "source_sha256_lf": source_hashes(),
+    }
     probe(agni)
-    report = {"version": run(agni, "--version").strip(), "expected_rejections": EXPECTED}
     if not args.skip_debugger:
         report["requested_bytes_by_event"] = allocations(args.cdb.resolve())
-        functions = ("grid8", "evaluate8", "block8", "fractal2x8", "block4", "fractal2x4",
-                     "fill", "perlin2")
-        report["inspection"] = {f: codegen(args.cdb.resolve(), f) for f in functions}
+        report["inspection"] = codegen(args.cdb.resolve())
+    if source_hashes() != report["source_sha256_lf"]:
+        raise RuntimeError("Library or probe source changed during measurement")
     print(json.dumps(report, indent=2, sort_keys=True))
 
 
