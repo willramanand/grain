@@ -1,0 +1,831 @@
+module batches;
+
+import std::math;
+@target::arch("x86_64")
+import std::arch;
+import domain::{Range, Grid4};
+import plan::Plan;
+import program::{Program, CAPACITY};
+import cpu;
+import packets;
+@target::arch("x86_64")
+import simplex;
+@target::arch("x86_64")
+import wide;
+import evaluate;
+import generator_vectors;
+
+// Run each instruction across a packet before moving to the next one.
+// Irregular distance searches and transcendental operations execute
+// independently in each lane. The surrounding arithmetic stays packed.
+fn execute4(p: &Program, work: SliceMut<f32x4>, root: i32, out: &mut f32x4) {
+    var state: evaluate::State[4] = [evaluate::State {}; 4];
+    for (n in p.code.as_slice()) {
+        let ids = n.src;
+        let a = work[ids[0]];
+        let b = work[ids[1]];
+        let c = work[ids[2]];
+        let d = work[ids[3]];
+        let seed = root +% n.seed;
+        let p0 = n.args[0];
+        let p1 = n.args[1];
+        var result = f32x4.splat(0.0);
+        if (n.op == .perlin && n.dim < 4) {
+            if (n.dim == 2) {
+                result = cpu::block4(a, b, seed);
+            } else {
+                result = cpu::perlin3x4(a, b, c, seed);
+            }
+        } else if (
+            (n.op == .simplex && n.dim < 4) || (n.op == .continuous && n.dim == 2)
+        ) {
+            if (n.dim == 2) {
+                result = cpu::simplex2x4(a, b, seed);
+            } else {
+                result = cpu::simplex3x4(a, b, c, seed);
+            }
+        } else {
+            match n.op {
+                .perlin => {
+                    let pos: f32x4[4] = [a, b, c, d];
+                    packets::perlin4(&pos, seed, &mut result);
+                },
+                .simplex | .continuous => {
+                    let pos: f32x4[4] = [a, b, c, d];
+                    packets::simplex4(
+                        &pos,
+                        n.dim,
+                        seed,
+                        n.op == .continuous,
+                        &mut result
+                    );
+                },
+                .signed_sqrt => {
+                    let root_mag = a.abs().sqrt();
+                    result = a.lanes_lt(f32x4.splat(0.0)).select(-root_mag, root_mag);
+                },
+                .normalize_fade => {
+                    let equal = b.lanes_eq(c);
+                    let span = equal.select(f32x4.splat(1.0), c - b);
+                    let t = (a.max(b.min(c)).min(b.max(c)) - b) / span;
+                    result = equal.select(f32x4.splat(0.5), t);
+                },
+                .fade_curve => {
+                    let t = a.max(f32x4.splat(0.0)).min(f32x4.splat(1.0));
+                    if (n.integer == 0) {
+                        result = t;
+                    } else if (n.integer == 1) {
+                        result = (t * t * (3.0 - 2.0 * t)).min(f32x4.splat(1.0));
+                    } else {
+                        result = (t * t * t * (t * (t * 6.0 - 15.0) + 10.0)).min(
+                            f32x4.splat(1.0)
+                        );
+                    }
+                },
+                .white => {
+                    result = generator_vectors::white4(a, b, c, d, n.dim, seed);
+                },
+                .value => {
+                    result = generator_vectors::value4(a, b, c, d, n.dim, seed);
+                },
+                .checkerboard => {
+                    result = generator_vectors::checkerboard4(a, b, c, d, n.dim, seed);
+                },
+                .gradient | .distance => {
+                    for (axis in 0..n.dim) {
+                        let coord = work[ids[axis]];
+                        if (n.op == .gradient) {
+                            result += coord * n.args[axis];
+                        } else {
+                            let delta = coord - n.args[axis];
+                            match n.integer {
+                                2 => {
+                                    result += delta.abs();
+                                },
+                                3 => {
+                                    result += delta.abs() + delta * delta;
+                                },
+                                4 => {
+                                    result = result.max(delta.abs());
+                                },
+                                _ => {
+                                    result += delta * delta;
+                                },
+                            }
+                        }
+                    }
+                    if (n.op == .distance && (n.integer == 0 || n.integer == 5)) {
+                        result = result.sqrt();
+                    }
+                },
+                .constant => {
+                    result = f32x4.splat(p0);
+                },
+                .affine => {
+                    result = a * p0 + p1;
+                },
+                .add => {
+                    result = a + b;
+                },
+                .subtract => {
+                    result = a - b;
+                },
+                .multiply => {
+                    result = a * b;
+                },
+                .divide => {
+                    result = a / b;
+                },
+                .integer_power => {
+                    result = f32x4.splat(1.0);
+                    for (_i in 0..n.integer) {
+                        result = result * a;
+                    }
+                },
+                .minimum => {
+                    result = a.min(b);
+                },
+                .maximum => {
+                    result = a.max(b);
+                },
+                .clamp => {
+                    result = a.max(f32x4.splat(p0)).min(f32x4.splat(p1));
+                },
+                .absolute => {
+                    result = a.abs();
+                },
+                .remap => {
+                    result = (a - p0) / (p1 - p0) * (n.args[3] - n.args[2]) + n.args[2];
+                },
+                .blend => {
+                    let t = c.max(f32x4.splat(0.0)).min(f32x4.splat(1.0));
+                    let mid = (a + t * (b - a)).min(a.max(b)).max(a.min(b));
+                    result = t.lanes_ge(f32x4.splat(1.0)).select(b, mid);
+                },
+                .smooth_min | .smooth_max => {
+                    let t = (1.0 - (a - b).abs() / p0).max(f32x4.splat(0.0));
+                    let delta = t * t * (0.25 * p0);
+                    if (n.op == .smooth_min) {
+                        result = a.min(b) - delta;
+                    } else {
+                        result = a.max(b) + delta;
+                    }
+                },
+                _ => {
+                    for (lane in 0..4) {
+                        result[lane] = evaluate::apply(
+                            *n,
+                            [a[lane], b[lane], c[lane], d[lane]],
+                            seed,
+                            &mut state[lane]
+                        );
+                    }
+                },
+            }
+        }
+        work[n.dest] = result + 0.0;
+    }
+    *out = work[p.output] + 0.0;
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
+    var state: evaluate::State[8] = [evaluate::State {}; 8];
+    for (n in p.code.as_slice()) {
+        let ids = n.src;
+        let a = work[ids[0]];
+        let b = work[ids[1]];
+        let c = work[ids[2]];
+        let d = work[ids[3]];
+        let seed = root +% n.seed;
+        let p0 = n.args[0];
+        let p1 = n.args[1];
+        var result = f32x8.splat(0.0);
+        if (n.op == .perlin && n.dim < 4) {
+            if (n.dim == 2) {
+                cpu::block8(&a, &b, seed, &mut result);
+            } else {
+                cpu::perlin3x8(&a, &b, &c, seed, &mut result);
+            }
+        } else if (
+            (n.op == .simplex && n.dim < 4) || (n.op == .continuous && n.dim == 2)
+        ) {
+            if (n.dim == 2) {
+                simplex::block2(&a, &b, seed, &mut result);
+            } else {
+                simplex::block3(&a, &b, &c, seed, &mut result);
+            }
+        } else {
+            match n.op {
+                .perlin => {
+                    let pos: f32x8[4] = [a, b, c, d];
+                    packets::perlin8(&pos, seed, &mut result);
+                },
+                .simplex | .continuous => {
+                    let pos: f32x8[4] = [a, b, c, d];
+                    packets::simplex8(
+                        &pos,
+                        n.dim,
+                        seed,
+                        n.op == .continuous,
+                        &mut result
+                    );
+                },
+                .signed_sqrt => {
+                    let root_mag = a.abs().sqrt();
+                    result = a.lanes_lt(f32x8.splat(0.0)).select(-root_mag, root_mag);
+                },
+                .normalize_fade => {
+                    let equal = b.lanes_eq(c);
+                    let span = equal.select(f32x8.splat(1.0), c - b);
+                    let t = (a.max(b.min(c)).min(b.max(c)) - b) / span;
+                    result = equal.select(f32x8.splat(0.5), t);
+                },
+                .fade_curve => {
+                    let t = a.max(f32x8.splat(0.0)).min(f32x8.splat(1.0));
+                    if (n.integer == 0) {
+                        result = t;
+                    } else if (n.integer == 1) {
+                        result = (t * t * (3.0 - 2.0 * t)).min(f32x8.splat(1.0));
+                    } else {
+                        result = (t * t * t * (t * (t * 6.0 - 15.0) + 10.0)).min(
+                            f32x8.splat(1.0)
+                        );
+                    }
+                },
+                .white => {
+                    generator_vectors::white8(
+                        &a,
+                        &b,
+                        &c,
+                        &d,
+                        n.dim,
+                        seed,
+                        &mut result
+                    );
+                },
+                .value => {
+                    generator_vectors::value8(
+                        &a,
+                        &b,
+                        &c,
+                        &d,
+                        n.dim,
+                        seed,
+                        &mut result
+                    );
+                },
+                .checkerboard => {
+                    generator_vectors::checkerboard8(
+                        &a,
+                        &b,
+                        &c,
+                        &d,
+                        n.dim,
+                        seed,
+                        &mut result
+                    );
+                },
+                .gradient | .distance => {
+                    for (axis in 0..n.dim) {
+                        let coord = work[ids[axis]];
+                        if (n.op == .gradient) {
+                            result += coord * n.args[axis];
+                        } else {
+                            let delta = coord - n.args[axis];
+                            match n.integer {
+                                2 => {
+                                    result += delta.abs();
+                                },
+                                3 => {
+                                    result += delta.abs() + delta * delta;
+                                },
+                                4 => {
+                                    result = result.max(delta.abs());
+                                },
+                                _ => {
+                                    result += delta * delta;
+                                },
+                            }
+                        }
+                    }
+                    if (n.op == .distance && (n.integer == 0 || n.integer == 5)) {
+                        result = result.sqrt();
+                    }
+                },
+                .constant => {
+                    result = f32x8.splat(p0);
+                },
+                .affine => {
+                    result = a * p0 + p1;
+                },
+                .add => {
+                    result = a + b;
+                },
+                .subtract => {
+                    result = a - b;
+                },
+                .multiply => {
+                    result = a * b;
+                },
+                .divide => {
+                    result = a / b;
+                },
+                .integer_power => {
+                    result = f32x8.splat(1.0);
+                    for (_i in 0..n.integer) {
+                        result = result * a;
+                    }
+                },
+                .minimum => {
+                    result = a.min(b);
+                },
+                .maximum => {
+                    result = a.max(b);
+                },
+                .clamp => {
+                    result = a.max(f32x8.splat(p0)).min(f32x8.splat(p1));
+                },
+                .absolute => {
+                    result = a.abs();
+                },
+                .remap => {
+                    result = (a - p0) / (p1 - p0) * (n.args[3] - n.args[2]) + n.args[2];
+                },
+                .blend => {
+                    let t = c.max(f32x8.splat(0.0)).min(f32x8.splat(1.0));
+                    let mid = (a + t * (b - a)).min(a.max(b)).max(a.min(b));
+                    result = t.lanes_ge(f32x8.splat(1.0)).select(b, mid);
+                },
+                .smooth_min | .smooth_max => {
+                    let t = (1.0 - (a - b).abs() / p0).max(f32x8.splat(0.0));
+                    let delta = t * t * (0.25 * p0);
+                    if (n.op == .smooth_min) {
+                        result = a.min(b) - delta;
+                    } else {
+                        result = a.max(b) + delta;
+                    }
+                },
+                _ => {
+                    for (lane in 0..8) {
+                        result[lane] = evaluate::apply(
+                            *n,
+                            [a[lane], b[lane], c[lane], d[lane]],
+                            seed,
+                            &mut state[lane]
+                        );
+                    }
+                },
+            }
+        }
+        work[n.dest] = result + 0.0;
+    }
+    *out = work[p.output] + 0.0;
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx512f")
+fn execute16(p: &Program, work: SliceMut<f32x16>, root: i32, out: &mut f32x16) {
+    var state: evaluate::State[16] = [evaluate::State {}; 16];
+    for (n in p.code.as_slice()) {
+        let ids = n.src;
+        let a = work[ids[0]];
+        let b = work[ids[1]];
+        let c = work[ids[2]];
+        let d = work[ids[3]];
+        let seed = root +% n.seed;
+        let p0 = n.args[0];
+        let p1 = n.args[1];
+        var result = f32x16.splat(0.0);
+        if (n.op == .perlin && n.dim < 4) {
+            if (n.dim == 2) {
+                wide::perlin2(&a, &b, seed, &mut result);
+            } else {
+                wide::perlin3(&a, &b, &c, seed, &mut result);
+            }
+        } else if (
+            (n.op == .simplex && n.dim < 4) || (n.op == .continuous && n.dim == 2)
+        ) {
+            if (n.dim == 2) {
+                wide::simplex2(&a, &b, seed, &mut result);
+            } else {
+                wide::simplex3(&a, &b, &c, seed, &mut result);
+            }
+        } else {
+            match n.op {
+                .perlin => {
+                    let pos: f32x16[4] = [a, b, c, d];
+                    packets::perlin16(&pos, seed, &mut result);
+                },
+                .simplex | .continuous => {
+                    let pos: f32x16[4] = [a, b, c, d];
+                    packets::simplex16(
+                        &pos,
+                        n.dim,
+                        seed,
+                        n.op == .continuous,
+                        &mut result
+                    );
+                },
+                .signed_sqrt => {
+                    let root_mag = a.abs().sqrt();
+                    result = a.lanes_lt(f32x16.splat(0.0)).select(-root_mag, root_mag);
+                },
+                .normalize_fade => {
+                    let equal = b.lanes_eq(c);
+                    let span = equal.select(f32x16.splat(1.0), c - b);
+                    let t = (a.max(b.min(c)).min(b.max(c)) - b) / span;
+                    result = equal.select(f32x16.splat(0.5), t);
+                },
+                .fade_curve => {
+                    let t = a.max(f32x16.splat(0.0)).min(f32x16.splat(1.0));
+                    if (n.integer == 0) {
+                        result = t;
+                    } else if (n.integer == 1) {
+                        result = (t * t * (3.0 - 2.0 * t)).min(f32x16.splat(1.0));
+                    } else {
+                        result = (t * t * t * (t * (t * 6.0 - 15.0) + 10.0)).min(
+                            f32x16.splat(1.0)
+                        );
+                    }
+                },
+                .white => {
+                    wide::white16(&a, &b, &c, &d, n.dim, seed, &mut result);
+                },
+                .value => {
+                    wide::value16(&a, &b, &c, &d, n.dim, seed, &mut result);
+                },
+                .checkerboard => {
+                    wide::checkerboard16(&a, &b, &c, &d, n.dim, seed, &mut result);
+                },
+                .gradient | .distance => {
+                    for (axis in 0..n.dim) {
+                        let coord = work[ids[axis]];
+                        if (n.op == .gradient) {
+                            result += coord * n.args[axis];
+                        } else {
+                            let delta = coord - n.args[axis];
+                            match n.integer {
+                                2 => {
+                                    result += delta.abs();
+                                },
+                                3 => {
+                                    result += delta.abs() + delta * delta;
+                                },
+                                4 => {
+                                    result = result.max(delta.abs());
+                                },
+                                _ => {
+                                    result += delta * delta;
+                                },
+                            }
+                        }
+                    }
+                    if (n.op == .distance && (n.integer == 0 || n.integer == 5)) {
+                        result = result.sqrt();
+                    }
+                },
+                .constant => {
+                    result = f32x16.splat(p0);
+                },
+                .affine => {
+                    result = a * p0 + p1;
+                },
+                .add => {
+                    result = a + b;
+                },
+                .subtract => {
+                    result = a - b;
+                },
+                .multiply => {
+                    result = a * b;
+                },
+                .divide => {
+                    result = a / b;
+                },
+                .integer_power => {
+                    result = f32x16.splat(1.0);
+                    for (_i in 0..n.integer) {
+                        result = result * a;
+                    }
+                },
+                .minimum => {
+                    result = a.min(b);
+                },
+                .maximum => {
+                    result = a.max(b);
+                },
+                .clamp => {
+                    result = a.max(f32x16.splat(p0)).min(f32x16.splat(p1));
+                },
+                .absolute => {
+                    result = a.abs();
+                },
+                .remap => {
+                    result = (a - p0) / (p1 - p0) * (n.args[3] - n.args[2]) + n.args[2];
+                },
+                .blend => {
+                    let t = c.max(f32x16.splat(0.0)).min(f32x16.splat(1.0));
+                    let mid = (a + t * (b - a)).min(a.max(b)).max(a.min(b));
+                    result = t.lanes_ge(f32x16.splat(1.0)).select(b, mid);
+                },
+                .smooth_min | .smooth_max => {
+                    let t = (1.0 - (a - b).abs() / p0).max(f32x16.splat(0.0));
+                    let delta = t * t * (0.25 * p0);
+                    if (n.op == .smooth_min) {
+                        result = a.min(b) - delta;
+                    } else {
+                        result = a.max(b) + delta;
+                    }
+                },
+                _ => {
+                    for (lane in 0..16) {
+                        result[lane] = evaluate::apply(
+                            *n,
+                            [a[lane], b[lane], c[lane], d[lane]],
+                            seed,
+                            &mut state[lane]
+                        );
+                    }
+                },
+            }
+        }
+        work[n.dest] = result + 0.0;
+    }
+    *out = work[p.output] + 0.0;
+}
+
+// A cursor uses the same integer grid indices for all backends. The
+// positions entry takes contiguous slices, and both entries pad the
+// last packet with its last point so reductions see no extra extrema.
+struct Cursor {
+    grid: Grid4;
+    x: usize = 0;
+    y: usize = 0;
+    z: usize = 0;
+    w: usize = 0;
+}
+fn advance(c: &mut Cursor): f32[4] {
+    let point: f32[4] = [
+        c.grid.x.at(c.x),
+        c.grid.y.at(c.y),
+        c.grid.z.at(c.z),
+        c.grid.w.at(c.w)
+    ];
+    c.x += 1;
+    if (c.x == c.grid.x.count) {
+        c.x = 0;
+        c.y += 1;
+        if (c.y == c.grid.y.count) {
+            c.y = 0;
+            c.z += 1;
+            if (c.z == c.grid.z.count) {
+                c.z = 0;
+                c.w += 1;
+            }
+        }
+    }
+    return point;
+}
+fn run1(
+    p: &Program,
+    out: SliceMut<f32>,
+    grid: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    var cur = Cursor { grid: grid };
+    var work: f32[CAPACITY] = [0.0; CAPACITY];
+    var start: usize = 0;
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    while (start < out.len()) {
+        let pos: f32[4] = if (xs.is_empty()) {
+            advance(&mut cur)
+        } else {
+            [xs[start], ys[start], zs[start], ws[start]]
+        };
+        let v = evaluate::run(p, &mut work, pos, seed);
+        out[start] = v;
+        span.include(v);
+        start += 1;
+    }
+    return span;
+}
+fn run4(
+    p: &Program,
+    out: SliceMut<f32>,
+    grid: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    var cur = Cursor { grid: grid };
+    var work: f32x4[CAPACITY] = [f32x4.splat(0.0); CAPACITY];
+    var start: usize = 0;
+    var lo = f32x4.splat(3.4028234e38);
+    var hi = -lo;
+    while (start < out.len()) {
+        let count = (out.len() - start).min(4);
+        if (!xs.is_empty() && count == 4) {
+            work[0] = f32x4.load(xs, start);
+            work[1] = f32x4.load(ys, start);
+            work[2] = f32x4.load(zs, start);
+            work[3] = f32x4.load(ws, start);
+        } else {
+            var pos: f32[4] = [0.0; 4];
+            for (lane in 0..4) {
+                if (lane < count) {
+                    let j = start + lane;
+                    if (xs.is_empty()) {
+                        pos = advance(&mut cur);
+                    } else {
+                        pos = [xs[j], ys[j], zs[j], ws[j]];
+                    }
+                }
+                for (axis in 0..4) {
+                    work[axis][lane] = pos[axis];
+                }
+            }
+        }
+        var result = f32x4.splat(0.0);
+        execute4(p, &mut work, seed, &mut result);
+        if (count == 4) {
+            result.store(out[..], start);
+        } else {
+            for (lane in 0..count) {
+                out[start + lane] = result[lane];
+            }
+        }
+        lo = lo.min(result);
+        hi = hi.max(result);
+        start += count;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn run8(
+    p: &Program,
+    out: SliceMut<f32>,
+    grid: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    var cur = Cursor { grid: grid };
+    var work: f32x8[CAPACITY] = [f32x8.splat(0.0); CAPACITY];
+    var start: usize = 0;
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    while (start < out.len()) {
+        let count = (out.len() - start).min(8);
+        if (!xs.is_empty() && count == 8) {
+            work[0] = f32x8.load(xs, start);
+            work[1] = f32x8.load(ys, start);
+            work[2] = f32x8.load(zs, start);
+            work[3] = f32x8.load(ws, start);
+        } else {
+            var pos: f32[4] = [0.0; 4];
+            for (lane in 0..8) {
+                if (lane < count) {
+                    let j = start + lane;
+                    if (xs.is_empty()) {
+                        pos = advance(&mut cur);
+                    } else {
+                        pos = [xs[j], ys[j], zs[j], ws[j]];
+                    }
+                }
+                for (axis in 0..4) {
+                    work[axis][lane] = pos[axis];
+                }
+            }
+        }
+        var result = f32x8.splat(0.0);
+        execute8(p, &mut work, seed, &mut result);
+        if (count == 8) {
+            result.store(out[..], start);
+        } else {
+            for (lane in 0..count) {
+                out[start + lane] = result[lane];
+            }
+        }
+        lo = lo.min(result);
+        hi = hi.max(result);
+        start += count;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx512f")
+fn run16(
+    p: &Program,
+    out: SliceMut<f32>,
+    grid: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    var cur = Cursor { grid: grid };
+    var work: f32x16[CAPACITY] = [f32x16.splat(0.0); CAPACITY];
+    var start: usize = 0;
+    var lo = f32x16.splat(3.4028234e38);
+    var hi = -lo;
+    while (start < out.len()) {
+        let count = (out.len() - start).min(16);
+        if (!xs.is_empty() && count == 16) {
+            work[0] = f32x16.load(xs, start);
+            work[1] = f32x16.load(ys, start);
+            work[2] = f32x16.load(zs, start);
+            work[3] = f32x16.load(ws, start);
+        } else {
+            var pos: f32[4] = [0.0; 4];
+            for (lane in 0..16) {
+                if (lane < count) {
+                    let j = start + lane;
+                    if (xs.is_empty()) {
+                        pos = advance(&mut cur);
+                    } else {
+                        pos = [xs[j], ys[j], zs[j], ws[j]];
+                    }
+                }
+                for (axis in 0..4) {
+                    work[axis][lane] = pos[axis];
+                }
+            }
+        }
+        var result = f32x16.splat(0.0);
+        execute16(p, &mut work, seed, &mut result);
+        if (count == 16) {
+            result.store(out[..], start);
+        } else {
+            for (lane in 0..count) {
+                out[start + lane] = result[lane];
+            }
+        }
+        lo = lo.min(result);
+        hi = hi.max(result);
+        start += count;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+fn dispatch(
+    p: &Plan,
+    out: SliceMut<f32>,
+    g: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    @target::arch("x86_64") {
+        if (p.info.backend == .avx512 && arch::has_feature("avx512f")) {
+            return run16(&p.expanded, out, g, xs, ys, zs, ws, seed);
+        }
+        if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+            return run8(&p.expanded, out, g, xs, ys, zs, ws, seed);
+        }
+    }
+    if (p.info.backend == .portable4) {
+        return run4(&p.expanded, out, g, xs, ys, zs, ws, seed);
+    }
+    return run1(&p.expanded, out, g, xs, ys, zs, ws, seed);
+}
+
+/// Evaluate a nonempty, prevalidated grid with the prepared backend.
+pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid4, seed: i32): Range {
+    let empty: f32[0] = [];
+    return dispatch(p, out, g, &empty, &empty, &empty, &empty, seed);
+}
+
+/// Evaluate a nonempty set of equal-length validated slices.
+pub(pkg) fn positions(
+    p: &Plan,
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    let empty = Grid4 {
+        x: { count: 0 },
+        y: { count: 0 },
+        z: { count: 0 },
+        w: { count: 0 }
+    };
+    return dispatch(p, out, empty, xs, ys, zs, ws, seed);
+}

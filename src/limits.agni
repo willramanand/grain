@@ -1,0 +1,250 @@
+module limits;
+
+import std::math;
+import program::{Instruction, Program, CAPACITY, INPUTS};
+import domain::Error;
+
+struct Span {
+    low: f32;
+    high: f32;
+}
+const NONE: Span = Span { low: 1.0, high: -1.0 };
+const ZERO: Span = Span { low: 0.0, high: 0.0 };
+
+fn ordered(x: f32, y: f32): Span {
+    if (!x.is_finite() || !y.is_finite()) {
+        return NONE;
+    }
+    return { low: x.min(y), high: x.max(y) };
+}
+fn symmetric(x: f32): Span {
+    return { low: -x, high: x };
+}
+fn magnitude(x: Span): f32 {
+    return x.low.abs().max(x.high.abs());
+}
+fn hull(a: Span, b: Span): Span {
+    if (a.low > a.high || b.low > b.high) {
+        return NONE;
+    }
+    return { low: a.low.min(b.low), high: a.high.max(b.high) };
+}
+fn small(x: Span): f32 {
+    if (x.low <= 0.0 && x.high >= 0.0) {
+        return 0.0;
+    }
+    return x.low.abs().min(x.high.abs());
+}
+fn signed_root(x: f32): f32 {
+    if (x < 0.0) {
+        return -(-x).sqrt();
+    }
+    return x.sqrt();
+}
+fn remap(x: f32, k: f32[4]): f32 {
+    return (x - k[0]) / (k[1] - k[0]) * (k[3] - k[2]) + k[2];
+}
+fn leaf(n: Instruction, inputs: Span[4]): Span {
+    var bound: f32 = 0.0;
+    var gradient = ZERO;
+    for (i in 0..n.dim) {
+        let m = magnitude(inputs[i]);
+        if (n.op == .gradient) {
+            let h = ordered(
+                inputs[i].low * n.args[i],
+                inputs[i].high * n.args[i]
+            );
+            if (h.low > h.high) {
+                return NONE;
+            }
+            gradient.low += h.low;
+            gradient.high += h.high;
+        } else if (n.op == .distance || n.op == .minkowski) {
+            let delta = m + n.args[i].abs();
+            if (delta > 1.0e16) {
+                return NONE;
+            }
+            bound += delta + delta * delta;
+        } else if (m > 4194304.0) {
+            return NONE;
+        }
+    }
+    return match n.op {
+        .gradient => gradient,
+        .minkowski | .distance => Span { low: 0.0, high: bound * 1.00001 + 1.0 },
+        .ranked_lookup | .cellular_lookup => symmetric(
+            magnitude(inputs[n.component]) + 8.0
+        ),
+        .cellular_distance => Span {
+            low: 0.0,
+            high: if (n.integer / 8 == 4) { 1024.0 } else { 64.0 }
+        },
+        .ranked_distance => Span {
+            low: 0.0,
+            high: if (n.integer / 8 % 8 == 5) { 2048.0 } else { 256.0 }
+        },
+        .vector => symmetric(16.0),
+        .perlin => symmetric(8.0),
+        .simplex | .continuous => symmetric(16.0),
+        .super_simplex => symmetric(64.0),
+        .value => symmetric(1.001),
+        _ => symmetric(1.0),
+    };
+}
+
+fn range_for(n: Instruction, inputs: Span[4]): Span {
+    if (n.dim > 0) {
+        return leaf(n, inputs);
+    }
+    let a = inputs[0];
+    let b = inputs[1];
+    let p = n.args[0];
+    let q = n.args[1];
+    match n.op {
+        .constant => {
+            return ordered(p, p);
+        },
+        .affine => {
+            return ordered(a.low * p + q, a.high * p + q);
+        },
+        .add => {
+            return { low: a.low + b.low, high: a.high + b.high };
+        },
+        .subtract => {
+            return { low: a.low - b.high, high: a.high - b.low };
+        },
+        .multiply => {
+            return hull(
+                ordered(a.low * b.low, a.low * b.high),
+                ordered(a.high * b.low, a.high * b.high)
+            );
+        },
+        .divide => {
+            if (small(b) == 0.0) {
+                return NONE;
+            }
+            return hull(
+                ordered(a.low / b.low, a.low / b.high),
+                ordered(a.high / b.low, a.high / b.high)
+            );
+        },
+        .modulus => {
+            if (small(b) == 0.0) {
+                return NONE;
+            }
+            return symmetric(magnitude(a).min(magnitude(b)));
+        },
+        .power => {
+            if (a.low < 0.0 || (a.low == 0.0 && b.low < 0.0)) {
+                return NONE;
+            }
+            return hull(
+                ordered(a.low.powf(b.low), a.low.powf(b.high)),
+                ordered(a.high.powf(b.low), a.high.powf(b.high))
+            );
+        },
+        .integer_power => {
+            let even = n.integer % 2 == 0;
+            let lo = if (even) { small(a) } else { a.low };
+            let hi = if (even) { magnitude(a) } else { a.high };
+            var upper: f32 = 1.0;
+            var lower: f32 = 1.0;
+            for (_i in 0..n.integer) {
+                upper *= hi;
+                lower *= lo;
+            }
+            return ordered(lower, upper);
+        },
+        .minimum => {
+            return { low: a.low.min(b.low), high: a.high.min(b.high) };
+        },
+        .maximum => {
+            return { low: a.low.max(b.low), high: a.high.max(b.high) };
+        },
+        .clamp => {
+            return {
+                low: a.low.max(p).min(q),
+                high: a.high.max(p).min(q)
+            };
+        },
+        .remap => {
+            return ordered(remap(a.low, n.args), remap(a.high, n.args));
+        },
+        .absolute => {
+            return { low: small(a), high: magnitude(a) };
+        },
+        .signed_sqrt => {
+            return ordered(signed_root(a.low), signed_root(a.high));
+        },
+        .terrace | .terrace_by => {
+            if (!(magnitude(a) / p).is_finite()) {
+                return NONE;
+            }
+            return symmetric((magnitude(a) + p) * 1.00001);
+        },
+        .ping_pong => {
+            if (!(magnitude(a) * p).is_finite()) {
+                return NONE;
+            }
+            return { low: 0.0, high: 1.0 };
+        },
+        .blend => {
+            return hull(a, b);
+        },
+        .ranked_distance | .ranked_value | .ranked_lookup | .minkowski => {
+            return ZERO;
+        },
+        .normalize_fade | .fade_curve => {
+            return { low: 0.0, high: 1.0 };
+        },
+        .smooth_min_by | .smooth_max_by => {
+            return symmetric(
+                magnitude(a).max(magnitude(b)) + magnitude(inputs[2])
+            );
+        },
+        .smooth_min | .smooth_max => {
+            return symmetric(magnitude(a).max(magnitude(b)) + p);
+        },
+        _ => {
+            return NONE;
+        },
+    }
+}
+
+// Forward intervals use the same operation order as evaluation. Narrow
+// the input box until each intermediate and lattice conversion is safe.
+fn accepts(p: &Program, limit: f32): Span {
+    var ranges: Span[CAPACITY] = [ZERO; CAPACITY];
+    for (i in 0..INPUTS - 1) {
+        ranges[i] = symmetric(limit);
+    }
+    for (command in p.code.as_slice()) {
+        let a = command.src;
+        let r = range_for(
+            *command,
+            [ranges[a[0]], ranges[a[1]], ranges[a[2]], ranges[a[3]]]
+        );
+        if (!(r.low <= r.high && magnitude(r) <= 1.0e35)) {
+            return NONE;
+        }
+        ranges[command.dest] = r;
+    }
+    return ranges[p.output];
+}
+
+/// Establish finite bounds on every intermediate and the final result.
+/// @fails invalid_parameter No positive safe input box exists.
+/// @fails invalid_graph,resource_limit,invalid_axis,domain_out_of_range,length,size_overflow,unsupported_backend,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+pub(pkg) fn establish(p: &mut Program, id: usize): void fails Error {
+    var limit: f32 = 16777216.0;
+    while (limit > 0.0) {
+        let result = accepts(p, limit);
+        if (result.low <= result.high) {
+            p.limit = limit;
+            p.bound = magnitude(result);
+            return ok();
+        }
+        limit *= 0.5;
+    }
+    return err(.invalid_parameter { node: id });
+}

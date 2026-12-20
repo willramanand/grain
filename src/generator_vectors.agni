@@ -1,0 +1,273 @@
+module generator_vectors;
+
+import std::math;
+import std::memory;
+@target::arch("x86_64")
+import std::arch::x86_64 as hw;
+import kernel;
+import cpu;
+
+const W_PRIME: u32 = 0x27D4EB2F;
+
+// Keep the high signed 24 bits. Every integer in this range converts
+// exactly, as does multiplication by a binary power of two.
+fn signed4(hash: u32x4): f32x4 {
+    let bits = memory::bitcast<i32x4>(hash) >> 8;
+    return (bits as f32x4) * (1.0 / 8388608.0);
+}
+
+/// White noise with canonical signed zeros and one mix per active axis.
+pub(pkg) fn white4(
+    x: f32x4,
+    y: f32x4,
+    z: f32x4,
+    w: f32x4,
+    dim: usize,
+    seed: i32
+): f32x4 {
+    var h = cpu::mix4(
+        seed.cast_unsigned() +% (memory::bitcast<u32x4>(x + 0.0) *% kernel::X_PRIME)
+    );
+    h = cpu::mix4(h +% (memory::bitcast<u32x4>(y + 0.0) *% kernel::Y_PRIME));
+    if (dim >= 3) {
+        h = cpu::mix4(h +% (memory::bitcast<u32x4>(z + 0.0) *% kernel::Z_PRIME));
+    }
+    if (dim == 4) {
+        h = cpu::mix4(h +% (memory::bitcast<u32x4>(w + 0.0) *% W_PRIME));
+    }
+    return signed4(h);
+}
+
+/// Checkerboard parity ignores the odd lattice multipliers.
+pub(pkg) fn checkerboard4(
+    x: f32x4,
+    y: f32x4,
+    z: f32x4,
+    w: f32x4,
+    dim: usize,
+    _seed: i32
+): f32x4 {
+    var parity = cpu::index_bits4(x.floor()) ^ cpu::index_bits4(y.floor());
+    if (dim >= 3) {
+        parity ^= cpu::index_bits4(z.floor());
+    }
+    if (dim == 4) {
+        parity ^= cpu::index_bits4(w.floor());
+    }
+    return (parity & 1).lanes_eq(
+        u32x4.splat(0)
+    ).select(f32x4.splat(-1.0), f32x4.splat(1.0));
+}
+
+fn fade4(t: f32x4): f32x4 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+
+fn plane4(base: u32x4, a: f32x4, b: f32x4): f32x4 {
+    let north = base +% kernel::Y_PRIME;
+    let p = signed4(cpu::mix4(base));
+    let q = signed4(cpu::mix4(base +% kernel::X_PRIME));
+    let r = signed4(cpu::mix4(north));
+    let s = signed4(cpu::mix4(north +% kernel::X_PRIME));
+    let lo = p + a * (q - p);
+    let hi = r + a * (s - r);
+    return lo + b * (hi - lo);
+}
+
+/// Interpolate each group of four in x, y, z and w order.
+pub(pkg) fn value4(
+    x: f32x4,
+    y: f32x4,
+    z: f32x4,
+    w: f32x4,
+    dim: usize,
+    seed: i32
+): f32x4 {
+    let i = x.floor();
+    let j = y.floor();
+    let a = fade4(x - i);
+    let b = fade4(y - j);
+    let key = seed.cast_unsigned() +% (cpu::index_bits4(i) *% kernel::X_PRIME) +% (cpu::index_bits4(
+        j
+    ) *% kernel::Y_PRIME);
+    if (dim == 2) {
+        return plane4(key, a, b) + 0.0;
+    }
+    let k = z.floor();
+    let c = fade4(z - k);
+    var base = key +% (cpu::index_bits4(k) *% kernel::Z_PRIME);
+    let l = w.floor();
+    if (dim == 4) {
+        base = base +% (cpu::index_bits4(l) *% W_PRIME);
+    }
+    let p = plane4(base, a, b);
+    let q = plane4(base +% kernel::Z_PRIME, a, b);
+    let lo = p + c * (q - p);
+    if (dim == 3) {
+        return lo + 0.0;
+    }
+    let next = base +% W_PRIME;
+    let r = plane4(next, a, b);
+    let s = plane4(next +% kernel::Z_PRIME, a, b);
+    let hi = r + c * (s - r);
+    return lo + fade4(w - l) * (hi - lo) + 0.0;
+}
+
+// Keep wide vectors behind references across the AVX2 call boundary.
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn signed8(hash: &u32x8, out: &mut f32x8) {
+    let bits = memory::bitcast<i32x8>(*hash) >> 8;
+    *out = (bits as f32x8) * (1.0 / 8388608.0);
+}
+
+/// Hash eight independent coordinate tuples in axis order.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+pub(pkg) fn white8(
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    w: &f32x8,
+    dim: usize,
+    seed: i32,
+    out: &mut f32x8
+) {
+    var h = u32x8.splat(0);
+    cpu::mix8(
+        &(seed.cast_unsigned() +% (memory::bitcast<u32x8>(*x + 0.0) *% kernel::X_PRIME)),
+        &mut h
+    );
+    let row = h +% (memory::bitcast<u32x8>(*y + 0.0) *% kernel::Y_PRIME);
+    cpu::mix8(&row, &mut h);
+    if (dim >= 3) {
+        let plane = h +% (memory::bitcast<u32x8>(*z + 0.0) *% kernel::Z_PRIME);
+        cpu::mix8(&plane, &mut h);
+    }
+    if (dim == 4) {
+        let cube = h +% (memory::bitcast<u32x8>(*w + 0.0) *% W_PRIME);
+        cpu::mix8(&cube, &mut h);
+    }
+    signed8(&h, out);
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn index8(x: &f32x8, out: &mut u32x8) {
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
+    cpu::lattice8(&i, out);
+}
+
+/// Compute floor parity without scaling or lattice multiplications.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+pub(pkg) fn checkerboard8(
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    w: &f32x8,
+    dim: usize,
+    _seed: i32,
+    out: &mut f32x8
+) {
+    var parity = u32x8.splat(0);
+    var n = u32x8.splat(0);
+    index8(x, &mut parity);
+    index8(y, &mut n);
+    parity ^= n;
+    if (dim >= 3) {
+        index8(z, &mut n);
+        parity ^= n;
+    }
+    if (dim == 4) {
+        index8(w, &mut n);
+        parity ^= n;
+    }
+    *out = (parity & 1).lanes_eq(
+        u32x8.splat(0)
+    ).select(f32x8.splat(-1.0), f32x8.splat(1.0));
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn add_axis8(x: &f32x8, prime: u32, key: &mut u32x8, weight: &mut f32x8) {
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
+    var n = u32x8.splat(0);
+    cpu::lattice8(&i, &mut n);
+    *key = *key +% (n *% prime);
+    let t = *x - i;
+    *weight = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn corner8(base: &u32x8, out: &mut f32x8) {
+    var hash = u32x8.splat(0);
+    cpu::mix8(base, &mut hash);
+    signed8(&hash, out);
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn plane8(base: &u32x8, a: &f32x8, b: &f32x8, out: &mut f32x8) {
+    let north = *base +% kernel::Y_PRIME;
+    var p = f32x8.splat(0.0);
+    var q = p;
+    var r = p;
+    var s = p;
+    corner8(base, &mut p);
+    corner8(&(*base +% kernel::X_PRIME), &mut q);
+    corner8(&north, &mut r);
+    corner8(&(north +% kernel::X_PRIME), &mut s);
+    let lo = p + *a * (q - p);
+    let hi = r + *a * (s - r);
+    *out = lo + *b * (hi - lo);
+}
+
+/// Hash and interpolate eight value samples on the active axes.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+pub(pkg) fn value8(
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    w: &f32x8,
+    dim: usize,
+    seed: i32,
+    out: &mut f32x8
+) {
+    var base = u32x8.splat(seed.cast_unsigned());
+    var a = f32x8.splat(0.0);
+    var b = a;
+    var c = a;
+    var d = a;
+    add_axis8(x, kernel::X_PRIME, &mut base, &mut a);
+    add_axis8(y, kernel::Y_PRIME, &mut base, &mut b);
+    if (dim >= 3) {
+        add_axis8(z, kernel::Z_PRIME, &mut base, &mut c);
+    }
+    if (dim == 4) {
+        add_axis8(w, W_PRIME, &mut base, &mut d);
+    }
+    var p = f32x8.splat(0.0);
+    var q = p;
+    plane8(&base, &a, &b, &mut p);
+    if (dim == 2) {
+        *out = p + 0.0;
+        return;
+    }
+    plane8(&(base +% kernel::Z_PRIME), &a, &b, &mut q);
+    let lo = p + c * (q - p);
+    if (dim == 3) {
+        *out = lo + 0.0;
+        return;
+    }
+    let next = base +% W_PRIME;
+    plane8(&next, &a, &b, &mut p);
+    plane8(&(next +% kernel::Z_PRIME), &a, &b, &mut q);
+    let hi = p + c * (q - p);
+    *out = lo + d * (hi - lo) + 0.0;
+}

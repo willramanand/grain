@@ -2,13 +2,32 @@ module domain;
 
 import std::math;
 import std::ops;
+@target::arch("x86_64")
+import std::arch;
 
 /// Select automatic dispatch or force a supported bulk implementation.
 pub enum Backend impl Copy, ops::Eq {
     auto,
     scalar,
     portable4,
-    avx2
+    avx2,
+    avx512
+}
+
+/// Whether the current processor supports this bulk backend.
+pub fn Backend.available(self: &Backend): bool {
+    if (*self == .avx2 || *self == .avx512) {
+        @target::arch("x86_64") {
+            if (*self == .avx512) {
+                return arch::has_feature("avx512f");
+            }
+            return arch::has_feature("avx2");
+        }
+        @target::not(arch("x86_64")) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /// Strict fixes operation order. Fast currently executes the same arithmetic.
@@ -25,7 +44,7 @@ pub struct Options impl Copy {
     pub backend: Backend = .auto;
 }
 
-/// Validation failure. Nodes are one-based. Axis numbers zero through two denote x, y and z, and three denotes the output.
+/// Validation failure. Nodes are one-based. Axes are zero-based. Output is axis three for 2D and 3D, or four for 4D.
 pub enum Error impl Copy {
     invalid_parameter { pub node: usize },
     unsupported_backend { pub requested: Backend },
@@ -168,4 +187,42 @@ pub fn Error.exit_code(self: &Error): i32 {
         .size_overflow => 5,
         .length { axis: _, expected: _, actual: _ } => 6,
     };
+}
+
+/// A contiguous four-dimensional grid. X varies fastest, then y, z and w.
+pub struct Grid4 impl Copy {
+    /// First axis.
+    pub x: Axis;
+    /// Second axis.
+    pub y: Axis;
+    /// Third axis.
+    pub z: Axis;
+    /// Fourth axis.
+    pub w: Axis;
+}
+
+/// Check every axis and the total number of addressable floats.
+/// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates.
+/// @fails length,size_overflow Invalid size or output length.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+pub(pkg) fn Grid4.validate(self: &Grid4, length: usize, limit: f32): void fails Error {
+    let axes: Axis[4] = [self.x, self.y, self.z, self.w];
+    var empty = false;
+    for (i in 0..4) {
+        try axes[i].validate(i, limit);
+        if (axes[i].count == 0) {
+            empty = true;
+        }
+    }
+    if (empty) {
+        return check_length(length, 0, 4);
+    }
+    var size: usize = 1;
+    for (i in 0..4) {
+        if (size > 4611686018427387903 / axes[i].count) {
+            return err(.size_overflow);
+        }
+        size *= axes[i].count;
+    }
+    return check_length(length, size, 4);
 }

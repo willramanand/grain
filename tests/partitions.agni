@@ -2,7 +2,6 @@ module partitions;
 
 import grain as g;
 import std::math;
-import std::arch;
 
 fn verify(field: &g::Field3, width: usize, seed: i32): void fails g::Error {
     let grid = g::Grid3 {
@@ -68,7 +67,7 @@ fn checks() fails g::Error {
     let ridge = g::ridged(64.0, { octaves: 5, normalized: false });
     let backends: g::Backend[3] = [.scalar, .portable4, .avx2];
     for (b in backends) {
-        if (*b == .avx2 && !arch::has_feature("avx2")) {
+        if (*b == .avx2 && !g::Backend.avx2.available()) {
             continue;
         }
         let profiles: g::Profile[2] = [.strict, .fast];

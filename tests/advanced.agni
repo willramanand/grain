@@ -1,0 +1,215 @@
+module advanced;
+import grain as g;
+import std::math;
+import std::option;
+
+fn test_value(n: &g::Noise, x: f32, y: f32, expected: f32) fails g::Error {
+    let f = try n.prepare2({});
+    let v = try f.sample(x, y, 47);
+    assert((v - expected).abs() < 0.00001);
+    assert(v.abs() <= f.describe().output_bound);
+    return ok();
+}
+
+fn validation() fails g::Error {
+    let x = g::gradient({ x: 1.0 });
+    let y = g::gradient({ y: 1.0 });
+    let lo = g::constant(0.0);
+    let hi = g::constant(1.0);
+    let half = g::constant(0.5);
+    let two = g::constant(2.0);
+    try test_value(&x.fade(&y, &half, &lo, &two, .hermite), 0.0, 1.0, 0.15625);
+    try test_value(
+        &x.fade(&y, &half, &lo, &two, .quintic),
+        0.0,
+        1.0,
+        0.103515625
+    );
+    try test_value(&x.fade(&y, &half, &lo, &two, .linear), 0.0, 1.0, 0.25);
+    try test_value(&x.remap_by(&lo, &hi, &hi, &two, true), 2.0, 0.0, 2.0);
+    try test_value(&x.remap_by(&lo, &hi, &hi, &two, false), 2.0, 0.0, 3.0);
+    try test_value(&x.ping_pong_by(&y), 0.25, 2.0, 0.5);
+    try test_value(&x.terrace_by(1.0, &y), 0.25, 1.0, 0.15625);
+    try test_value(&x.smooth_min_by(&y, &half), 1.0, 1.0, 0.875);
+    try test_value(&x.smooth_max_by(&y, &half), 1.0, 1.0, 1.125);
+    try test_value(&x.smooth_min_by(&y, &lo), 2.0, 1.0, 1.0);
+    try test_value(&x.smooth_max_by(&y, &lo), 2.0, 1.0, 2.0);
+    try test_value(&g::minkowski({}, &two), 3.0, 4.0, 5.0);
+    try test_value(&g::minkowski({}, &lo), 3.0, 4.0, 7.0);
+    try test_value(&g::distance({}, .minkowski), 3.0, 4.0, 5.0);
+    try test_value(&lo.fade(&hi, &x, &y, &y, .quintic), 1.0, 2.0, 0.5);
+    try test_value(&lo.fade(&hi, &lo, &x, &y, .linear), 1.0, -3.0, 0.25);
+    try test_value(&g::distance_to(&y, &x, &lo, &lo, .manhattan), 1.0, 3.0, 4.0);
+    let swap = try g::gradient({ x: 1.0, w: 2.0 }).displace4(
+        &y,
+        &x,
+        &lo,
+        &x
+    ).prepare4({});
+    let shifted = try swap.sample(1.0, 3.0, 0.0, 4.0, 42);
+    assert(shifted == 14.0);
+    let cells = g::cells(1.0, .euclidean, &lo, &lo, &two);
+    try test_value(&cells.distances(.fourth, .second, .first), 0.5, 0.5, 1.0);
+    try test_value(&cells.distances(.third, .first, .difference), 0.5, 0.5, 1.0);
+    try test_value(&cells.distances(.fourth, .third, .ratio), 0.5, 0.5, 1.0);
+    try test_value(&cells.lookup(.first, &x), -0.125, 0.5, -0.5);
+    let lookup = try cells.lookup(.third, &x).prepare4({});
+    assert(lookup.describe().evaluations == 2);
+    match cells.distances(.third, .first, .ratio).prepare2({}) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 1);
+        },
+    }
+    let raised = try x.improve_plane(.xy).prepare3({});
+    let a = try raised.sample(0.0, 0.0, 1.0, 0);
+    assert((a - 0.577350269).abs() < 0.00001);
+    let cached = g::value(1.0).cache();
+    let shared = try cached.add(&cached.seed_offset(1)).sub(&cached).prepare2({});
+    assert(shared.describe().evaluations == 2);
+    let baseline = try g::value(1.0).prepare2({});
+    let val = try shared.sample(0.375, -2.0, 15);
+    let reference = try baseline.sample(0.375, -2.0, 16);
+    assert((val - reference).abs() < 0.000001);
+    let settings = g::Fractal { octaves: 2, normalized: false };
+    try test_value(&x.warp_by(&y, &x, { x: 2.0 }), 1.0, 2.0, 5.0);
+    try test_value(
+        &x.warp_layers(&x, &hi, &half, { x: 1.0 }, settings, .progressive),
+        1.0,
+        2.0,
+        4.0
+    );
+    try test_value(
+        &x.warp_layers(&x, &hi, &half, { x: 1.0 }, settings, .independent),
+        1.0,
+        2.0,
+        3.0
+    );
+    let offset = g::components(&half, &lo, &lo, &lo);
+    let weighted = x.warp_layers(
+        &offset,
+        &hi,
+        &hi,
+        { x: 1.0 },
+        settings,
+        .progressive
+    ).weight_warp(&hi);
+    try test_value(&weighted, 1.0, 1.0, 1.75);
+    return ok();
+}
+
+fn packets(graph: &g::Noise, backend: g::Backend) fails g::Error {
+    let data = try graph.encode4(.strict);
+    let recipe = try g::decode(data.as_slice());
+    let scalar = try graph.prepare4({ backend: .scalar });
+    let field = try recipe.prepare4(backend);
+    let grid = g::Grid4 {
+        x: { count: 19, origin: -7, step: 0.65 },
+        y: { count: 2, step: 0.375 },
+        z: { count: 1, offset: 1.5 },
+        w: { count: 1, offset: -1.0 }
+    };
+    var out: f32[40] = [42.0; 40];
+    let range = try field.fill_grid(out[1..39], grid, -169);
+    let bounds = range.expect("nonempty");
+    assert(out[0] == 42.0 && out[39] == 42.0);
+    for (i in 0..(38 as usize)) {
+        let ref = try scalar.sample_index(grid, i % 19, i / 19, 0, 0, -169);
+        assert(out[i + 1].to_bits() == ref.to_bits());
+        assert(ref.is_finite() && bounds.min <= ref && ref <= bounds.max);
+        assert(ref.abs() <= field.describe().output_bound);
+    }
+    return ok();
+}
+fn suite(backend: g::Backend) fails g::Error {
+    let x = g::gradient({ x: 0.25 });
+    let base = g::value(2.25);
+    let smooth = base.abs();
+    let mode = g::cells(2.25, .minkowski, &smooth, &x, &g::constant(1.75));
+    let v = mode.value(.third);
+    let near = mode.lookup(.fourth, &x);
+    let far = mode.distances(.fourth, .third, .ratio);
+    let ramp = v.fade_curve(.quintic).terrace_by(0.125, &smooth);
+    let layer = ramp.smooth_min_by(&near, &far).smooth_max_by(&base, &smooth);
+    try packets(
+        &layer.add(&g::minkowski({}, &far)).improve_plane(.xz),
+        backend
+    );
+    let bases: g::VectorBasis[5] = [
+        .gradient,
+        .simplex_matrix,
+        .simplex_outer,
+        .super_matrix,
+        .super_outer
+    ];
+    for (i in 0..bases.len()) {
+        let basis = g::vector(1.25, bases[i]);
+        let field = base.warp_layers(
+            &basis,
+            &x,
+            &smooth,
+            { x: 1.0, y: 0.3, z: -0.25, w: 1.0 },
+            { octaves: 3 },
+            .progressive
+        );
+        try packets(&field, backend);
+        let f = try base.warp(&basis, 2.0).prepare4({});
+        assert(f.describe().evaluations == 2);
+    }
+    return ok();
+}
+fn colors() fails g::Error {
+    var output: u32[5] = [1; 5];
+    let values: f32[5] = [-3.0, -1.0, 0.0, 1.0, 3.0];
+    try g::rgba8(&mut output, &values, -1.0, 1.0);
+    assert(output[0] == 0xff000000 && output[1] == 0xff000000 && output[2] == 0xff808080);
+    assert(output[3] == 0xffffffff && output[4] == 0xffffffff);
+    let invalid: f32[2] = [1.0, f32.from_bits(0x7fc00000)];
+    match g::rgba8(output[0..2], &invalid, -1.0, 1.0) {
+        ok() => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 1);
+        },
+    }
+    assert(output[0] == 0xff000000);
+    return ok();
+}
+fn checks() fails g::Error {
+    try validation();
+    try colors();
+    try suite(.portable4);
+    if (g::Backend.avx512.available()) {
+        try suite(.avx512);
+    } else {
+        match g::simplex(2.0).prepare3({ backend: .avx512 }) {
+            ok(_) => {
+                assert(false);
+            },
+            err(e) => {
+                assert(e.exit_code() == 2);
+            },
+        }
+        match g::value(2.0).prepare4({ backend: .avx512 }) {
+            ok(_) => {
+                assert(false);
+            },
+            err(e) => {
+                assert(e.exit_code() == 2);
+            },
+        }
+    }
+    if (g::Backend.avx2.available()) {
+        try suite(.avx2);
+    }
+    return ok();
+}
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}

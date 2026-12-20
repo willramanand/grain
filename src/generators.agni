@@ -1,0 +1,749 @@
+module generators;
+
+import std::math;
+import kernel;
+
+// Lattice positions arrive scaled and validated. Inactive axes are zero.
+// All hashes wrap in 32 bits, including offsets at negative cells.
+const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4EB2F];
+const ZERO: f32[4] = [0.0; 4];
+
+fn mix(code: u32): u32 {
+    let h = (code ^ (code >> 16)) *% 0x7FEB352D;
+    let k = (h ^ (h >> 15)) *% 0x846CA68B;
+    return k ^ (k >> 16);
+}
+
+// A signed 24-bit word converts exactly in binary32.
+fn amplitude(hash: u32): f32 {
+    return ((hash.cast_signed() >> 8) as f32) * (1.0 / 8388608.0);
+}
+
+fn lattice(x: f32, axis: usize): u32 {
+    let cell = x as i32; // Integral floor in the validated lattice range.
+    return cell.cast_unsigned() *% PRIME[axis];
+}
+
+/// Hash every coordinate bit, treating both signed zeros as one position.
+pub(pkg) fn white(pos: f32[4], dim: usize, seed: i32): f32 {
+    var code = seed.cast_unsigned();
+    for (axis in 0..dim) {
+        code = mix(code +% ((pos[axis] + 0.0).to_bits() *% PRIME[axis]));
+    }
+    return amplitude(code);
+}
+
+/// Alternate signs at integer boundaries, including on negative axes.
+pub(pkg) fn checkerboard(pos: f32[4], dim: usize, _seed: i32): f32 {
+    var parity: u32 = 0;
+    for (axis in 0..dim) {
+        parity ^= lattice(pos[axis].floor(), axis);
+    }
+    if ((parity & 1) == 0) {
+        return -1.0;
+    }
+    return 1.0;
+}
+
+/// Multiply the sines of the active coordinates in radians.
+pub(pkg) fn sine(pos: f32[4], dim: usize, _seed: i32): f32 {
+    var value: f32 = 1.0;
+    for (axis in 0..dim) {
+        value *= pos[axis].sin();
+    }
+    return value + 0.0;
+}
+
+fn signed(x: f32, hash: u32, bit: u32): f32 {
+    if ((hash & bit) != 0) {
+        return -x;
+    }
+    return x;
+}
+
+// Grain gradients use the same 2D octagon and 3D cuboctahedron as
+// revision one. In 4D choose one zero axis and signs on the other three.
+fn dot(code: u32, d: f32[4], dim: usize): f32 {
+    let h = mix(code);
+    if (dim == 2) {
+        var a = kernel::LONG;
+        var b = kernel::SHORT;
+        if ((h & 4) != 0) {
+            a = kernel::SHORT;
+            b = kernel::LONG;
+        }
+        return d[0] * signed(a, h, 1) + d[1] * signed(b, h, 2);
+    }
+    if (dim == 3) {
+        let a = if (h < 0xAAAAAAAA) { d[0] } else { d[1] };
+        let b = if (h < 0x55555555) { d[1] } else { d[2] };
+        return signed(a, h, 1) + signed(b, h, 2);
+    }
+    let skip = h >> 30;
+    let a = if (skip == 0) { d[1] } else { d[0] };
+    let b = if (skip <= 1) { d[2] } else { d[1] };
+    let c = if (skip <= 2) { d[3] } else { d[2] };
+    return signed(a, h, 1) + signed(b, h, 2) + signed(c, h, 4);
+}
+
+fn fade(t: f32): f32 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+
+// Interpolate along x, y, z and w in that order. A vertex mask's
+// low bit denotes the x neighbor. Each pass halves the active prefix.
+fn interpolate(pos: f32[4], dim: usize, seed: i32, gradients: bool): f32 {
+    var base = seed.cast_unsigned();
+    var local = ZERO;
+    for (axis in 0..dim) {
+        let floor = pos[axis].floor();
+        local[axis] = pos[axis] - floor;
+        base = base +% lattice(floor, axis);
+    }
+    var count: usize = 1 << dim;
+    var sample: f32[16] = [0.0; 16];
+    for (vertex in 0..count) {
+        var d = local;
+        var key = base;
+        for (axis in 0..dim) {
+            if (((vertex >> axis) & 1) != 0) {
+                d[axis] -= 1.0;
+                key = key +% PRIME[axis];
+            }
+        }
+        sample[vertex] = if (gradients) { dot(key, d, dim) } else { amplitude(mix(key)) };
+    }
+    for (axis in 0..dim) {
+        let t = fade(local[axis]);
+        count /= 2;
+        for (i in 0..count) {
+            let a = sample[i * 2];
+            let b = sample[i * 2 + 1];
+            sample[i] = a + t * (b - a);
+        }
+    }
+    return sample[0] + 0.0;
+}
+
+/// Quintic interpolation of independently hashed corner values.
+pub(pkg) fn value(pos: f32[4], dim: usize, seed: i32): f32 {
+    return interpolate(pos, dim, seed, false);
+}
+
+/// Four-dimensional Perlin with 32 signed lattice gradients.
+pub(pkg) fn perlin4(pos: f32[4], dim: usize, seed: i32): f32 {
+    return interpolate(pos, dim, seed, true) * 0.85;
+}
+
+// A simplex lattice vertex relative to this point's skewed coordinates.
+struct Vertex {
+    code: u32;
+    delta: f32[4];
+}
+
+struct Frame {
+    origin: Vertex;
+    order: usize[4];
+    inverse: f32;
+}
+
+fn frame(pos: f32[4], dim: usize, seed: i32): Frame {
+    var skew = kernel::SKEW2;
+    var inverse = kernel::UNSKEW2;
+    if (dim == 3) {
+        skew = kernel::SKEW3;
+        // Reflected orientation, as in revision one.
+        inverse = 0.5;
+    } else if (dim == 4) {
+        skew = 0.30901699437494745;
+        inverse = 0.1381966011250105;
+    }
+    var sum: f32 = 0.0;
+    for (axis in 0..dim) {
+        sum += pos[axis];
+    }
+    var code = seed.cast_unsigned();
+    var d = ZERO;
+    var order: usize[4] = [0; 4];
+    for (axis in 0..dim) {
+        let u = pos[axis] + skew * sum;
+        let floor = u.floor();
+        d[axis] = u - floor;
+        code = code +% lattice(floor, axis);
+        // Stable descending insertion. Equal coordinates prefer x, y, z, w.
+        var i = axis;
+        while (i > 0 && d[axis] > d[order[i - 1]]) {
+            order[i] = order[i - 1];
+            i -= 1;
+        }
+        order[i] = axis;
+    }
+    return { origin: { code: code, delta: d }, order: order, inverse: inverse };
+}
+
+fn advance(v: &mut Vertex, axis: usize) {
+    v.delta[axis] -= 1.0;
+    v.code = v.code +% PRIME[axis];
+}
+
+fn retreat(v: &mut Vertex, axis: usize) {
+    v.delta[axis] += 1.0;
+    v.code = v.code -% PRIME[axis];
+}
+
+// A signed Householder reflection gives an orthogonal gradient matrix.
+// The signs are independent of the unit normal to avoid an axial bias.
+// For outer products, project onto one unit lattice gradient and map
+// that scalar to an independently hashed unit output direction.
+fn transform(code: u32, d: f32[4], dim: usize, kind: i32): f32[4] {
+    let direction = displacement(mix(code ^ 0xA24BAED5), dim, 1.0);
+    var result = ZERO;
+    if (kind == 2 || kind == 4) {
+        let norm: f32 = if (dim == 2) {
+            1.0
+        } else if (dim == 3) {
+            0.7071067811865475
+        } else {
+            0.5773502691896258
+        };
+        let projection = dot(code, d, dim) * norm;
+        for (axis in 0..dim) {
+            result[axis] = direction[axis] * projection;
+        }
+        return result;
+    }
+    var projection: f32 = 0.0;
+    for (axis in 0..dim) {
+        projection += direction[axis] * d[axis];
+    }
+    let signs = mix(code);
+    for (axis in 0..dim) {
+        result[axis] = signed(
+            d[axis] - 2.0 * projection * direction[axis],
+            signs,
+            1 << axis
+        );
+    }
+    return result;
+}
+
+// Scalar and vector outputs use the same lattice and support. The
+// scalar path uses only the first accumulator component.
+fn corner(
+    v: Vertex,
+    dim: usize,
+    inverse: f32,
+    radius2: f32,
+    kind: i32,
+    out: &mut f32[4]
+) {
+    var d = v.delta;
+    var sum: f32 = 0.0;
+    for (axis in 0..dim) {
+        sum += d[axis];
+    }
+    let shift = inverse * sum;
+    var weight = radius2;
+    for (axis in 0..dim) {
+        d[axis] -= shift;
+        weight -= d[axis] * d[axis];
+    }
+    if (weight <= 0.0) {
+        return;
+    }
+    let square = weight * weight;
+    let factor = square * square;
+    if (kind < 0) {
+        out[0] += factor * dot(v.code, d, dim);
+        return;
+    }
+    let vector = transform(v.code, d, dim, kind);
+    for (axis in 0..dim) {
+        out[axis] += factor * vector[axis];
+    }
+}
+
+fn scale(output: f32[4], dim: usize, gain: f32): f32[4] {
+    var result = ZERO;
+    for (axis in 0..dim) {
+        result[axis] = output[axis] * gain + 0.0;
+    }
+    return result;
+}
+
+fn simplex(
+    pos: f32[4],
+    dim: usize,
+    seed: i32,
+    radius2: f32,
+    gain: f32,
+    kind: i32
+): f32[4] {
+    let f = frame(pos, dim, seed);
+    var v = f.origin;
+    var value = ZERO;
+    corner(v, dim, f.inverse, radius2, kind, &mut value);
+    for (rank in 0..dim) {
+        advance(&mut v, f.order[rank]);
+        corner(v, dim, f.inverse, radius2, kind, &mut value);
+    }
+    return scale(value, dim, gain);
+}
+
+/// Classic four-dimensional simplex with five ranked corners.
+pub(pkg) fn simplex4(pos: f32[4], dim: usize, seed: i32): f32 {
+    return simplex(pos, dim, seed, 0.6, 25.0, -1)[0];
+}
+
+/// Limit the radius to the distance from a dropped vertex to its rank
+/// face. Its fourth-power weight then vanishes on the face. The 2D
+/// revision-one kernel already uses this support.
+pub(pkg) fn continuous(pos: f32[4], dim: usize, seed: i32): f32 {
+    if (dim == 2) {
+        return kernel::simplex2(pos[0], pos[1], seed);
+    }
+    if (dim == 3) {
+        return simplex(pos, dim, seed, 0.5, 76.0, -1)[0];
+    }
+    return simplex(pos, dim, seed, 0.5, 62.0, -1)[0];
+}
+
+// Embed skew displacements as (x, y, ..., 0) minus their mean. The
+// squared length is sum(d²) - sum(d)²/(dim+1) in either orientation.
+// For each number of advanced axes the closest vertex advances the
+// largest fractions. The nearest of these prefixes anchors the search.
+fn norm2(v: Vertex, dim: usize, unit: f32): f32 {
+    var squares: f32 = 0.0;
+    var sum: f32 = 0.0;
+    for (axis in 0..dim) {
+        let d = v.delta[axis];
+        squares += d * d;
+        sum += d;
+    }
+    return squares - sum * sum * unit;
+}
+
+fn closest(f: &Frame, dim: usize, unit: f32): Vertex {
+    var candidate = f.origin;
+    var best = candidate;
+    var distance = norm2(candidate, dim, unit);
+    for (rank in 0..dim) {
+        advance(&mut candidate, f.order[rank]);
+        let sq = norm2(candidate, dim, unit);
+        if (sq < distance) {
+            best = candidate;
+            distance = sq;
+        }
+    }
+    return best;
+}
+
+// In four dimensions an additional pair of opposite steps can enter
+// the support. The lifted differences e_i - e_j include a fifth axis.
+// A step on that axis subtracts one from all four stored coordinates.
+fn roots4(center: Vertex, inverse: f32, kind: i32): f32[4] {
+    var value = ZERO;
+    let n: usize = 4;
+    var lifted: f32[5] = [0.0; 5];
+    for (axis in 0..n) {
+        lifted[axis] = center.delta[axis];
+    }
+    for (i in 0..n + 1) {
+        for (j in 0..n + 1) {
+            // A root has squared length two. To enter support 0.8,
+            // its projection must exceed 0.6. Leave a rounding margin.
+            if (lifted[i] - lifted[j] < 0.59) {
+                continue;
+            }
+            var v = center;
+            if (i == 4) {
+                for (axis in 0..n) {
+                    retreat(&mut v, axis);
+                }
+            } else {
+                advance(&mut v, i);
+            }
+            if (j == 4) {
+                for (axis in 0..n) {
+                    advance(&mut v, axis);
+                }
+            } else {
+                retreat(&mut v, j);
+            }
+            corner(v, 4, inverse, 0.8, kind, &mut value);
+        }
+    }
+    return value;
+}
+
+/// Smooth simplex on the A* lattice. Include every contributing vertex
+/// within squared radius dim/(dim+1), including the 4D outer neighbors.
+pub(pkg) fn super_simplex(pos: f32[4], dim: usize, seed: i32): f32 {
+    return smooth(pos, dim, seed, -1)[0];
+}
+
+fn smooth(pos: f32[4], dim: usize, seed: i32, kind: i32): f32[4] {
+    let f = frame(pos, dim, seed);
+    let unit: f32 = 1.0 / ((dim + 1) as f32);
+    let radius2 = (dim as f32) * unit;
+    let center = closest(&f, dim, unit);
+    var value = ZERO;
+    corner(center, dim, f.inverse, radius2, kind, &mut value);
+    let count: usize = 1 << dim;
+    // Of each pair of opposite neighbors only one can be in range.
+    // Choose it by projecting the residual onto the subset direction.
+    var sum: f32 = 0.0;
+    for (axis in 0..dim) {
+        sum += center.delta[axis];
+    }
+    for (mask in 1..count) {
+        var score: f32 = 0.0;
+        for (axis in 0..dim) {
+            if (((mask >> axis) & 1) != 0) {
+                score += center.delta[axis] - sum * unit;
+            }
+        }
+        var v = center;
+        for (axis in 0..dim) {
+            if (((mask >> axis) & 1) != 0) {
+                if (score >= 0.0) {
+                    advance(&mut v, axis);
+                } else {
+                    retreat(&mut v, axis);
+                }
+            }
+        }
+        corner(v, dim, f.inverse, radius2, kind, &mut value);
+    }
+    if (dim == 4) {
+        let roots = roots4(center, f.inverse, kind);
+        for (axis in 0..dim) {
+            value[axis] += roots[axis];
+        }
+        return scale(value, dim, 5.0);
+    }
+    if (dim == 3) {
+        return scale(value, dim, 8.0);
+    }
+    return scale(value, dim, 18.0);
+}
+
+// Interpolate unit lattice directions with tensor-product Hermite weights.
+fn gradient_grid(pos: f32[4], dim: usize, seed: i32): f32[4] {
+    var base = seed.cast_unsigned();
+    var weights = ZERO;
+    for (axis in 0..dim) {
+        let floor = pos[axis].floor();
+        let t = pos[axis] - floor;
+        base = base +% lattice(floor, axis);
+        weights[axis] = t * t * (3.0 - 2.0 * t);
+    }
+    var value = ZERO;
+    let count: usize = 1 << dim;
+    for (vertex in 0..count) {
+        var key = base;
+        var weight: f32 = 1.0;
+        for (axis in 0..dim) {
+            if (((vertex >> axis) & 1) != 0) {
+                key = key +% PRIME[axis];
+                weight *= weights[axis];
+            } else {
+                weight *= 1.0 - weights[axis];
+            }
+        }
+        let direction = displacement(mix(key), dim, 1.0);
+        for (axis in 0..dim) {
+            value[axis] += direction[axis] * weight;
+        }
+    }
+    return value;
+}
+
+/// Vector warp basis in lattice units. Zero selects the gradient grid.
+/// Odd positive kinds use orthogonal matrices, even positive kinds use
+/// outer products. Kinds three and four use the full smooth support.
+pub(pkg) fn vector(pos: f32[4], dim: usize, seed: i32, kind: i32): f32[4] {
+    if (kind == 0) {
+        return gradient_grid(pos, dim, seed);
+    }
+    if (kind >= 3) {
+        return smooth(pos, dim, seed, kind);
+    }
+    if (dim == 2) {
+        return simplex(pos, dim, seed, 0.5, 99.0, kind);
+    }
+    if (dim == 3) {
+        return simplex(pos, dim, seed, 0.6, 32.0, kind);
+    }
+    return simplex(pos, dim, seed, 0.6, 25.0, kind);
+}
+
+/// Selected feature site and ranked distances in lattice units.
+pub(pkg) struct Cell impl Copy {
+    /// Site location for sampling a lookup field.
+    pub(pkg) nearest: f32[4];
+    /// Independent signed hash of the winning cell.
+    pub(pkg) value: f32;
+    /// Distance to the selected site in the requested metric.
+    pub(pkg) first: f32;
+    /// Distance to the second selected rank in the same metric.
+    pub(pkg) second: f32;
+}
+
+// Project a vector of odd signed bytes to a sphere. No component can be
+// zero, so the denominator is positive even for the smallest direction.
+fn displacement(hash: u32, dim: usize, radius: f32): f32[4] {
+    var d = ZERO;
+    if (radius > 0.0) {
+        var square: f32 = 0.0;
+        var word = hash;
+        for (axis in 0..dim) {
+            d[axis] = ((word & 255) as f32) * 2.0 - 255.0;
+            square += d[axis] * d[axis];
+            word >>= 8;
+        }
+        let scale = radius / square.sqrt();
+        for (axis in 0..dim) {
+            d[axis] *= scale;
+        }
+    }
+    return d;
+}
+
+/// A scaled norm never raises a large displacement directly to a high
+/// power. At least one normalized component has magnitude one.
+pub(pkg) fn minkowski(d: f32[4], dim: usize, power: f32): f32 {
+    if (power == 1.0) {
+        var total: f32 = 0.0;
+        for (axis in 0..dim) {
+            total += d[axis].abs();
+        }
+        return total;
+    }
+    var largest: f32 = 0.0;
+    for (axis in 0..dim) {
+        largest = largest.max(d[axis].abs());
+    }
+    if (largest == 0.0) {
+        return 0.0;
+    }
+    var sum: f32 = 0.0;
+    for (axis in 0..dim) {
+        sum += (d[axis].abs() / largest).powf(power);
+    }
+    return largest * sum.powf(1.0 / power);
+}
+
+fn component(d: f32, metric: i32): f32 {
+    return match metric {
+        2 | 4 | 5 => d.abs(),
+        3 => d.abs() + d * d,
+        _ => d * d,
+    };
+}
+
+// A Minkowski norm with p >= 1 is at least the largest component.
+fn combine(a: f32, b: f32, metric: i32): f32 {
+    if (metric == 4 || metric == 5) {
+        return a.max(b);
+    }
+    return a + b;
+}
+
+fn cost(d: f32[4], dim: usize, metric: i32, power: f32): f32 {
+    if (metric == 5) {
+        return minkowski(d, dim, power);
+    }
+    var total: f32 = 0.0;
+    for (axis in 0..dim) {
+        total = combine(total, component(d[axis], metric), metric);
+    }
+    return total;
+}
+
+struct Step {
+    delta: f32;
+    key: u32;
+    order: u32;
+    lower: f32;
+}
+
+struct Band {
+    count: usize;
+    steps: Step[13];
+}
+
+// Precompute cell offsets once per axis, nearest first. An inactive
+// axis contributes a single zero offset. The lower bound allows 0.001
+// for rounding, including a different order of positive additions.
+fn band(local: f32, axis: usize, rings: usize, radius: f32, metric: i32): Band {
+    let zero = Step { delta: 0.0, key: 0, order: 0, lower: 0.0 };
+    var band = Band { count: 1 + 2 * rings, steps: [zero; 13] };
+    let sign: i32 = if (local < 0.0) { -1 } else { 1 };
+    for (i in 0..band.count) {
+        let magnitude = ((i + 1) / 2) as i32; // Checked range 0..6.
+        let offset = if (i % 2 == 1) { sign * magnitude } else { -sign * magnitude };
+        let delta = local - (offset as f32);
+        band.steps[i] = {
+            delta: delta,
+            key: offset.cast_unsigned() *% PRIME[axis],
+            order: (offset + 6).cast_unsigned() << (axis * 4),
+            lower: component((delta.abs() - radius - 0.001).max(0.0), metric)
+        };
+    }
+    return band;
+}
+
+struct Hit {
+    distance: f32;
+    hash: u32;
+    order: u32;
+}
+
+// Ties use x-fastest cell order, independent of traversal or rank.
+fn before(a: Hit, b: Hit): bool {
+    return a.distance < b.distance || (a.distance == b.distance && a.order < b.order);
+}
+
+fn insert(hits: &mut Hit[4], last: usize, hit: Hit) {
+    var i = last;
+    if (!before(hit, hits[i])) {
+        return;
+    }
+    while (i > 0 && before(hit, hits[i - 1])) {
+        hits[i] = hits[i - 1];
+        i -= 1;
+    }
+    hits[i] = hit;
+}
+
+// The containing center and the three neighbors obtained by advancing
+// either or both largest absolute coordinates have L1 <= 2 and L2² <= 2.
+// Jitter adds <= 0.7 in L1 or 0.35 in L2. Doubling the cost gives
+// L1 (also Minkowski) <= 5.4, squared <= 6.23, hybrid < 12, max <= 2.7.
+// Outside r rings at least one component exceeds r + 0.14.
+fn rings_for(metric: i32, size: f32, last: usize): usize {
+    if (size == 0.0 && last <= 1) {
+        // For the first two sites only, the nearest pair of centers
+        // beats any excluded center by at least sqrt(3)-1 in L2.
+        if (metric <= 1 || metric == 4) {
+            return 1;
+        }
+        if (metric == 2 || metric == 3) {
+            return 2;
+        }
+    }
+    if (metric == 2 || metric == 5) {
+        return if (size == 0.0) { 3 } else { 6 };
+    }
+    return 3;
+}
+
+/// Ordered cellular selection. Ranks run from zero to three. A positive
+/// size jitter multiplies the site cost before the Euclidean square root.
+pub(pkg) fn ranked(
+    pos: f32[4],
+    dim: usize,
+    seed: i32,
+    jitter: f32,
+    metric: i32,
+    size_jitter: f32,
+    power: f32,
+    first: usize,
+    second: usize
+): Cell {
+    let radius = jitter * 0.35;
+    let last = first.max(second);
+    let rings = rings_for(metric, size_jitter, last);
+    var base = seed.cast_unsigned();
+    var floor = ZERO;
+    var local = ZERO;
+    for (axis in 0..dim) {
+        floor[axis] = pos[axis].floor();
+        local[axis] = pos[axis] - floor[axis] - 0.5;
+        base = base +% lattice(floor[axis], axis);
+    }
+    let x = band(local[0], 0, rings, radius, metric);
+    let y = band(local[1], 1, rings, radius, metric);
+    let z = band(local[2], 2, if (dim > 2) { rings } else { 0 }, radius, metric);
+    let w = band(local[3], 3, if (dim > 3) { rings } else { 0 }, radius, metric);
+    let empty = Hit { distance: 12.0, hash: 0, order: 0 };
+    var hits: Hit[4] = [empty; 4];
+    for (l in 0..w.count) {
+        let a = w.steps[l];
+        if (a.lower > hits[last].distance) {
+            break;
+        }
+        for (k in 0..z.count) {
+            let b = z.steps[k];
+            let slab = combine(a.lower, b.lower, metric);
+            if (slab > hits[last].distance) {
+                break;
+            }
+            for (j in 0..y.count) {
+                let c = y.steps[j];
+                let row = combine(slab, c.lower, metric);
+                if (row > hits[last].distance) {
+                    break;
+                }
+                let key = base +% a.key +% b.key +% c.key;
+                let order = a.order | b.order | c.order;
+                for (i in 0..x.count) {
+                    let d = x.steps[i];
+                    if (combine(row, d.lower, metric) > hits[last].distance) {
+                        break;
+                    }
+                    let hash = mix(key +% d.key);
+                    let shift = displacement(hash, dim, radius);
+                    let delta: f32[4] = [
+                        d.delta - shift[0],
+                        c.delta - shift[1],
+                        b.delta - shift[2],
+                        a.delta - shift[3]
+                    ];
+                    var distance = cost(delta, dim, metric, power);
+                    if (size_jitter > 0.0) {
+                        let unit = ((hash >> 8) as f32) * (1.0 / 16777216.0);
+                        distance *= 1.0 + size_jitter * unit;
+                    }
+                    insert(
+                        &mut hits,
+                        last,
+                        { distance: distance, hash: hash, order: order | d.order }
+                    );
+                }
+            }
+        }
+    }
+    let hit = hits[first];
+    let shift = displacement(hit.hash, dim, radius);
+    var nearest = ZERO;
+    var code = base;
+    for (axis in 0..dim) {
+        let digit = (hit.order >> (axis * 4)) & 15;
+        let offset = (digit as i32) - 6; // Checked range 0..12.
+        code = code +% (offset.cast_unsigned() *% PRIME[axis]);
+        nearest[axis] = (floor[axis] + (offset as f32)) + (0.5 + shift[axis]);
+    }
+    var left = hit.distance;
+    var right = hits[second].distance;
+    if (metric == 0) {
+        left = left.sqrt();
+        right = right.sqrt();
+    }
+    return {
+        nearest: nearest,
+        value: amplitude(mix(code ^ 0xD1B54A35)),
+        first: left,
+        second: right
+    };
+}
+
+/// Closest site and first two distances with no size variation.
+pub(pkg) fn cellular(
+    pos: f32[4],
+    dim: usize,
+    seed: i32,
+    jitter: f32,
+    metric: i32
+): Cell {
+    return ranked(pos, dim, seed, jitter, metric, 0.0, 1.5, 0, 1);
+}

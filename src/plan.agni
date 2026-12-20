@@ -4,7 +4,8 @@ import std::math;
 import std::slice;
 import std::collection::ArrayList;
 import recipe;
-import std::arch;
+import program;
+import limits;
 import std::ops;
 import kernel::Octaves;
 import recipe::{Graph, Node, Op};
@@ -21,7 +22,8 @@ pub enum Kind impl Copy, ops::Eq {
     simplex,
     fractal,
     fused,
-    schedule
+    schedule,
+    expanded
 }
 
 /// Copyable diagnostic snapshot for a prepared field.
@@ -38,6 +40,8 @@ pub struct Description impl Copy {
     pub lanes: usize;
     /// Whether this plan needs AVX2 for its vector entry point.
     pub requires_avx2: bool;
+    /// True only for a forced 16-lane AVX-512 Foundation path.
+    pub requires_avx512: bool = false;
     /// Kernel family or graph evaluation strategy.
     pub kind: Kind;
     /// Caller-provided scratch requirement in bytes, zero in this revision.
@@ -64,6 +68,8 @@ pub(pkg) struct Plan {
     pub(pkg) ridge: Octaves;
     /// Inverse feature size for a fused signed mask.
     pub(pkg) mask: f32;
+    /// Expanded domain-dependent instructions for revision two.
+    pub(pkg) expanded: program::Program;
     /// Topologically ordered operations with physical slot numbers.
     pub(pkg) steps: ArrayList<Step>;
 }
@@ -105,12 +111,12 @@ fn prepare_octaves(n: Node, id: usize): Octaves fails Error {
 
 fn resolve(requested: Backend): Backend fails Error {
     if (requested == .auto) {
-        if (arch::has_feature("avx2")) {
+        if (Backend.avx2.available()) {
             return ok(.avx2);
         }
         return ok(.portable4);
     }
-    if (requested == .avx2 && !arch::has_feature("avx2")) {
+    if (!requested.available()) {
         return err(.unsupported_backend { requested: requested });
     }
     return ok(requested);
@@ -241,6 +247,41 @@ fn input_limit(steps: Slice<Step>, nodes: Slice<Node>): f32 fails Error {
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fails Error {
     let nodes = noise.nodes.as_slice();
+    if (dimensions == 4 || recipe::extended(nodes)) {
+        let backend = try resolve(options.backend);
+        var instructions = try program::prepare(nodes, dimensions);
+        try limits::establish(&mut instructions, nodes.len());
+        let lanes: usize = match backend {
+            .portable4 => 4,
+            .avx2 => 8,
+            .avx512 => 16,
+            _ => 1,
+        };
+        let info = Description {
+            revision: 2,
+            dimensions: dimensions,
+            profile: options.profile,
+            backend: backend,
+            lanes: lanes,
+            requires_avx2: backend == .avx2,
+            requires_avx512: backend == .avx512,
+            kind: .expanded,
+            input_limit: instructions.limit,
+            evaluations: instructions.work,
+            live_slots: instructions.slots - program::INPUTS,
+            output_bound: instructions.bound
+        };
+        return ok(
+            Plan {
+                info: info,
+                base: UNIT,
+                ridge: UNIT,
+                mask: 1.0,
+                steps: ArrayList<Step>.new(),
+                expanded: move instructions
+            }
+        );
+    }
     let last = try validate_links(nodes);
     var steps = ArrayList<Step>.with_capacity(nodes.len());
     var slots: usize[257] = [0; 257];
@@ -299,6 +340,36 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         mask = steps[2].octaves.scales[0];
     }
     let backend = try resolve(options.backend);
+    // Preserve revision one's validation, coordinate domain and rounding.
+    // Only the forced wide backend consumes the expanded opcode stream here.
+    if (backend == .avx512) {
+        var instructions = try program::prepare(nodes, dimensions);
+        instructions.limit = limit;
+        instructions.bound = bounds[nodes.len()];
+        let info = Description {
+            dimensions: dimensions,
+            profile: options.profile,
+            backend: backend,
+            lanes: 16,
+            requires_avx2: false,
+            requires_avx512: true,
+            kind: .expanded,
+            input_limit: limit,
+            evaluations: instructions.work,
+            live_slots: instructions.slots - program::INPUTS,
+            output_bound: instructions.bound
+        };
+        return ok(
+            Plan {
+                info: info,
+                base: UNIT,
+                ridge: UNIT,
+                mask: 1.0,
+                steps: ArrayList<Step>.new(),
+                expanded: move instructions
+            }
+        );
+    }
     let lanes: usize = match backend {
         .portable4 => 4,
         .avx2 => 8,
@@ -322,12 +393,22 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         output_bound: bounds[nodes.len()]
     };
     return ok(
-        Plan { info: info, base: base, ridge: ridge, mask: mask, steps: move steps }
+        Plan {
+            info: info,
+            base: base,
+            ridge: ridge,
+            mask: mask,
+            expanded: program::empty(),
+            steps: move steps
+        }
     );
 }
 
-/// Maximum local array storage in bytes, excluding registers, spills and call frames.
+/// Bulk schedule array storage in bytes. Excludes kernel locals, tile coordinates, spills and call frames.
 pub fn Description.scratch_bytes(self: &Description): usize {
+    if (self.kind == .expanded) {
+        return program::CAPACITY * self.lanes * 4;
+    }
     if (self.kind == .schedule) {
         // One input slot followed by reusable x/y/z slots. Scalar batches
         // hold four points and use the same storage as portable4.

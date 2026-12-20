@@ -1,0 +1,1012 @@
+module program;
+
+import std::collection::ArrayList;
+import std::math;
+import recipe;
+import recipe::{Op, Node, Fractal};
+import domain::Error;
+
+// The first four registers are the original coordinates. Register four
+// is zero. Generated instructions start at five.
+/// Register containing positive zero.
+pub(pkg) const ZERO: usize = 4;
+/// Count of permanently reserved input registers.
+pub(pkg) const INPUTS: usize = 5;
+/// Maximum active values after register allocation.
+pub(pkg) const CAPACITY: usize = 261;
+
+/// One operation with physical registers and prepared scalar parameters.
+pub(pkg) struct Instruction impl Copy {
+    /// Vector result component used by lookup or warp.
+    pub(pkg) component: usize = 0;
+    /// Operation to evaluate.
+    pub(pkg) op: Op;
+    /// Four input register numbers. Unused inputs select the zero register.
+    pub(pkg) src: usize[4] = [ZERO; 4];
+    /// Destination register after all sources have been read.
+    pub(pkg) dest: usize = 0;
+    /// Number of active coordinates.
+    pub(pkg) dim: usize = 0;
+    /// Offset added to the caller's seed.
+    pub(pkg) seed: i32 = 0;
+    /// Operator parameters in recipe order.
+    pub(pkg) args: f32[4] = [0.0; 4];
+    /// Auxiliary selector.
+    pub(pkg) integer: i32 = 0;
+}
+
+/// Prepared expression with no graph traversal in the sampling loop.
+pub(pkg) struct Program {
+    /// Execution order with last-use allocation.
+    pub(pkg) code: ArrayList<Instruction>;
+    /// Output register.
+    pub(pkg) output: usize;
+    /// Peak live registers, including coordinates.
+    pub(pkg) slots: usize;
+    /// Number of numerical generator calls per point.
+    pub(pkg) work: usize;
+    /// Validated input limit.
+    pub(pkg) limit: f32;
+    /// Absolute output limit.
+    pub(pkg) bound: f32;
+}
+
+/// Empty storage for revision-one schedules.
+pub(pkg) fn empty(): Program {
+    return {
+        code: ArrayList<Instruction>.new(),
+        output: ZERO,
+        slots: 0,
+        work: 0,
+        limit: 0.0,
+        bound: 0.0
+    };
+}
+
+struct Context {
+    axes: usize[4];
+    dim: usize;
+    seed: i32;
+}
+struct Memo {
+    context: Context;
+    result: usize;
+}
+const UNUSED: Memo = Memo { context: { axes: [ZERO; 4], dim: 0, seed: 0 }, result: ZERO };
+struct Entry {
+    id: usize;
+    memo: Memo;
+    previous: usize;
+}
+struct SavedVector {
+    point: Context;
+    value: Context;
+}
+struct Builder {
+    vectors: ArrayList<SavedVector>;
+    vector_ids: usize[257] = [0; 257];
+    cache: ArrayList<Entry>;
+    heads: usize[1024] = [0; 1024];
+    code: ArrayList<Instruction>;
+    memo: Memo[257] = [UNUSED; 257];
+    work: usize = 0;
+    visits: usize = 0;
+    failed: usize = 0;
+    invalid: bool = false;
+    current: usize = 0;
+}
+
+fn emit(b: &mut Builder, command: Instruction): usize {
+    // Enforce the limit before growing any arrays, including during
+    // recursive expansion of nested fractals.
+    if (b.failed != 0) {
+        return ZERO;
+    }
+    if (b.code.len() >= 65536 || b.work > 4096) {
+        b.failed = b.current;
+        return ZERO;
+    }
+    let id = INPUTS + b.code.len();
+    b.code.push(command);
+    return id;
+}
+fn constant(b: &mut Builder, k: f32): usize {
+    if (k == 0.0) {
+        return ZERO;
+    }
+    return emit(b, { op: .constant, args: [k, 0.0, 0.0, 0.0] });
+}
+fn binary(b: &mut Builder, op: Op, x: usize, y: usize): usize {
+    return emit(b, { op: op, src: [x, y, ZERO, ZERO] });
+}
+fn affine(b: &mut Builder, x: usize, k: f32, offset: f32): usize {
+    if (k == 1.0 && offset == 0.0) {
+        return x;
+    }
+    return emit(
+        b,
+        { op: .affine, src: [x, ZERO, ZERO, ZERO], args: [k, offset, 0.0, 0.0] }
+    );
+}
+fn scaled(b: &mut Builder, var ctx: Context, scale: f32): Context {
+    for (i in 0..ctx.dim) {
+        ctx.axes[i] = affine(b, ctx.axes[i], scale, 0.0);
+    }
+    return ctx;
+}
+fn transformed(b: &mut Builder, var ctx: Context, n: Node): Context {
+    let shift: f32[4] = [n.q, n.r, n.s, 0.0];
+    for (i in 0..ctx.dim) {
+        ctx.axes[i] = affine(b, ctx.axes[i], n.p, shift[i]);
+    }
+    return ctx;
+}
+fn prefix(b: &mut Builder, nodes: Slice<Node>, id: usize, ctx: Context): Context {
+    if (id == 0) {
+        return ctx;
+    }
+    let n = nodes[id - 1];
+    let before = prefix(b, nodes, n.a, ctx);
+    return transformed(b, before, n);
+}
+fn field(b: &mut Builder, ctx: Context, n: Node): usize {
+    b.work += 1;
+    return emit(
+        b,
+        {
+            op: n.op,
+            src: ctx.axes,
+            dim: ctx.dim,
+            seed: ctx.seed,
+            args: [n.p, n.q, n.r, n.s],
+            integer: n.integer
+        }
+    );
+}
+
+fn perlin_layers(b: &mut Builder, ctx: Context, n: Node): usize {
+    var sum = ZERO;
+    var frequency = 1.0 / n.p;
+    var amp: f32 = 1.0;
+    var divisor: f32 = 0.0;
+    for (i in 0..n.fractal.octaves) {
+        var point = scaled(b, ctx, frequency);
+        point.seed = ctx.seed +% i;
+        var layer = field(b, point, { op: .perlin });
+        if (n.op == .ridged) {
+            let magnitude = binary(b, .absolute, layer, ZERO);
+            layer = affine(b, magnitude, -2.0, 1.0);
+        }
+        let weighted = affine(b, layer, amp, 0.0);
+        sum = binary(b, .add, sum, weighted);
+        divisor += amp;
+        frequency *= n.fractal.lacunarity;
+        amp *= n.fractal.gain;
+    }
+    if (n.fractal.normalized) {
+        let weight = constant(b, divisor);
+        sum = binary(b, .divide, sum, weight);
+    }
+    return sum;
+}
+fn unit(b: &mut Builder, x: usize): usize {
+    return emit(
+        b,
+        { op: .clamp, src: [x, ZERO, ZERO, ZERO], args: [0.0, 1.0, 0.0, 0.0] }
+    );
+}
+
+fn fractal(b: &mut Builder, nodes: Slice<Node>, ctx: Context, n: Node): usize {
+    let one = constant(b, 1.0);
+    var gain: usize = ZERO;
+    if (n.b != 0) {
+        let raw = lower(b, nodes, n.b, ctx);
+        gain = unit(b, raw);
+    } else {
+        gain = constant(b, n.fractal.gain);
+    }
+    var strength: usize = ZERO;
+    if (n.c != 0) {
+        let raw = lower(b, nodes, n.c, ctx);
+        strength = unit(b, raw);
+    } else {
+        strength = constant(b, n.p);
+    }
+    var amp = one;
+    var divisor = ZERO;
+    var sum = ZERO;
+    var frequency: f32 = 1.0;
+    for (i in 0..n.fractal.octaves) {
+        if (b.failed != 0) {
+            return ZERO;
+        }
+        var point = scaled(b, ctx, frequency);
+        point.seed = ctx.seed +% i;
+        var layer = lower(b, nodes, n.a, point);
+        if (n.op == .fractal_ridge) {
+            let magnitude = binary(b, .absolute, layer, ZERO);
+            layer = affine(b, magnitude, -2.0, 1.0);
+        }
+        let term = binary(b, .multiply, amp, layer);
+        sum = binary(b, .add, sum, term);
+        if (n.fractal.normalized) {
+            divisor = binary(b, .add, divisor, amp);
+        }
+        if (i + 1 < n.fractal.octaves) {
+            if (strength != ZERO) {
+                let level = affine(b, layer, 0.5, 0.5);
+                let t = unit(b, level);
+                let weight = emit(b, { op: .blend, src: [one, t, strength, ZERO] });
+                amp = binary(b, .multiply, amp, weight);
+            }
+            amp = binary(b, .multiply, amp, gain);
+            frequency *= n.fractal.lacunarity;
+        }
+    }
+    if (n.fractal.normalized) {
+        return binary(b, .divide, sum, divisor);
+    }
+    return sum;
+}
+
+// A vector kernel produces its components together. Consecutive reads keep
+// the shared result live only until the last component is consumed.
+fn components(b: &mut Builder, ctx: Context, n: Node): Context {
+    var result = ctx;
+    b.work += 1;
+    for (i in 0..ctx.dim) {
+        result.axes[i] = emit(
+            b,
+            {
+                op: n.op,
+                src: ctx.axes,
+                dim: ctx.dim,
+                seed: ctx.seed,
+                args: [n.p, n.q, n.r, n.s],
+                component: i,
+                integer: n.integer
+            }
+        );
+    }
+    return result;
+}
+
+// Coordinate operations change where a vector is read. Value operators
+// intentionally take its first component and produce a scalar field.
+fn vector_source(nodes: Slice<Node>, var id: usize): bool {
+    while (id != 0) {
+        let n = nodes[id - 1];
+        match n.op {
+            .vector | .components => {
+                return true;
+            },
+            .cache | .seed_offset | .affine | .scale_axes | .offset_axes | .rotate | .displace | .offset_dimension | .remove_dimension | .dynamic_offset | .improve_plane | .cellular_lookup | .warp | .progressive | .independent | .warp_by | .progressive_by | .independent_by | .weight_warp => {
+                id = n.a;
+            },
+            .ranked_lookup => {
+                id = n.d;
+            },
+            _ => {
+                return false;
+            },
+        }
+    }
+    return false;
+}
+
+fn vector_at(b: &mut Builder, nodes: Slice<Node>, id: usize, point: Context): Context {
+    if (b.failed != 0) {
+        return point;
+    }
+    b.visits += 1;
+    if (b.visits > 65536) {
+        b.failed = id;
+        return point;
+    }
+    let n = nodes[id - 1];
+    if (n.op == .vector) {
+        let input = prefix(b, nodes, n.a, point);
+        let pos = scaled(b, input, 1.0 / n.p);
+        return components(b, pos, n);
+    }
+    if (n.op == .components) {
+        var delta = point;
+        let refs: usize[4] = [n.a, n.b, n.c, n.d];
+        for (i in 0..point.dim) {
+            delta.axes[i] = lower(b, nodes, refs[i], point);
+        }
+        return delta;
+    }
+    if (n.op == .cache) {
+        let k = b.vector_ids[id];
+        if (k != 0 && equal(b.vectors[k - 1].point, point)) {
+            return b.vectors[k - 1].value;
+        }
+        let value = vector_at(b, nodes, n.a, point);
+        b.vectors.push({ point: point, value: value });
+        b.vector_ids[id] = b.vectors.len();
+        return value;
+    }
+    let caller = b.current;
+    b.current = id;
+    let moved = coordinates(b, nodes, point, n);
+    b.current = caller;
+    let child = source_id(nodes, n);
+    let value = vector_at(b, nodes, child, moved);
+    var result = point;
+    result.axes = value.axes;
+    if (n.op == .remove_dimension && b.failed == 0) {
+        let axis = n.integer as usize; // Checked active axis.
+        result.axes[axis] = ZERO;
+        for (i in axis + 1..point.dim) {
+            result.axes[i] = value.axes[i - 1];
+        }
+    }
+    return result;
+}
+
+fn displacement(
+    b: &mut Builder,
+    nodes: Slice<Node>,
+    id: usize,
+    var point: Context,
+    layer: i32
+): Context {
+    point.seed = point.seed +% (layer * 4);
+    if (vector_source(nodes, id)) {
+        return vector_at(b, nodes, id, point);
+    }
+    var delta = point;
+    for (i in 0..point.dim) {
+        var part = point;
+        part.seed = point.seed +% (i as i32); // Checked coordinate index below four.
+        delta.axes[i] = lower(b, nodes, id, part);
+    }
+    return delta;
+}
+
+// Independent layers all use the original coordinates. Progressive
+// layers read the complete displacement from the preceding layer.
+// Clipping components first preserves the saturated vector length while
+// bounding the sum of squares even for an arbitrary displacement field.
+fn attenuation(b: &mut Builder, delta: Context, strength: usize): usize {
+    var sum = ZERO;
+    for (i in 0..delta.dim) {
+        let x = emit(
+            b,
+            {
+                op: .clamp,
+                src: [delta.axes[i], ZERO, ZERO, ZERO],
+                args: [-1.0, 1.0, 0.0, 0.0]
+            }
+        );
+        let square = emit(
+            b,
+            { op: .integer_power, src: [x, ZERO, ZERO, ZERO], integer: 2 }
+        );
+        sum = binary(b, .add, sum, square);
+    }
+    let magnitude = binary(b, .signed_sqrt, sum, ZERO);
+    let length = unit(b, magnitude);
+    let reduction = binary(b, .multiply, length, strength);
+    return affine(b, reduction, -1.0, 1.0);
+}
+fn warp(
+    b: &mut Builder,
+    nodes: Slice<Node>,
+    ctx: Context,
+    n: Node,
+    strength: usize
+): Context {
+    var total: f32 = 0.0;
+    var weight: f32 = 1.0;
+    for (_i in 0..n.fractal.octaves) {
+        total += weight;
+        weight *= n.fractal.gain;
+    }
+    var amp = if (n.fractal.normalized) { n.p / total } else { n.p };
+    let scales: f32[4] = [n.p, n.q, n.r, n.s];
+    var amps: usize[16] = [ZERO; 16];
+    if (n.c != 0) {
+        let amount = lower(b, nodes, n.c, ctx);
+        var gain = ZERO;
+        if (n.d != 0) {
+            let raw = lower(b, nodes, n.d, ctx);
+            gain = unit(b, raw);
+        }
+        amps[0] = constant(b, 1.0);
+        var divisor = amps[0];
+        let count = n.fractal.octaves as usize; // Checked in 1..16.
+        for (i in 1..count) {
+            amps[i] = binary(b, .multiply, amps[i - 1], gain);
+            divisor = binary(b, .add, divisor, amps[i]);
+        }
+        var base = amount;
+        if (n.fractal.normalized && count > 1) {
+            base = binary(b, .divide, amount, divisor);
+        }
+        for (i in 0..count) {
+            amps[i] = binary(b, .multiply, base, amps[i]);
+        }
+    }
+    var frequency: f32 = 1.0;
+    var moved = ctx;
+    var damping = ZERO;
+    if (strength != ZERO) {
+        damping = constant(b, 1.0);
+    }
+    for (i in 0..n.fractal.octaves) {
+        if (b.failed != 0) {
+            return ctx;
+        }
+        let source = if (n.op == .progressive || n.op == .progressive_by) { moved } else { ctx };
+        let point = scaled(b, source, frequency);
+        let delta = displacement(b, nodes, n.b, point, i);
+        let k = i as usize; // Checked octave index below sixteen.
+        if (strength != ZERO) {
+            amps[k] = binary(b, .multiply, amps[k], damping);
+        }
+        for (axis in 0..ctx.dim) {
+            var term = ZERO;
+            if (n.c == 0) {
+                term = affine(b, delta.axes[axis], amp, 0.0);
+            } else {
+                let factor = affine(b, amps[k], scales[axis], 0.0);
+                term = binary(b, .multiply, delta.axes[axis], factor);
+            }
+            moved.axes[axis] = binary(b, .add, moved.axes[axis], term);
+        }
+        if (strength != ZERO && i + 1 < n.fractal.octaves) {
+            let weight_next = attenuation(b, delta, strength);
+            damping = binary(b, .multiply, damping, weight_next);
+        }
+        amp *= n.fractal.gain;
+        frequency *= n.fractal.lacunarity;
+    }
+    return moved;
+}
+
+// A parameter packet is consumed immediately by one spatial operation.
+// It has no destination read by the rest of the schedule.
+fn spatial(b: &mut Builder, nodes: Slice<Node>, ctx: Context, n: Node): Context {
+    var pos = ctx;
+    if (n.op != .minkowski) {
+        pos = scaled(b, ctx, 1.0 / n.p);
+    }
+    if (n.op != .cellular_lookup) {
+        let x = lower(b, nodes, n.a, ctx);
+        var y = ZERO;
+        var z = ZERO;
+        if (n.b != 0) {
+            y = lower(b, nodes, n.b, ctx);
+        }
+        if (n.c != 0) {
+            z = lower(b, nodes, n.c, ctx);
+        }
+        emit(b, { op: n.op, src: [x, y, z, ZERO] });
+    }
+    if (n.op == .cellular_lookup || n.op == .ranked_lookup) {
+        let cells = components(b, pos, n);
+        let world = scaled(b, cells, n.p);
+        return world;
+    }
+    return pos;
+}
+fn domain(b: &mut Builder, nodes: Slice<Node>, ctx: Context, n: Node): Context {
+    var moved = ctx;
+    let args: f32[4] = [n.p, n.q, n.r, n.s];
+    match n.op {
+        .seed_offset => {
+            moved.seed = ctx.seed +% n.integer;
+        },
+        .affine => {
+            moved = transformed(b, ctx, n);
+        },
+        .scale_axes | .offset_axes => {
+            for (i in 0..ctx.dim) {
+                if (n.op == .scale_axes) {
+                    moved.axes[i] = affine(b, ctx.axes[i], args[i], 0.0);
+                } else {
+                    moved.axes[i] = affine(b, ctx.axes[i], 1.0, args[i]);
+                }
+            }
+        },
+        .rotate => {
+            let first: usize[6] = [0, 0, 1, 0, 1, 2];
+            let second: usize[6] = [1, 2, 2, 3, 3, 3];
+            let index = n.integer as usize; // Checked plane 0..5.
+            let i = first[index];
+            let j = second[index];
+            if (j >= ctx.dim) {
+                b.invalid = true;
+                b.failed = b.current;
+                return ctx;
+            }
+            let c = n.p.cos();
+            let s = n.p.sin();
+            let x = ctx.axes[i];
+            let y = ctx.axes[j];
+            let xc = affine(b, x, c, 0.0);
+            let xs = affine(b, x, s, 0.0);
+            let yc = affine(b, y, c, 0.0);
+            let ys = affine(b, y, s, 0.0);
+            moved.axes[i] = binary(b, .subtract, xc, ys);
+            moved.axes[j] = binary(b, .add, xs, yc);
+        },
+        .dynamic_offset => {
+            let i = n.integer as usize; // Checked axis.
+            if (i >= ctx.dim) {
+                b.invalid = true;
+                b.failed = b.current;
+                return ctx;
+            }
+            let delta = lower(b, nodes, n.b, ctx);
+            moved.axes[i] = binary(b, .add, ctx.axes[i], delta);
+        },
+        .displace => {
+            let refs: usize[3] = [n.b, n.c, n.d];
+            for (i in 0..ctx.dim.min(3)) {
+                let delta = lower(b, nodes, refs[i], ctx);
+                moved.axes[i] = binary(b, .add, ctx.axes[i], delta);
+            }
+        },
+        .offset_dimension => {
+            if (ctx.dim == 4) {
+                b.invalid = true;
+                b.failed = b.current;
+                return ctx;
+            }
+            moved.axes[ctx.dim] = lower(b, nodes, n.b, ctx);
+            moved.dim += 1;
+        },
+        .remove_dimension => {
+            let axis = n.integer as usize; // Checked axis.
+            if (ctx.dim <= 2 || axis >= ctx.dim) {
+                b.invalid = true;
+                b.failed = b.current;
+                return ctx;
+            }
+            moved.dim -= 1;
+            for (i in axis..moved.dim) {
+                moved.axes[i] = ctx.axes[i + 1];
+            }
+            moved.axes[moved.dim] = ZERO;
+        },
+        .improve_plane => {
+            if (ctx.dim < 3) {
+                b.invalid = true;
+                b.failed = b.current;
+                return ctx;
+            }
+            let j: usize = if (n.integer == 0) { 1 } else { 2 };
+            let k = 3 - j;
+            let sum = binary(b, .add, ctx.axes[0], ctx.axes[j]);
+            let shift = affine(b, sum, -0.21132486540518713, 0.0);
+            let normal = affine(b, ctx.axes[k], 0.5773502691896258, 0.0);
+            let common = binary(b, .add, shift, normal);
+            moved.axes[0] = binary(b, .add, ctx.axes[0], common);
+            moved.axes[j] = binary(b, .add, ctx.axes[j], common);
+            let diff = binary(b, .subtract, ctx.axes[k], sum);
+            moved.axes[k] = affine(b, diff, 0.5773502691896258, 0.0);
+        },
+        _ => {
+            assert(false, "unexpected domain operation");
+        },
+    }
+    return moved;
+}
+
+fn source_id(nodes: Slice<Node>, n: Node): usize {
+    if (n.op == .ranked_lookup) {
+        return n.d;
+    }
+    if (n.op == .weight_warp) {
+        return nodes[n.a - 1].a;
+    }
+    return n.a;
+}
+fn coordinates(b: &mut Builder, nodes: Slice<Node>, ctx: Context, n: Node): Context {
+    match n.op {
+        .cellular_lookup | .ranked_lookup => {
+            return spatial(b, nodes, ctx, n);
+        },
+        .warp | .progressive | .independent | .warp_by | .progressive_by | .independent_by => {
+            return warp(b, nodes, ctx, n, ZERO);
+        },
+        .weight_warp => {
+            let raw = lower(b, nodes, n.b, ctx);
+            let strength = unit(b, raw);
+            return warp(b, nodes, ctx, nodes[n.a - 1], strength);
+        },
+        _ => {
+            return domain(b, nodes, ctx, n);
+        },
+    }
+}
+fn compile_node(b: &mut Builder, nodes: Slice<Node>, n: Node, ctx: Context): usize {
+    if (recipe::generator(n.op)) {
+        let point = prefix(b, nodes, n.a, ctx);
+        if (n.op == .fbm || n.op == .ridged) {
+            return perlin_layers(b, point, n);
+        }
+        if (n.op == .gradient || n.op == .distance) {
+            return field(b, point, n);
+        }
+        let coord = scaled(b, point, 1.0 / n.p);
+        return field(b, coord, n);
+    }
+    match n.op {
+        .constant => {
+            return constant(b, n.p);
+        },
+        .fractal_sum | .fractal_ridge => {
+            return fractal(b, nodes, ctx, n);
+        },
+        .ranked_value | .ranked_distance | .minkowski => {
+            let pos = spatial(b, nodes, ctx, n);
+            return field(b, pos, n);
+        },
+        .components => {
+            return lower(b, nodes, n.a, ctx);
+        },
+        .warp | .progressive | .independent | .warp_by | .progressive_by | .independent_by | .weight_warp | .ranked_lookup | .cellular_lookup | .seed_offset | .affine | .scale_axes | .offset_axes | .rotate | .displace | .offset_dimension | .remove_dimension | .dynamic_offset | .improve_plane => {
+            let point = coordinates(b, nodes, ctx, n);
+            let child = source_id(nodes, n);
+            return lower(b, nodes, child, point);
+        },
+        _ => {
+            let left = lower(b, nodes, n.a, ctx);
+            if (n.op == .cache) {
+                return left;
+            }
+            var right = ZERO;
+            var third = ZERO;
+            if (n.b != 0) {
+                right = lower(b, nodes, n.b, ctx);
+            }
+            if (n.c != 0) {
+                third = lower(b, nodes, n.c, ctx);
+            }
+            return emit(
+                b,
+                {
+                    op: n.op,
+                    src: [left, right, third, ZERO],
+                    args: [n.p, n.q, n.r, n.s],
+                    integer: n.integer
+                }
+            );
+        },
+    }
+}
+
+fn equal(a: Context, b: Context): bool {
+    if (a.dim != b.dim || a.seed != b.seed) {
+        return false;
+    }
+    for (i in 0..a.dim) {
+        if (a.axes[i] != b.axes[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+fn lower(b: &mut Builder, nodes: Slice<Node>, id: usize, ctx: Context): usize {
+    if (b.failed != 0) {
+        return ZERO;
+    }
+    let hit = b.memo[id];
+    if (equal(hit.context, ctx)) {
+        return hit.result;
+    }
+    let cached = nodes[id - 1].op == .cache;
+    var bucket: usize = 0;
+    if (cached) {
+        bucket = (ctx.seed.cast_unsigned() as usize + id * 37) % 1024;
+        for (i in 0..ctx.dim) {
+            bucket = (bucket * 71 + ctx.axes[i]) % 1024;
+        }
+        var index = b.heads[bucket];
+        while (index != 0) {
+            let entry = b.cache[index - 1];
+            if (entry.id == id && equal(entry.memo.context, ctx)) {
+                return entry.memo.result;
+            }
+            index = entry.previous;
+        }
+    }
+    b.visits += 1;
+    if (b.visits > 65536) {
+        b.failed = id;
+        return ZERO;
+    }
+    let caller = b.current;
+    b.current = id;
+    let result = compile_node(b, nodes, nodes[id - 1], ctx);
+    b.memo[id] = { context: ctx, result: result };
+    if (cached) {
+        b.cache.push({ id: id, memo: b.memo[id], previous: b.heads[bucket] });
+        b.heads[bucket] = b.cache.len();
+    }
+    b.current = caller;
+    return result;
+}
+
+// Validate portable parameters before interpreting any input as an index.
+fn settings(f: Fractal): bool {
+    return f.octaves >= 1 && f.octaves <= 16 && f.lacunarity >= 1.0 && f.lacunarity <= 4.0 &&
+        f.gain >= 0.0 && f.gain <= 1.0;
+}
+fn valid(n: Node): bool {
+    if (!(n.p.is_finite() && n.q.is_finite() && n.r.is_finite() && n.s.is_finite() &&
+        settings(n.fractal))) {
+        return false;
+    }
+    let op = n.op;
+    if (
+        op != .fbm && op != .ridged && op != .fractal_sum && op != .fractal_ridge &&
+            op != .progressive && op != .independent && op != .progressive_by &&
+            op != .independent_by
+    ) {
+        if (
+            n.fractal.octaves != 1 || n.fractal.gain != 0.5 || n.fractal.lacunarity != 2.0 ||
+                !n.fractal.normalized
+        ) {
+            return false;
+        }
+    }
+    let no_tail = n.r.to_bits() == 0 && n.s.to_bits() == 0 && n.q.to_bits() == 0;
+    let blank = no_tail && n.p.to_bits() == 0;
+    if (op == .ranked_value || op == .ranked_distance || op == .ranked_lookup) {
+        if (
+            !no_tail || n.p <= 0.0 || !(1.0 / n.p).is_finite() || n.integer < 0 ||
+                n.integer >= 1024 || n.integer % 8 > 5
+        ) {
+            return false;
+        }
+        let mode = n.integer / 8 % 8;
+        let second = n.integer / 256;
+        if (op != .ranked_distance) {
+            return mode == 0 && second == 1;
+        }
+        return mode <= 5 && (mode != 5 || second > 0);
+    }
+    if (op == .vector) {
+        return n.integer >= 0 && n.integer <= 4 && n.p > 0.0 && (1.0 / n.p).is_finite() && no_tail;
+    }
+    if (op == .improve_plane) {
+        return blank && n.integer >= 0 && n.integer <= 1;
+    }
+    if (op == .fade_curve) {
+        return blank && n.integer >= 0 && n.integer <= 2;
+    }
+    if (op == .minkowski || op == .warp_by || op == .progressive_by || op == .independent_by) {
+        return n.integer == 0;
+    }
+    if (op == .terrace_by) {
+        return n.integer == 0 && n.p > 0.0 && no_tail;
+    }
+    let cell = op == .cellular_value || op == .cellular_distance || op == .cellular_lookup;
+    if (cell || (recipe::generator(op) && op != .gradient && op != .distance)) {
+        if (!(n.p > 0.0 && (1.0 / n.p).is_finite())) {
+            return false;
+        }
+    }
+    if (cell) {
+        let maximum: i32 = if (op == .cellular_distance) { 5 } else { 0 };
+        return n.integer >= 0 && n.integer / 8 <= maximum && n.integer % 8 <= 5 && n.q >= 0.0 &&
+            n.q <= 1.0 && n.r.to_bits() == 0 && n.s.to_bits() == 0;
+    }
+    if (op == .distance) {
+        return n.integer >= 0 && n.integer <= 5;
+    }
+    if (
+        op == .rotate || op == .integer_power || op == .remove_dimension || op == .dynamic_offset
+    ) {
+        let hi: i32 = if (op == .rotate) { 5 } else if (op == .integer_power) { 32 } else { 3 };
+        if (n.integer < 0 || n.integer > hi) {
+            return false;
+        }
+    } else if (op != .seed_offset && n.integer != 0) {
+        return false;
+    }
+    if (op == .remap) {
+        return n.p != n.q && (n.q - n.p).is_finite() && (n.s - n.r).is_finite();
+    }
+    if (
+        op == .transform || op == .affine || op == .scale_axes || op == .offset_axes ||
+            op == .gradient
+    ) {
+        return true;
+    }
+    if (n.r.to_bits() != 0 || n.s.to_bits() != 0) {
+        return false;
+    }
+    if (op == .clamp) {
+        return n.p <= n.q;
+    }
+    if (op == .terrace) {
+        return n.p > 0.0 && n.q >= 0.0 && n.q <= 1.0;
+    }
+    if (n.q.to_bits() != 0) {
+        return false;
+    }
+    if (op == .fractal_sum || op == .fractal_ridge) {
+        return n.p >= 0.0 && n.p <= 1.0 && (n.c == 0 || n.p.to_bits() == 0);
+    }
+    if (op == .smooth_min || op == .smooth_max || op == .ping_pong) {
+        return n.p > 0.0;
+    }
+    return recipe::generator(op) || op == .constant || op == .rotate || op == .warp ||
+        op == .progressive || op == .independent || n.p.to_bits() == 0;
+}
+
+fn references(n: Node): bool {
+    let op = n.op;
+    if (op == .constant) {
+        return n.a == 0 && n.b == 0 && n.c == 0 && n.d == 0;
+    }
+    if (recipe::generator(op) || op == .transform) {
+        return n.b == 0 && n.c == 0 && n.d == 0;
+    }
+    if (n.a == 0) {
+        return false;
+    }
+    if (op == .fractal_sum || op == .fractal_ridge) {
+        return n.d == 0;
+    }
+    if (
+        op == .components || op == .ranked_lookup || op == .progressive_by || op == .independent_by
+    ) {
+        return n.b != 0 && n.c != 0 && n.d != 0;
+    }
+    if (
+        op == .ranked_value || op == .ranked_distance || op == .smooth_min_by ||
+            op == .normalize_fade || op == .smooth_max_by || op == .warp_by
+    ) {
+        return n.b != 0 && n.c != 0 && n.d == 0;
+    }
+    let second = op == .weight_warp || op == .terrace_by || recipe::binary(op) || op == .subtract ||
+        op == .divide || op == .modulus || op == .power || op == .smooth_min || op == .smooth_max ||
+        op == .blend || op == .warp || op == .progressive || op == .independent ||
+        op == .displace || op == .offset_dimension || op == .dynamic_offset;
+    return second == (n.b != 0) && (op == .blend || op == .displace) == (n.c != 0) &&
+        (op == .displace) == (n.d != 0);
+}
+
+fn validate(nodes: Slice<Node>): void fails Error {
+    if (nodes.is_empty() || nodes.len() > 256) {
+        return err(.resource_limit { node: nodes.len() });
+    }
+    var depth: usize[257] = [0; 257];
+    var used: bool[257] = [false; 257];
+    for (i in 0..nodes.len()) {
+        let id = i + 1;
+        let n = nodes[i];
+        if (!valid(n)) {
+            return err(.invalid_parameter { node: id });
+        }
+        if (!references(n)) {
+            return err(.invalid_graph { node: id, input: 0 });
+        }
+        let refs: usize[4] = [n.a, n.b, n.c, n.d];
+        let domain = recipe::generator(n.op) || n.op == .transform;
+        depth[id] = 1;
+        for (j in 0..4) {
+            let input = refs[j];
+            if (input == 0) {
+                continue;
+            }
+            if (
+                input >= id || (domain && j == 0) != (nodes[input - 1].op == .transform)
+            ) {
+                return err(.invalid_graph { node: id, input: input });
+            }
+            depth[id] = depth[id].max(depth[input] + 1);
+            used[input] = true;
+        }
+        if (
+            n.op == .weight_warp && nodes[n.a - 1].op != .progressive_by &&
+                nodes[n.a - 1].op != .independent_by
+        ) {
+            return err(.invalid_graph { node: id, input: n.a });
+        }
+        if (depth[id] > 32) {
+            return err(.resource_limit { node: id });
+        }
+    }
+    if (nodes[nodes.len() - 1].op == .transform) {
+        return err(.invalid_graph { node: nodes.len(), input: 0 });
+    }
+    for (i in 1..nodes.len()) {
+        if (!used[i]) {
+            return err(.invalid_graph { node: i, input: 0 });
+        }
+    }
+    return ok();
+}
+
+// Last uses are computed over virtual instruction IDs. All four sources
+// are read before releasing the final reference to a physical register.
+fn allocate(program: &mut Program): bool {
+    let count = INPUTS + program.code.len();
+    var last = ArrayList<usize>.with_capacity(count);
+    last.resize(count, 0);
+    var slot = ArrayList<usize>.with_capacity(count);
+    slot.resize(count, 0);
+    for (i in 0..INPUTS) {
+        slot[i] = i;
+    }
+    for (i in 0..program.code.len()) {
+        for (j in 0..4) {
+            last[program.code[i].src[j]] = i + INPUTS;
+        }
+    }
+    last[program.output] = count;
+    var free: usize[CAPACITY] = [0; CAPACITY];
+    var available: usize = 0;
+    var peak = INPUTS;
+    for (i in 0..program.code.len()) {
+        let id = i + INPUTS;
+        var command = program.code[i];
+        for (j in 0..4) {
+            let key = command.src[j];
+            command.src[j] = slot[key];
+            if (key >= INPUTS && last[key] == id) {
+                free[available] = slot[key];
+                available += 1;
+                last[key] = 0;
+            }
+        }
+        if (available > 0) {
+            available -= 1;
+            slot[id] = free[available];
+        } else {
+            if (peak == CAPACITY) {
+                return false;
+            }
+            slot[id] = peak;
+            peak += 1;
+        }
+        command.dest = slot[id];
+        program.code[i] = command;
+        if (last[id] == 0) {
+            free[available] = slot[id];
+            available += 1;
+        }
+    }
+    program.output = slot[program.output];
+    program.slots = peak;
+    return true;
+}
+
+/// Expand domain changes and octaves once and allocate reusable registers.
+/// @fails invalid_graph,invalid_parameter,resource_limit Invalid or excessive input graph.
+/// @fails invalid_axis,domain_out_of_range,length,size_overflow,unsupported_backend,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+pub(pkg) fn prepare(nodes: Slice<Node>, dim: usize): Program fails Error {
+    try validate(nodes);
+    var builder = Builder {
+        vectors: ArrayList<SavedVector>.new(),
+        cache: ArrayList<Entry>.new(),
+        code: ArrayList<Instruction>.new()
+    };
+    var ctx = Context { axes: [ZERO; 4], dim: dim, seed: 0 };
+    for (i in 0..dim) {
+        ctx.axes[i] = i;
+    }
+    let result = lower(&mut builder, nodes, nodes.len(), ctx);
+    if (builder.invalid) {
+        return err(.invalid_parameter { node: builder.failed });
+    }
+    if (builder.failed != 0) {
+        return err(.resource_limit { node: builder.failed });
+    }
+    var executable = empty();
+    executable.output = result;
+    executable.work = builder.work;
+    executable.code = move builder.code;
+    if (!allocate(&mut executable)) {
+        return err(.resource_limit { node: nodes.len() });
+    }
+    return ok(executable);
+}

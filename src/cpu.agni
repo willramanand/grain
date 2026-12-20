@@ -3,15 +3,18 @@ module cpu;
 import kernel;
 import std::math;
 import std::memory;
+@target::arch("x86_64")
 import std::arch::x86_64 as hw;
 
-fn mix4(code: u32x4): u32x4 {
+/// Apply the wrapping lattice mixer to four independent keys.
+pub(pkg) fn mix4(code: u32x4): u32x4 {
     let h = (code ^ (code >> 16)) *% 0x7FEB352D;
     let k = (h ^ (h >> 15)) *% 0x846CA68B;
     return k ^ (k >> 16);
 }
 
-fn index_bits4(v: f32x4): u32x4 {
+/// Convert four validated integer floors to their lattice bit patterns.
+pub(pkg) fn index_bits4(v: f32x4): u32x4 {
     let i = v as i32x4; // Checked domain and integral floors.
     return memory::bitcast<u32x4>(i);
 }
@@ -59,6 +62,7 @@ pub(pkg) fn block4(x: f32x4, y: f32x4, seed: i32): f32x4 {
 /// Convert integral floors to two's-complement lattice bits. Preparation bounds
 /// even skewed simplex coordinates below 2^24 in magnitude. All are finite,
 /// so truncation preserves every lane, including negative lattice indices.
+@target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn lattice8(i: &f32x8, out: &mut u32x8) {
@@ -66,6 +70,7 @@ pub(pkg) fn lattice8(i: &f32x8, out: &mut u32x8) {
 }
 
 /// Apply the revision-one mixer independently to each corner code.
+@target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn mix8(code: &u32x8, out: &mut u32x8) {
@@ -75,6 +80,7 @@ pub(pkg) fn mix8(code: &u32x8, out: &mut u32x8) {
 }
 
 /// Select the two signed gradient components using the low three hash bits.
+@target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn gradient8(code: &u32x8, x: &mut f32x8, y: &mut f32x8) {
@@ -90,6 +96,7 @@ pub(pkg) fn gradient8(code: &u32x8, x: &mut f32x8, y: &mut f32x8) {
 }
 
 /// Dot the planar gradient with a corner displacement.
+@target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
@@ -100,6 +107,7 @@ pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
 }
 
 /// Evaluate 2D Perlin in lattice units for 8 points.
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
     let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
@@ -299,6 +307,7 @@ pub(pkg) fn simplex3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
 }
 
 /// Dot the volume gradient with a corner displacement.
+@target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x8) {
@@ -312,6 +321,7 @@ pub(pkg) fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x
     *out = signed_a + signed_b;
 }
 
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn plane8(
     code: &u32x8,
@@ -347,6 +357,7 @@ fn plane8(
 }
 
 /// Evaluate 3D Perlin in lattice units for 8 points.
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
     let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
@@ -375,6 +386,7 @@ pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x
 }
 
 /// Evaluate 2D Perlin octaves in input units for 8 points.
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn fractal2x8(
     o: &kernel::Octaves,
@@ -398,6 +410,7 @@ pub(pkg) fn fractal2x8(
 }
 
 /// Evaluate 3D Perlin octaves in input units for 8 points.
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn fractal3x8(
     o: &kernel::Octaves,

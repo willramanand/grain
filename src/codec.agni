@@ -11,7 +11,8 @@ import domain::{Profile, Error};
 const MAGIC: u32 = 0x4e415247;
 const HEADER: usize = 32;
 const RECORD: usize = 44;
-const OPS: Op[12] = [
+const EXTENDED: usize = 56;
+const OPS: Op[66] = [
     .perlin,
     .simplex,
     .fbm,
@@ -23,7 +24,61 @@ const OPS: Op[12] = [
     .maximum,
     .clamp,
     .remap,
-    .transform
+    .transform,
+    .value,
+    .white,
+    .checkerboard,
+    .sine,
+    .continuous,
+    .super_simplex,
+    .cellular_value,
+    .cellular_distance,
+    .cellular_lookup,
+    .gradient,
+    .distance,
+    .subtract,
+    .divide,
+    .modulus,
+    .power,
+    .smooth_min,
+    .smooth_max,
+    .blend,
+    .absolute,
+    .signed_sqrt,
+    .terrace,
+    .ping_pong,
+    .scale_axes,
+    .offset_axes,
+    .rotate,
+    .seed_offset,
+    .fractal_sum,
+    .fractal_ridge,
+    .warp,
+    .progressive,
+    .independent,
+    .displace,
+    .cache,
+    .affine,
+    .offset_dimension,
+    .remove_dimension,
+    .integer_power,
+    .dynamic_offset,
+    .ranked_value,
+    .ranked_distance,
+    .ranked_lookup,
+    .minkowski,
+    .terrace_by,
+    .smooth_min_by,
+    .smooth_max_by,
+    .warp_by,
+    .progressive_by,
+    .independent_by,
+    .improve_plane,
+    .vector,
+    .fade_curve,
+    .normalize_fade,
+    .components,
+    .weight_warp
 ];
 
 fn put(out: &mut ArrayList<u8>, word: u32) {
@@ -61,11 +116,14 @@ pub(pkg) fn encode(
 ): ArrayList<u8> fails Error {
     try plan::prepare(g, dimensions, { profile: profile, backend: .scalar });
     let count = g.nodes.len();
-    var out = ArrayList<u8>.with_capacity(HEADER + RECORD * count);
+    let expanded = dimensions == 4 || recipe::extended(g.nodes.as_slice());
+    let width = if (expanded) { EXTENDED } else { RECORD };
+    let revision: u32 = if (expanded) { 2 } else { 1 };
+    var out = ArrayList<u8>.with_capacity(HEADER + width * count);
     put(&mut out, MAGIC);
-    put(&mut out, 1);
-    put(&mut out, 1);
-    put(&mut out, 1);
+    put(&mut out, revision);
+    put(&mut out, revision);
+    put(&mut out, revision);
     put(&mut out, index(dimensions));
     put(
         &mut out,
@@ -92,6 +150,11 @@ pub(pkg) fn encode(
             normalized = 1;
         }
         put(&mut out, normalized);
+        if (expanded) {
+            put(&mut out, index(node.c));
+            put(&mut out, index(node.d));
+            put(&mut out, node.integer.cast_unsigned());
+        }
     }
     return ok(out);
 }
@@ -133,15 +196,17 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
     if (data.len() < HEADER || read(data, 0) != MAGIC) {
         return err(.invalid_encoding { offset: 0 });
     }
+    let expanded = read(data, 4) == 2 && read(data, 8) == 2 && read(data, 12) == 2;
+    let width = if (expanded) { EXTENDED } else { RECORD };
     for (i in 1..(4 as usize)) {
         let revision = read(data, i * 4);
-        if (revision != 1) {
+        if (!expanded && revision != 1) {
             return err(.unsupported_revision { revision: revision });
         }
     }
     let dimensions = read(data, 16) as usize;
     let mode = read(data, 20);
-    if ((dimensions != 2 && dimensions != 3) || mode > 1) {
+    if ((dimensions != 2 && dimensions != 3 && !(expanded && dimensions == 4)) || mode > 1) {
         return err(.invalid_encoding { offset: 16 });
     }
     var profile = Profile.strict;
@@ -150,20 +215,19 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
     }
     let count = read(data, 24) as usize;
     if (
-        count == 0 || count > 256 || read(data, 28) != count ||
-            data.len() != HEADER + RECORD * count
+        count == 0 || count > 256 || read(data, 28) != count || data.len() != HEADER + width * count
     ) {
         return err(.invalid_encoding { offset: 24 });
     }
     var nodes = ArrayList<Node>.with_capacity(count);
     for (i in 0..count) {
-        let at = HEADER + i * RECORD;
+        let at = HEADER + i * width;
         let code = read(data, at) as usize;
         let normalized = read(data, at + 40);
-        if (code < 1 || code > OPS.len() || normalized > 1) {
+        if (code < 1 || code > OPS.len() || (!expanded && code > 12) || normalized > 1) {
             return err(.invalid_encoding { offset: at });
         }
-        let node = Node {
+        var node = Node {
             op: OPS[code - 1],
             a: read(data, at + 4) as usize,
             b: read(data, at + 8) as usize,
@@ -178,10 +242,21 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
                 normalized: normalized == 1
             }
         };
-        if (!canonical(node)) {
+        if (expanded) {
+            node.c = read(data, at + 44) as usize;
+            node.d = read(data, at + 48) as usize;
+            node.integer = read(data, at + 52).cast_signed();
+        }
+        if (
+            recipe::original(node.op) &&
+                (!canonical(node) || node.c != 0 || node.d != 0 || node.integer != 0)
+        ) {
             return err(.invalid_encoding { offset: at });
         }
         nodes.push(node);
+    }
+    if (expanded && dimensions != 4 && !recipe::extended(nodes.as_slice())) {
+        return err(.invalid_encoding { offset: 4 });
     }
     let graph = Graph { nodes: move nodes };
     try plan::prepare(&graph, dimensions, { profile: profile, backend: .scalar });

@@ -70,6 +70,9 @@ fn execute(p: &Plan, work: SliceMut<Slot>, seed: i32): usize {
             .remap => {
                 value = (a.x - n.p) / (n.q - n.p) * (n.s - n.r) + n.r;
             },
+            _ => {
+                assert(false, "extended operation in original schedule");
+            },
         }
         work[dest].x = value + 0.0;
     }

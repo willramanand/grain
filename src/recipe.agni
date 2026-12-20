@@ -29,7 +29,61 @@ pub(pkg) enum Op impl Copy, ops::Eq {
     maximum,
     clamp,
     remap,
-    transform
+    transform,
+    value,
+    white,
+    checkerboard,
+    sine,
+    continuous,
+    super_simplex,
+    cellular_value,
+    cellular_distance,
+    cellular_lookup,
+    gradient,
+    distance,
+    subtract,
+    divide,
+    modulus,
+    power,
+    smooth_min,
+    smooth_max,
+    blend,
+    absolute,
+    signed_sqrt,
+    terrace,
+    ping_pong,
+    scale_axes,
+    offset_axes,
+    rotate,
+    seed_offset,
+    fractal_sum,
+    fractal_ridge,
+    warp,
+    progressive,
+    independent,
+    displace,
+    cache,
+    affine,
+    offset_dimension,
+    remove_dimension,
+    integer_power,
+    dynamic_offset,
+    ranked_value,
+    ranked_distance,
+    ranked_lookup,
+    minkowski,
+    terrace_by,
+    smooth_min_by,
+    smooth_max_by,
+    warp_by,
+    progressive_by,
+    independent_by,
+    improve_plane,
+    vector,
+    fade_curve,
+    normalize_fade,
+    components,
+    weight_warp
 }
 
 // One-based references. Zero means the original domain or an absent operand.
@@ -42,6 +96,12 @@ pub(pkg) struct Node impl Copy {
     pub(pkg) a: usize = 0;
     /// Second input for binary combinations, otherwise zero.
     pub(pkg) b: usize = 0;
+    /// Third source, for example a blend weight.
+    pub(pkg) c: usize = 0;
+    /// Fourth source, for example a z displacement.
+    pub(pkg) d: usize = 0;
+    /// Exact signed seed increment, axis selector or option flags.
+    pub(pkg) integer: i32 = 0;
     /// Feature size, constant, lower endpoint or transform scale.
     pub(pkg) p: f32 = 0.0;
     /// Upper endpoint or x offset.
@@ -60,7 +120,8 @@ pub(pkg) struct Graph {
     pub(pkg) nodes: ArrayList<Node>;
 }
 
-fn single(node: Node): Graph {
+/// Start an expression at one generator.
+pub(pkg) fn single(node: Node): Graph {
     var nodes = ArrayList<Node>.with_capacity(1);
     nodes.push(node);
     return { nodes: move nodes };
@@ -98,8 +159,32 @@ pub(pkg) fn is_leaf(op: Op): bool => op == .perlin || op == .simplex || op == .f
 pub(pkg) fn binary(op: Op): bool => op == .add || op == .multiply || op == .minimum ||
     op == .maximum;
 
+/// Whether this operation is available in the original recipe format.
+pub(pkg) fn original(op: Op): bool {
+    return is_leaf(op) || binary(op) || op == .constant || op == .transform || op == .clamp ||
+        op == .remap;
+}
+
+/// The numerical format is determined by the entire tree.
+pub(pkg) fn extended(nodes: Slice<Node>): bool {
+    for (item in nodes) {
+        if (!original(item.op)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Operations accepting an optional chain of domain transforms.
+pub(pkg) fn generator(op: Op): bool {
+    return is_leaf(op) || op == .value || op == .white || op == .checkerboard || op == .sine ||
+        op == .continuous || op == .super_simplex || op == .cellular_value ||
+        op == .cellular_distance || op == .vector || op == .gradient || op == .distance;
+}
+
 fn same(a: Node, b: Node): bool {
-    return a.op == b.op && a.a == b.a && a.b == b.b && a.p.to_bits() == b.p.to_bits() &&
+    return a.op == b.op && a.a == b.a && a.b == b.b && a.c == b.c && a.d == b.d &&
+        a.integer == b.integer && a.p.to_bits() == b.p.to_bits() &&
         a.q.to_bits() == b.q.to_bits() && a.r.to_bits() == b.r.to_bits() &&
         a.s.to_bits() == b.s.to_bits() && a.fractal.octaves == b.fractal.octaves &&
         a.fractal.gain.to_bits() == b.fractal.gain.to_bits() &&
@@ -136,6 +221,8 @@ fn append_graph(nodes: &mut ArrayList<Node>, source: &Graph, domain: usize): usi
             n.a = ids[n.a];
         }
         n.b = ids[n.b];
+        n.c = ids[n.c];
+        n.d = ids[n.d];
         ids[i + 1] = intern(nodes, n);
         if (ids[i + 1] > 256) {
             return 257;
@@ -146,11 +233,18 @@ fn append_graph(nodes: &mut ArrayList<Node>, source: &Graph, domain: usize): usi
 
 /// Merge two dependency graphs and share identical operations in the same domain.
 pub(pkg) fn join(lhs: &Graph, rhs: &Graph, op: Op): Graph {
+    return combine(lhs, rhs, { op: op });
+}
+
+/// Combine two expressions with a parameterized operator.
+pub(pkg) fn combine(lhs: &Graph, rhs: &Graph, var n: Node): Graph {
     var nodes = ArrayList<Node>.with_capacity(lhs.nodes.len() + rhs.nodes.len() + 1);
     let a = append_graph(&mut nodes, lhs, 0);
     let b = append_graph(&mut nodes, rhs, 0);
     if (nodes.len() <= 256) {
-        nodes.push(Node { op: op, a: a, b: b });
+        n.a = a;
+        n.b = b;
+        nodes.push(n);
     }
     return { nodes: move nodes };
 }
@@ -158,6 +252,11 @@ pub(pkg) fn join(lhs: &Graph, rhs: &Graph, op: Op): Graph {
 /// Prepend a coordinate transform or append a value operation.
 pub(pkg) fn unary(source: &Graph, var n: Node): Graph {
     var nodes = ArrayList<Node>.with_capacity(source.nodes.len() + 1);
+    if (n.op == .transform && extended(source.nodes.as_slice())) {
+        // Wrap the complete field. Pushing this transform through a
+        // source fractal would translate each octave independently.
+        n.op = .affine;
+    }
     if (n.op == .transform) {
         // A coordinate-independent expression has no input to transform.
         var used = false;
@@ -180,5 +279,30 @@ pub(pkg) fn unary(source: &Graph, var n: Node): Graph {
             nodes.push(n);
         }
     }
+    return { nodes: move nodes };
+}
+
+/// Combine up to four children with shared dependency storage.
+pub(pkg) fn multi(a: &Graph, b: &Graph, c: &Graph, d: &Graph, var n: Node): Graph {
+    var nodes = ArrayList<Node>.new();
+    n.a = append_graph(&mut nodes, a, 0);
+    n.b = append_graph(&mut nodes, b, 0);
+    n.c = append_graph(&mut nodes, c, 0);
+    if (
+        n.op == .components || n.op == .displace || n.op == .ranked_lookup ||
+            n.op == .progressive_by || n.op == .independent_by
+    ) {
+        n.d = append_graph(&mut nodes, d, 0);
+    }
+    if (nodes.len() <= 256) {
+        nodes.push(n);
+    }
+    return { nodes: move nodes };
+}
+
+/// Copy a bounded expression for reuse in an owned group of controls.
+pub(pkg) fn copy_graph(g: &Graph): Graph {
+    var nodes = ArrayList<Node>.with_capacity(g.nodes.len());
+    nodes.extend_from_slice(g.nodes.as_slice());
     return { nodes: move nodes };
 }

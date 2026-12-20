@@ -1,6 +1,7 @@
 module bulk;
 
 import std::math;
+@target::arch("x86_64")
 import std::arch;
 import std::slice;
 import domain;
@@ -9,12 +10,20 @@ import plan::Plan;
 import kernel;
 import cpu;
 import schedule;
+@target::arch("x86_64")
 import volume;
+@target::arch("x86_64")
 import plane;
+import evaluate;
+import batches;
+@target::arch("x86_64")
 import simplex;
 
 /// Evaluate a validated point using the scalar arithmetic contract.
 pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
+    if (p.info.kind == .expanded) {
+        return evaluate::sample(&p.expanded, [x, y, z, 0.0], seed);
+    }
     if (p.info.kind == .schedule) {
         return schedule::sample(p, x, y, z, seed);
     }
@@ -57,24 +66,36 @@ pub(pkg) fn fill(
     if (out.is_empty()) {
         return ok(null);
     }
+    if (p.info.kind == .expanded) {
+        return ok(
+            batches::grid(
+                p,
+                out,
+                { x: grid.x, y: grid.y, z: grid.z, w: { count: 1 } },
+                seed
+            )
+        );
+    }
     if (p.info.kind == .schedule) {
         return ok(schedule::grid(p, out, grid, seed));
     }
     if (p.info.backend == .portable4) {
         return ok(grid4(p, out, grid, seed));
     }
-    if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
-        if (p.info.kind == .simplex) {
-            return ok(simplex::grid(p, out, grid, seed));
+    @target::arch("x86_64") {
+        if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+            if (p.info.kind == .simplex) {
+                return ok(simplex::grid(p, out, grid, seed));
+            }
+            if (p.info.dimensions == 2) {
+                return ok(plane::grid(p, out, grid, seed));
+            }
+            // A shallow volume cannot amortize setting up depth stripes.
+            if (grid.z.count >= 8) {
+                return ok(volume::grid(p, out, grid, seed));
+            }
+            return ok(grid8(p, out, grid, seed));
         }
-        if (p.info.dimensions == 2) {
-            return ok(plane::grid(p, out, grid, seed));
-        }
-        // A shallow volume cannot amortize setting up depth stripes.
-        if (grid.z.count >= 8) {
-            return ok(volume::grid(p, out, grid, seed));
-        }
-        return ok(grid8(p, out, grid, seed));
     }
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
@@ -95,6 +116,7 @@ pub(pkg) fn fill(
 
 // Accept complete groups only. On a failed comparison, resume scalar
 // validation at that group's start to preserve the first offending axis.
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn valid_prefix(
     xs: Slice<f32>,
@@ -121,6 +143,24 @@ fn valid_prefix(
     return index;
 }
 
+fn check_tail(
+    p: &Plan,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    checked: usize
+) fails Error {
+    let limit = p.info.input_limit;
+    for (i in checked..xs.len()) {
+        try domain::check_point(xs[i], limit, 0);
+        try domain::check_point(ys[i], limit, 1);
+        if (p.info.dimensions == 3) {
+            try domain::check_point(zs[i], limit, 2);
+        }
+    }
+    return ok();
+}
+
 /// Process coordinate arrays in order, retaining no borrowed storage.
 /// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
@@ -132,36 +172,37 @@ pub(pkg) fn positions(
     zs: Slice<f32>,
     seed: i32
 ): Range? fails Error {
-    let limit = p.info.input_limit;
     try domain::check_length(out.len(), xs.len(), 3);
     try domain::check_length(ys.len(), xs.len(), 1);
     try domain::check_length(zs.len(), xs.len(), 2);
     if (out.is_empty()) {
         return ok(null);
     }
-    var bounds: simplex::Bounds2? = null;
     var checked: usize = 0;
-    if (out.len() >= 8 && p.info.backend == .avx2 && arch::has_feature("avx2")) {
-        if (
-            p.info.kind == .simplex && p.info.dimensions == 2 &&
-                out.len() >= simplex::MIN_TABLE_POINTS
-        ) {
-            bounds = simplex::scan2(xs, ys, limit, &mut checked);
-        } else {
+    @target::arch("x86_64") {
+        let limit = p.info.input_limit;
+        if (out.len() >= 8 && p.info.backend == .avx2 && arch::has_feature("avx2")) {
+            if (
+                p.info.kind == .simplex && p.info.dimensions == 2 &&
+                    out.len() >= simplex::MIN_TABLE_POINTS
+            ) {
+                let bounds = simplex::scan2(xs, ys, limit, &mut checked);
+                try check_tail(p, xs, ys, zs, checked);
+                return ok(
+                    simplex::positions2(out, xs, ys, bounds, p.base.scales[0], seed)
+                );
+            }
             checked = valid_prefix(xs, ys, zs, p.info.dimensions == 3, limit);
         }
     }
-    for (i in checked..out.len()) {
-        try domain::check_point(xs[i], limit, 0);
-        try domain::check_point(ys[i], limit, 1);
-        if (p.info.dimensions == 3) {
-            try domain::check_point(zs[i], limit, 2);
-        }
-    }
+    try check_tail(p, xs, ys, zs, checked);
     if (out.len() == 1) {
         let value = sample(p, xs[0], ys[0], zs[0], seed);
         out[0] = value;
         return ok(Range { min: value, max: value });
+    }
+    if (p.info.kind == .expanded) {
+        return ok(batches::positions(p, out, xs, ys, zs, xs, seed));
     }
     if (p.info.kind == .schedule) {
         return ok(schedule::positions(p, out, xs, ys, zs, seed));
@@ -169,18 +210,20 @@ pub(pkg) fn positions(
     if (p.info.backend == .portable4) {
         return ok(positions4(p, out, xs, ys, zs, seed));
     }
-    if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
-        if (p.info.kind == .simplex) {
-            if (p.info.dimensions == 2) {
+    @target::arch("x86_64") {
+        if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+            if (p.info.kind == .simplex) {
+                if (p.info.dimensions == 2) {
+                    return ok(
+                        simplex::positions2(out, xs, ys, null, p.base.scales[0], seed)
+                    );
+                }
                 return ok(
-                    simplex::positions2(out, xs, ys, bounds, p.base.scales[0], seed)
+                    simplex::positions3(out, xs, ys, zs, p.base.scales[0], seed)
                 );
             }
-            return ok(
-                simplex::positions3(out, xs, ys, zs, p.base.scales[0], seed)
-            );
+            return ok(positions8(p, out, xs, ys, zs, seed));
         }
-        return ok(positions8(p, out, xs, ys, zs, seed));
     }
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     for (i in 0..out.len()) {
@@ -287,6 +330,7 @@ fn positions4(
     return span;
 }
 
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn evaluate8(
     p: &Plan,
@@ -328,6 +372,7 @@ fn evaluate8(
     cpu::fractal3x8(&p.base, &x, &y, &z, seed, out);
 }
 
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn grid8(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
@@ -365,6 +410,7 @@ fn grid8(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     return { min: lo.reduce_min(), max: hi.reduce_max() };
 }
 
+@target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn positions8(
     p: &Plan,

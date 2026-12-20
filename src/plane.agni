@@ -1,3 +1,4 @@
+@target::arch("x86_64")
 module plane;
 
 import std::math;

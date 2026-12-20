@@ -1,7 +1,6 @@
 module coherence;
 
 import grain as g;
-import std::arch;
 import std::collection::ArrayList;
 import std::io;
 import std::math;
@@ -456,7 +455,7 @@ fn exercise(options: g::Options): void fails Failure {
 }
 
 fn checks() fails Failure {
-    let backend: g::Backend = if (arch::has_feature("avx2")) { .avx2 } else { .portable4 };
+    let backend: g::Backend = if (g::Backend.avx2.available()) { .avx2 } else { .portable4 };
     try exercise({ backend: backend });
     let fast = g::Options { backend: backend, profile: .fast };
     try exercise(fast);

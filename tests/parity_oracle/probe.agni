@@ -1,0 +1,98 @@
+module main;
+
+import std::io;
+import std::math;
+import generators;
+
+fn word(stream: &mut io::Stdin): u32 fails io::IoError {
+    var bytes: u8[4] = [0; 4];
+    try io::read_exact(stream, &mut bytes);
+    return ok(u32.from_le_bytes(bytes));
+}
+
+fn run() fails io::IoError {
+    var input = io::stdin();
+    var output = io::stdout();
+    let count = try word(&mut input);
+    for (_row in 0..count) {
+        let dim = (try word(&mut input)) as usize;
+        let seed = (try word(&mut input)).cast_signed();
+        let jitter = f32.from_bits(try word(&mut input));
+        var pos: f32[4] = [0.0; 4];
+        for (i in 0..pos.len()) {
+            pos[i] = f32.from_bits(try word(&mut input));
+        }
+        var results: f32[287] = [0.0; 287];
+        results[0] = generators::value(pos, dim, seed);
+        results[1] = generators::white(pos, dim, seed);
+        results[2] = generators::checkerboard(pos, dim, seed);
+        results[3] = generators::sine(pos, dim, seed);
+        results[4] = generators::continuous(pos, dim, seed);
+        results[5] = generators::super_simplex(pos, dim, seed);
+        if (dim == 4) {
+            results[6] = generators::perlin4(pos, dim, seed);
+            results[7] = generators::simplex4(pos, dim, seed);
+        }
+        let metrics: usize = 5;
+        for (i in 0..metrics) {
+            let metric = i as i32; // Five metric IDs fit in a signed word.
+            let cell = generators::cellular(pos, dim, seed, jitter, metric);
+            let start = 8 + i * 7;
+            results[start] = cell.first;
+            results[start + 1] = cell.second;
+            results[start + 2] = cell.value;
+            for (axis in 0..pos.len()) {
+                results[start + 3 + axis] = cell.nearest[axis];
+            }
+        }
+        for (i in 0..metrics) {
+            let kind = i as i32; // Checked range 0..4.
+            let offset = generators::vector(pos, dim, seed, kind);
+            for (axis in 0..pos.len()) {
+                results[43 + i * 4 + axis] = offset[axis];
+            }
+        }
+        let powers: f32[8] = [1.5, 1.5, 1.5, 1.5, 1.5, 1.0, 1.5, 16.0];
+        let rank_count: usize = 4;
+        for (i in 0..powers.len()) {
+            let metric = i.min(5) as i32; // Checked range 0..5.
+            for (rank in 0..rank_count) {
+                let cell = generators::ranked(
+                    pos,
+                    dim,
+                    seed,
+                    jitter,
+                    metric,
+                    jitter,
+                    powers[i],
+                    rank,
+                    3 - rank
+                );
+                let start = 63 + (4 * i + rank) * 7;
+                results[start] = cell.first;
+                results[start + 1] = cell.second;
+                results[start + 2] = cell.value;
+                for (axis in 0..pos.len()) {
+                    results[start + 3 + axis] = cell.nearest[axis];
+                }
+            }
+        }
+        var packet: u8[1148] = [0; 1148];
+        for (i in 0..results.len()) {
+            let bytes = results[i].to_bits().to_le_bytes();
+            for (j in 0..bytes.len()) {
+                packet[i * 4 + j] = bytes[j];
+            }
+        }
+        try io::write_all(&mut output, &packet);
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    return match run() {
+        ok() => 0,
+        // The harness rejects the entire output after any stream failure.
+        err(_) => 1,
+    };
+}

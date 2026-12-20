@@ -1,0 +1,438 @@
+@target::arch("x86_64")
+module wide;
+
+import std::memory;
+import std::math;
+import kernel;
+
+// Pass vector arguments by reference across target-feature boundaries.
+// Integer floors are bounded by the prepared field, including simplex skew.
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn lattice16(i: &f32x16, out: &mut u32x16) {
+    let indices = *i as i32x16; // Checked finite integral floor within the lattice limit.
+    *out = memory::bitcast<u32x16>(indices);
+}
+
+/// Apply the revision-one mixer independently to each corner code.
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn mix16(code: &u32x16, out: &mut u32x16) {
+    let first = (*code ^ (*code >> 16)) *% 0x7FEB352D;
+    let k = (first ^ (first >> 15)) *% 0x846CA68B;
+    *out = k ^ (k >> 16);
+}
+
+// Bit 2 swaps the two gradient lengths. Bits 0 and 1 choose signs.
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn dot2x16(code: &u32x16, x: &f32x16, y: &f32x16, out: &mut f32x16) {
+    var h = u32x16.splat(0);
+    mix16(code, &mut h);
+    let zero = u32x16.splat(0);
+    let swap = (h & 4).lanes_ne(zero);
+    let a = f32x16.splat(kernel::LONG);
+    let b = f32x16.splat(kernel::SHORT);
+    let gx = swap.select(b, a);
+    let gy = swap.select(a, b);
+    let signed_x = (h & 1).lanes_ne(zero).select(-gx, gx);
+    let signed_y = (h & 2).lanes_ne(zero).select(-gy, gy);
+    *out = *x * signed_x + *y * signed_y;
+}
+
+/// Evaluate 2D Perlin in lattice units for 16 points.
+@codegen::target_feature("avx512f")
+pub(pkg) fn perlin2(x: &f32x16, y: &f32x16, seed: i32, out: &mut f32x16) {
+    let i = (*x).floor();
+    let j = (*y).floor();
+    let u = *x - i;
+    let v = *y - j;
+    let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+    let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+    var ix = u32x16.splat(0);
+    lattice16(&i, &mut ix);
+    var iy = u32x16.splat(0);
+    lattice16(&j, &mut iy);
+    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
+    let base = row +% (iy *% kernel::Y_PRIME);
+    let north = base +% kernel::Y_PRIME;
+    var left = f32x16.splat(0.0);
+    var right = f32x16.splat(0.0);
+    dot2x16(&base, &u, &v, &mut left);
+    dot2x16(&(base +% kernel::X_PRIME), &(u - 1.0), &v, &mut right);
+    let a = left + s * (right - left);
+    dot2x16(&north, &u, &(v - 1.0), &mut left);
+    dot2x16(&(north +% kernel::X_PRIME), &(u - 1.0), &(v - 1.0), &mut right);
+    let b = left + s * (right - left);
+    *out = (a + t * (b - a)) * kernel::GAIN2 + 0.0;
+}
+
+/// Dot the volume gradient with a corner displacement.
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn dot3x16(code: &u32x16, x: &f32x16, y: &f32x16, z: &f32x16, out: &mut f32x16) {
+    var h = u32x16.splat(0);
+    mix16(code, &mut h);
+    let a = h.lanes_lt(u32x16.splat(0xAAAAAAAA)).select(*x, *y);
+    let b = h.lanes_lt(u32x16.splat(0x55555555)).select(*y, *z);
+    // Toggle the sign bit directly, including for a zero displacement.
+    let signed_a = memory::bitcast<f32x16>(memory::bitcast<u32x16>(a) ^ (h << 31));
+    let signed_b = memory::bitcast<f32x16>(
+        memory::bitcast<u32x16>(b) ^ ((h & 2) << 30)
+    );
+    *out = signed_a + signed_b;
+}
+
+@codegen::target_feature("avx512f")
+fn perlin_plane(
+    code: &u32x16,
+    a: &f32x16,
+    b: &f32x16,
+    z: &f32x16,
+    s: &f32x16,
+    t: &f32x16,
+    out: &mut f32x16
+) {
+    let base = *code;
+    let x = *a;
+    let y = *b;
+    let depth = *z;
+    let north = base +% kernel::Y_PRIME;
+    var lo_left = f32x16.splat(0.0);
+    dot3x16(&base, &x, &y, &depth, &mut lo_left);
+    var lo_right = f32x16.splat(0.0);
+    dot3x16(&(base +% kernel::X_PRIME), &(x - 1.0), &y, &depth, &mut lo_right);
+    let lo = lo_left + *s * (lo_right - lo_left);
+    var hi_left = f32x16.splat(0.0);
+    dot3x16(&north, &x, &(y - 1.0), &depth, &mut hi_left);
+    var hi_right = f32x16.splat(0.0);
+    dot3x16(
+        &(north +% kernel::X_PRIME),
+        &(x - 1.0),
+        &(y - 1.0),
+        &depth,
+        &mut hi_right
+    );
+    let hi = hi_left + *s * (hi_right - hi_left);
+    *out = lo + *t * (hi - lo);
+}
+
+/// Evaluate 3D Perlin in lattice units for 16 points.
+@codegen::target_feature("avx512f")
+pub(pkg) fn perlin3(x: &f32x16, y: &f32x16, z: &f32x16, seed: i32, out: &mut f32x16) {
+    let i = (*x).floor();
+    let u = *x - i;
+    let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+    let j = (*y).floor();
+    let v = *y - j;
+    let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+    let k = (*z).floor();
+    let w = *z - k;
+    let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+    var ix = u32x16.splat(0);
+    lattice16(&i, &mut ix);
+    var iy = u32x16.splat(0);
+    lattice16(&j, &mut iy);
+    var iz = u32x16.splat(0);
+    lattice16(&k, &mut iz);
+    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
+    let plane = row +% (iy *% kernel::Y_PRIME);
+    let base = plane +% (iz *% kernel::Z_PRIME);
+    var lo = f32x16.splat(0.0);
+    perlin_plane(&base, &u, &v, &w, &s, &t, &mut lo);
+    var hi = f32x16.splat(0.0);
+    perlin_plane(
+        &(base +% kernel::Z_PRIME),
+        &u,
+        &v,
+        &(w - 1.0),
+        &s,
+        &t,
+        &mut hi
+    );
+    *out = (lo + r * (hi - lo)) * kernel::GAIN3 + 0.0;
+}
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn corner2x16(code: &u32x16, dx: &f32x16, dy: &f32x16, out: &mut f32x16) {
+    let shift = (*dx + *dy) * kernel::UNSKEW2;
+    let x = *dx - shift;
+    let y = *dy - shift;
+    let r = (0.5 - x * x - y * y).max(f32x16.splat(0.0));
+    let square = r * r;
+    var ramp = f32x16.splat(0.0);
+    dot2x16(code, &x, &y, &mut ramp);
+    *out = square * square * ramp;
+}
+
+/// Evaluate 2D simplex in lattice units for 16 points.
+@codegen::target_feature("avx512f")
+pub(pkg) fn simplex2(xs: &f32x16, ys: &f32x16, seed: i32, out: &mut f32x16) {
+    let x = *xs;
+    let y = *ys;
+    let skew = (x + y) * kernel::SKEW2;
+    let i = (x + skew).floor();
+    let u = x + skew - i;
+    let j = (y + skew).floor();
+    let v = y + skew - j;
+    let ix = memory::bitcast<u32x16>(i as i32x16); // Checked integral floor.
+    let iy = memory::bitcast<u32x16>(j as i32x16); // Checked integral floor.
+    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
+    let base = row +% (iy *% kernel::Y_PRIME);
+    let one = f32x16.splat(1.0);
+    let zero = f32x16.splat(0.0);
+    var a = f32x16.splat(0.0);
+    corner2x16(&base, &u, &v, &mut a);
+    let x_first = u.lanes_ge(v);
+    let dx = x_first.select(one, zero);
+    let dy = x_first.select(zero, one);
+    let offset = x_first.select(
+        u32x16.splat(kernel::X_PRIME),
+        u32x16.splat(kernel::Y_PRIME)
+    );
+    var b = f32x16.splat(0.0);
+    corner2x16(&(base +% offset), &(u - dx), &(v - dy), &mut b);
+    var c = f32x16.splat(0.0);
+    corner2x16(
+        &(base +% kernel::X_PRIME +% kernel::Y_PRIME),
+        &(u - 1.0),
+        &(v - 1.0),
+        &mut c
+    );
+    *out = (a + b + c) * 100.0 + 0.0;
+}
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn corner3x16(
+    code: &u32x16,
+    dx: &f32x16,
+    dy: &f32x16,
+    dz: &f32x16,
+    out: &mut f32x16
+) {
+    let shift = (*dx + *dy + *dz) * 0.5;
+    let x = *dx - shift;
+    let y = *dy - shift;
+    let z = *dz - shift;
+    let r = (0.6 - x * x - y * y - z * z).max(f32x16.splat(0.0));
+    let square = r * r;
+    var ramp = f32x16.splat(0.0);
+    dot3x16(code, &x, &y, &z, &mut ramp);
+    *out = square * square * ramp;
+}
+
+/// Evaluate 3D simplex in lattice units for 16 points.
+@codegen::target_feature("avx512f")
+pub(pkg) fn simplex3(
+    xs: &f32x16,
+    ys: &f32x16,
+    zs: &f32x16,
+    seed: i32,
+    out: &mut f32x16
+) {
+    let x = *xs;
+    let y = *ys;
+    let z = *zs;
+    let skew = (x + y + z) * kernel::SKEW3;
+    let i = (x + skew).floor();
+    let u = x + skew - i;
+    let j = (y + skew).floor();
+    let v = y + skew - j;
+    let k = (z + skew).floor();
+    let w = z + skew - k;
+    let ix = memory::bitcast<u32x16>(i as i32x16); // Checked integral floor.
+    let iy = memory::bitcast<u32x16>(j as i32x16); // Checked integral floor.
+    let iz = memory::bitcast<u32x16>(k as i32x16); // Checked integral floor.
+    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
+    let plane = row +% (iy *% kernel::Y_PRIME);
+    let base = plane +% (iz *% kernel::Z_PRIME);
+    let one = f32x16.splat(1.0);
+    let zero = f32x16.splat(0.0);
+    var a = f32x16.splat(0.0);
+    corner3x16(&base, &u, &v, &w, &mut a);
+    let x_prime = u32x16.splat(kernel::X_PRIME);
+    let y_prime = u32x16.splat(kernel::Y_PRIME);
+    let z_prime = u32x16.splat(kernel::Z_PRIME);
+    let end = base +% x_prime +% y_prime +% z_prime;
+
+    // First advance the largest coordinate. Ties prefer x, then y, then z.
+    let first_x = u.lanes_ge(v) & u.lanes_ge(w);
+    let first_y = v.lanes_gt(u) & v.lanes_ge(w);
+    let first_z = w.lanes_gt(u) & w.lanes_gt(v);
+    let first = first_x.select(x_prime, first_y.select(y_prime, z_prime));
+    let bx = u - first_x.select(one, zero);
+    let by = v - first_y.select(one, zero);
+    let bz = w - first_z.select(one, zero);
+    var b = f32x16.splat(0.0);
+    corner3x16(&(base +% first), &bx, &by, &bz, &mut b);
+
+    // The smallest coordinate is the last to advance.
+    let last_x = u.lanes_lt(v) & u.lanes_lt(w);
+    let last_y = v.lanes_le(u) & v.lanes_lt(w);
+    let last_z = w.lanes_le(u) & w.lanes_le(v);
+    let last = last_x.select(x_prime, last_y.select(y_prime, z_prime));
+    let cx = u - last_x.select(zero, one);
+    let cy = v - last_y.select(zero, one);
+    let cz = w - last_z.select(zero, one);
+    var c = f32x16.splat(0.0);
+    corner3x16(&(end -% last), &cx, &cy, &cz, &mut c);
+    var d = f32x16.splat(0.0);
+    corner3x16(&end, &(u - 1.0), &(v - 1.0), &(w - 1.0), &mut d);
+    *out = (a + b + c + d) * 32.0 + 0.0;
+}
+
+const W_PRIME: u32 = 0x27D4EB2F;
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn signed16(hash: &u32x16, out: &mut f32x16) {
+    let bits = memory::bitcast<i32x16>(*hash) >> 8;
+    *out = (bits as f32x16) * (1.0 / 8388608.0);
+}
+
+/// Hash sixteen independent coordinate tuples in axis order.
+@codegen::target_feature("avx512f")
+pub(pkg) fn white16(
+    x: &f32x16,
+    y: &f32x16,
+    z: &f32x16,
+    w: &f32x16,
+    dim: usize,
+    seed: i32,
+    out: &mut f32x16
+) {
+    var h = u32x16.splat(0);
+    mix16(
+        &(seed.cast_unsigned() +% (memory::bitcast<u32x16>(*x + 0.0) *% kernel::X_PRIME)),
+        &mut h
+    );
+    let row = h +% (memory::bitcast<u32x16>(*y + 0.0) *% kernel::Y_PRIME);
+    mix16(&row, &mut h);
+    if (dim >= 3) {
+        let plane = h +% (memory::bitcast<u32x16>(*z + 0.0) *% kernel::Z_PRIME);
+        mix16(&plane, &mut h);
+    }
+    if (dim == 4) {
+        let cube = h +% (memory::bitcast<u32x16>(*w + 0.0) *% W_PRIME);
+        mix16(&cube, &mut h);
+    }
+    signed16(&h, out);
+}
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn index16(x: &f32x16, out: &mut u32x16) {
+    let i = (*x).floor();
+    lattice16(&i, out);
+}
+
+/// Compute floor parity without scaling or lattice multiplications.
+@codegen::target_feature("avx512f")
+pub(pkg) fn checkerboard16(
+    x: &f32x16,
+    y: &f32x16,
+    z: &f32x16,
+    w: &f32x16,
+    dim: usize,
+    _seed: i32,
+    out: &mut f32x16
+) {
+    var parity = u32x16.splat(0);
+    var n = u32x16.splat(0);
+    index16(x, &mut parity);
+    index16(y, &mut n);
+    parity ^= n;
+    if (dim >= 3) {
+        index16(z, &mut n);
+        parity ^= n;
+    }
+    if (dim == 4) {
+        index16(w, &mut n);
+        parity ^= n;
+    }
+    *out = (parity & 1).lanes_eq(
+        u32x16.splat(0)
+    ).select(f32x16.splat(-1.0), f32x16.splat(1.0));
+}
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn add_axis16(x: &f32x16, prime: u32, key: &mut u32x16, weight: &mut f32x16) {
+    let i = (*x).floor();
+    var n = u32x16.splat(0);
+    lattice16(&i, &mut n);
+    *key = *key +% (n *% prime);
+    let t = *x - i;
+    *weight = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn corner16(base: &u32x16, out: &mut f32x16) {
+    var hash = u32x16.splat(0);
+    mix16(base, &mut hash);
+    signed16(&hash, out);
+}
+
+@codegen::inline
+@codegen::target_feature("avx512f")
+fn value_plane(base: &u32x16, a: &f32x16, b: &f32x16, out: &mut f32x16) {
+    let north = *base +% kernel::Y_PRIME;
+    var p = f32x16.splat(0.0);
+    var q = p;
+    var r = p;
+    var s = p;
+    corner16(base, &mut p);
+    corner16(&(*base +% kernel::X_PRIME), &mut q);
+    corner16(&north, &mut r);
+    corner16(&(north +% kernel::X_PRIME), &mut s);
+    let lo = p + *a * (q - p);
+    let hi = r + *a * (s - r);
+    *out = lo + *b * (hi - lo);
+}
+
+/// Hash and interpolate sixteen value samples on the active axes.
+@codegen::target_feature("avx512f")
+pub(pkg) fn value16(
+    x: &f32x16,
+    y: &f32x16,
+    z: &f32x16,
+    w: &f32x16,
+    dim: usize,
+    seed: i32,
+    out: &mut f32x16
+) {
+    var base = u32x16.splat(seed.cast_unsigned());
+    var a = f32x16.splat(0.0);
+    var b = a;
+    var c = a;
+    var d = a;
+    add_axis16(x, kernel::X_PRIME, &mut base, &mut a);
+    add_axis16(y, kernel::Y_PRIME, &mut base, &mut b);
+    if (dim >= 3) {
+        add_axis16(z, kernel::Z_PRIME, &mut base, &mut c);
+    }
+    if (dim == 4) {
+        add_axis16(w, W_PRIME, &mut base, &mut d);
+    }
+    var p = f32x16.splat(0.0);
+    var q = p;
+    value_plane(&base, &a, &b, &mut p);
+    if (dim == 2) {
+        *out = p + 0.0;
+        return;
+    }
+    value_plane(&(base +% kernel::Z_PRIME), &a, &b, &mut q);
+    let lo = p + c * (q - p);
+    if (dim == 3) {
+        *out = lo + 0.0;
+        return;
+    }
+    let next = base +% W_PRIME;
+    value_plane(&next, &a, &b, &mut p);
+    value_plane(&(next +% kernel::Z_PRIME), &a, &b, &mut q);
+    let hi = p + c * (q - p);
+    *out = lo + d * (hi - lo) + 0.0;
+}

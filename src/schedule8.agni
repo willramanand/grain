@@ -1,3 +1,4 @@
+@target::arch("x86_64")
 module schedule8;
 
 import domain::{Grid3, Range};
@@ -159,6 +160,9 @@ fn execute<const B: usize>(
                     let value = (work[a].x[g] - n.p) / (n.q - n.p) * (n.s - n.r) + n.r;
                     work[dest].x[g] = value + 0.0;
                 }
+            },
+            _ => {
+                assert(false, "extended operation in original schedule");
             },
         }
     }

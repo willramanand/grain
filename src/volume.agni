@@ -1,3 +1,4 @@
+@target::arch("x86_64")
 module volume;
 
 import domain::{Grid3, Range, Axis};

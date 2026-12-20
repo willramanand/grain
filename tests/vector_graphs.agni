@@ -1,7 +1,6 @@
 module vector_graphs;
 
 import grain as g;
-import std::arch;
 import std::math;
 
 const GUARD: f32 = -98765.0;
@@ -39,7 +38,7 @@ fn wide(): g::Noise {
 fn check_plan(info: g::Description, options: g::Options, large: bool) {
     var backend = options.backend;
     if (backend == .auto) {
-        backend = if (arch::has_feature("avx2")) { .avx2 } else { .portable4 };
+        backend = if (g::Backend.avx2.available()) { .avx2 } else { .portable4 };
     }
     assert(info.kind == .schedule && info.backend == backend);
     assert(info.profile == options.profile && info.workspace_bytes == 0);
@@ -391,7 +390,7 @@ fn checks(): void fails g::Error {
     try exercise({ backend: .portable4 });
     try exercise({ backend: .auto });
     try exercise({ backend: .auto, profile: .fast });
-    if (arch::has_feature("avx2")) {
+    if (g::Backend.avx2.available()) {
         try exercise({ backend: .avx2 });
     } else {
         let graph = mixed();

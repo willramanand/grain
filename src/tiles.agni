@@ -1,0 +1,112 @@
+module tiles;
+
+import std::math;
+import domain::{Error, Range};
+import batches;
+import plan::Plan;
+import evaluate;
+
+/// A periodic rectangle with positive sample counts and arc lengths.
+pub struct Tile2 impl Copy {
+    /// Samples per horizontal period.
+    pub width: usize;
+    /// Samples per vertical period.
+    pub height: usize;
+    /// Horizontal arc length between samples.
+    pub step_x: f32 = 1.0;
+    /// Vertical arc length between samples.
+    pub step_y: f32 = 1.0;
+}
+
+const TAU: f32 = 6.283185307179586;
+const BLOCK: usize = 64;
+
+struct Circle {
+    period: i64;
+    angle: f32;
+    radius: f32;
+}
+
+fn circle(count: usize, step: f32, limit: f32, axis: usize): Circle fails Error {
+    if (count == 0 || count > 16777216 || !step.is_finite() || step <= 0.0) {
+        return err(.invalid_axis { axis: axis });
+    }
+    let length = count as f32; // Checked exact integer through 2^24.
+    let radius = (length / TAU) * step;
+    if (!(radius > 0.0 && radius <= limit)) {
+        return err(.domain_out_of_range { axis: axis });
+    }
+    let period = count as i64; // Checked count through 2^24.
+    return ok(Circle { period: period, angle: TAU / length, radius: radius });
+}
+
+fn pair(c: Circle, i: i64): f32[2] {
+    var k = i % c.period;
+    if (k < 0) {
+        k += c.period;
+    }
+    let theta = (k as f32) * c.angle; // Checked nonnegative integer below 2^24.
+    return [theta.cos() * c.radius, theta.sin() * c.radius];
+}
+
+/// Wrap each signed index before evaluating the two circles.
+/// @fails invalid_axis,domain_out_of_range Invalid period, step or radius.
+/// @fails length,size_overflow,invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+pub(pkg) fn sample(p: &Plan, t: Tile2, i: i64, j: i64, seed: i32): f32 fails Error {
+    let x = try circle(t.width, t.step_x, p.info.input_limit, 0);
+    let y = try circle(t.height, t.step_y, p.info.input_limit, 1);
+    let a = pair(x, i);
+    let b = pair(y, j);
+    return ok(
+        evaluate::sample(&p.expanded, [a[0], a[1], b[0], b[1]], seed)
+    );
+}
+
+/// Evaluate an entire period using bounded coordinate blocks.
+/// @fails invalid_axis,domain_out_of_range Invalid period, step or radius.
+/// @fails length Output length must equal the product of the periods.
+/// @fails size_overflow,invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+pub(pkg) fn fill(p: &Plan, out: SliceMut<f32>, t: Tile2, seed: i32): Range fails Error {
+    let x = try circle(t.width, t.step_x, p.info.input_limit, 0);
+    let y = try circle(t.height, t.step_y, p.info.input_limit, 1);
+    // Each count is at most 2^24, so their product fits all supported targets.
+    let total = t.width * t.height;
+    if (out.len() != total) {
+        return err(.length { axis: 4, expected: total, actual: out.len() });
+    }
+    var xs: f32[BLOCK] = [0.0; BLOCK];
+    var ys: f32[BLOCK] = [0.0; BLOCK];
+    var zs: f32[BLOCK] = [0.0; BLOCK];
+    var ws: f32[BLOCK] = [0.0; BLOCK];
+    var span = Range { min: p.info.output_bound, max: -p.info.output_bound };
+    var col: usize = 0;
+    while (col < t.width) {
+        let n = (t.width - col).min(BLOCK);
+        for (i in 0..n) {
+            let u = pair(x, (col + i) as i64); // Checked column below 2^24.
+            xs[i] = u[0];
+            ys[i] = u[1];
+        }
+        for (j in 0..t.height) {
+            let v = pair(y, j as i64); // Checked row below 2^24.
+            for (i in 0..n) {
+                zs[i] = v[0];
+                ws[i] = v[1];
+            }
+            let start = j * t.width + col;
+            let row = batches::positions(
+                p,
+                out[start..start + n],
+                xs[0..n],
+                ys[0..n],
+                zs[0..n],
+                ws[0..n],
+                seed
+            );
+            span.include(row.min);
+            span.include(row.max);
+        }
+        col += n;
+    }
+    return ok(span);
+}

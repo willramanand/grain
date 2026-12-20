@@ -1,0 +1,313 @@
+module parity_graphs;
+
+import grain as g;
+import std::math;
+import std::option;
+import std::collection::ArrayList;
+
+fn expect(graph: &g::Noise, x: f32, y: f32, expected: f32): void fails g::Error {
+    let field = try graph.prepare2({});
+    let actual = try field.sample(x, y, 137);
+    assert(actual == expected);
+    assert(actual.abs() <= field.describe().output_bound);
+    return ok();
+}
+
+fn arithmetic(): void fails g::Error {
+    let x = g::gradient({ x: 1.0 });
+    let y = g::gradient({ y: 1.0 });
+    let one = g::constant(1.0);
+    let two = g::constant(2.0);
+    try expect(&x.sub(&y).div(&two), -3.0, 5.0, -4.0);
+    try expect(&x.modulo(&two), -5.5, 0.0, -1.5);
+    try expect(&x.modulo(&g::constant(-2.0)), 5.5, 0.0, 1.5);
+    try expect(&x.abs().pow(&two), -4.0, 0.0, 16.0);
+    try expect(&x.powi(0), 0.0, 0.0, 1.0);
+    try expect(&x.powi(3), -2.0, 0.0, -8.0);
+    try expect(&x.signed_sqrt(), -9.0, 0.0, -3.0);
+    try expect(&x.smooth_min(&y, 2.0), 3.0, 3.0, 2.5);
+    try expect(&x.smooth_max(&y, 2.0), 3.0, 3.0, 3.5);
+    try expect(&x.blend(&y, &g::constant(0.25)), 4.0, 8.0, 5.0);
+    try expect(&x.blend(&y, &two), 4.0, 8.0, 8.0);
+    try expect(&x.terrace(0.5, 0.0), -0.625, 0.0, -0.5);
+    try expect(&x.terrace(0.5, 1.0), 0.25, 0.0, 0.25);
+    try expect(&x.ping_pong(2.0), -0.75, 0.0, 0.5);
+    try expect(&one.div(&two.powi(3)), 0.0, 0.0, 0.125);
+    try expect(&one.div(&g::constant(-4.0).signed_sqrt()), 0.0, 0.0, -0.5);
+    let zero = try g::constant(-0.0).cache().prepare2({});
+    let n = try zero.sample(0.0, 0.0, 0);
+    assert(n.to_bits() == 0);
+    return ok();
+}
+
+fn coordinates(): void fails g::Error {
+    let x = g::gradient({ x: 1.0 });
+    let y = g::gradient({ y: 1.0 });
+    let axes = g::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
+    let reused = x.cache();
+    try expect(&reused.add(&reused.offset_by(0, &y)), 1.0, 3.0, 5.0);
+    try expect(&axes.add_dimension(&x), 2.0, 3.0, 16.0);
+    try expect(
+        &axes.scale_axes({ x: 2.0, y: -1.0 }).offset_axes({ x: 1.0 }),
+        3.0,
+        2.0,
+        4.0
+    );
+    let displaced = try axes.displace(&y, &x, &x).prepare3({});
+    let shifted = try displaced.sample(1.0, 3.0, -1.0, 7);
+    assert(shifted == 12.0);
+    let projected = try axes.remove_dimension(1).prepare4({});
+    let projected_value = try projected.sample(1.0, 2.0, 3.0, 4.0, 7);
+    assert(projected_value == 23.0);
+    let rotated = try axes.rotate(.zw, 1.57079632679).prepare4({});
+    let value = try rotated.sample(0.0, 0.0, 1.0, 2.0, 7);
+    assert(value.abs() < 0.00001);
+    let original = g::value(4.0);
+    let direct = try original.prepare2({});
+    let shifted_seed = try original.seed_offset(1).prepare2({});
+    let wrap = try shifted_seed.sample(-1.25, 2.0, 2147483647);
+    let reference = try direct.sample(-1.25, 2.0, -2147483648);
+    assert(wrap.to_bits() == reference.to_bits());
+    return ok();
+}
+
+fn layers(): void fails g::Error {
+    let x = g::gradient({ x: 1.0 });
+    let y = g::gradient({ y: 1.0 });
+    let settings = g::Fractal { octaves: 2, normalized: false };
+    try expect(&x.fbm(settings).transform({ scale: 2.0, x: 1.0 }), 1.0, 0.0, 6.0);
+    try expect(&x.ridged(settings), 0.25, 0.0, 0.5);
+    // At x=.5 the first octave's [0,1] weight is .75, followed by gain .5.
+    try expect(&x.weighted_fbm(settings, 1.0), 0.5, 0.0, 0.875);
+    try expect(&x.weighted_ridged(settings, 1.0), 0.5, 0.0, -0.25);
+    try expect(
+        &x.dynamic_fbm(settings, &y, &g::constant(2.0)),
+        0.5,
+        0.25,
+        0.6875
+    );
+    try expect(
+        &x.dynamic_ridged(settings, &y, &g::constant(-1.0)),
+        0.5,
+        0.25,
+        -0.25
+    );
+    try expect(&x.fbm({ octaves: 2 }), 0.75, 0.0, 1.0);
+    // All axes in one layer use the same pre-warp point.
+    try expect(&y.warp(&x, 1.0), 1.0, 2.0, 3.0);
+    try expect(&y.warp_independent(&x, 1.0, settings), 1.0, 2.0, 4.0);
+    try expect(&y.warp_progressive(&x, 1.0, settings), 1.0, 2.0, 5.0);
+    return ok();
+}
+
+fn reject(n: &g::Noise, code: i32) {
+    match n.prepare2({}) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == code);
+        },
+    }
+}
+
+fn bounds(): void fails g::Error {
+    let x = g::gradient({ x: 1.0 });
+    let one = g::constant(1.0);
+    reject(&one.div(&x), 1);
+    reject(&one.modulo(&g::constant(0.0)), 1);
+    reject(&x.pow(&g::constant(0.5)), 1);
+    reject(&x.powi(33), 1);
+    reject(&x.terrace(0.0, 0.5), 1);
+    reject(&x.terrace(1.0, 1.5), 1);
+    reject(&x.ping_pong(0.0), 1);
+    reject(&x.smooth_max(&x, -1.0), 1);
+    reject(&x.offset_by(2, &one), 1);
+    reject(&x.rotate(.zw, 0.5), 1);
+    reject(&x.remove_dimension(0), 1);
+    reject(&x.add_dimension(&one).add_dimension(&one).add_dimension(&one), 1);
+    reject(&x.weighted_fbm({ octaves: 3 }, 1.5), 1);
+    reject(&x.fbm({ octaves: 17 }), 1);
+    let many = g::Fractal { octaves: 16 };
+    reject(&x.fbm(many).fbm(many).fbm(many).fbm(many), 8);
+    let field = try one.div(&x.add(&one)).prepare2({});
+    let limit = field.describe().input_limit;
+    assert(limit > 0.0 && limit < 1.0);
+    let n = try field.sample(-limit, 0.0, 7);
+    assert(n == 1.0 / (1.0 - limit) && n <= field.describe().output_bound);
+    let xs: f32[3] = [0.0, limit, -1.0];
+    let ys: f32[3] = [0.0; 3];
+    var out: f32[3] = [53.0; 3];
+    match field.fill_positions(&mut out, &xs, &ys, 7) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 4);
+        },
+    }
+    for (i in 0..out.len()) {
+        assert(out[i] == 53.0);
+    }
+    return ok();
+}
+
+fn altered(data: &mut ArrayList<u8>, at: usize, byte: u8, code: i32) {
+    let saved = data[at];
+    data[at] = byte;
+    match g::decode(data.as_slice()) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == code);
+        },
+    }
+    data[at] = saved;
+}
+
+fn recipes(): void fails g::Error {
+    let source = g::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
+    let graph = source.displace(
+        &g::constant(1.0),
+        &g::constant(-2.0),
+        &g::constant(3.0)
+    ).seed_offset(-17);
+    var data = try graph.encode4(.fast);
+    assert(data.len() == 32 + 6 * 56 && data[4] == 2 && data[16] == 4);
+    let saved = try g::decode(data.as_slice());
+    assert(saved.dimension() == 4 && saved.numerical_profile() == .fast);
+    let encoded = try saved.encode();
+    assert(encoded.len() == data.len());
+    for (i in 0..data.len()) {
+        assert(encoded[i] == data[i]);
+    }
+    let restored = try saved.prepare4(.auto);
+    let n = try restored.sample(1.0, 2.0, 3.0, 4.0, 11);
+    assert(n == 58.0);
+    let displace: usize = 32 + 4 * 56;
+    altered(&mut data, 8, 1, 10);
+    altered(&mut data, 16, 5, 9);
+    altered(&mut data, displace, 255, 9);
+    altered(&mut data, displace + 44, 5, 7);
+    altered(&mut data, displace + 48, 0, 7);
+    altered(&mut data, displace + 52, 1, 1);
+    altered(&mut data, 32 + 56 + 48, 1, 9);
+    let bytes = try source.remove_dimension(1).encode3(.strict);
+    let recovered = try g::decode(bytes.as_slice());
+    let volume = try recovered.prepare3(.scalar);
+    let v = try volume.sample(1.0, 2.0, 3.0, 0);
+    assert(v == 7.0);
+    let plane_bytes = try source.add_dimension(&source).encode2(.strict);
+    let restored_plane = try g::decode(plane_bytes.as_slice());
+    let plane = try restored_plane.prepare2(.scalar);
+    let p = try plane.sample(1.0, 2.0, 0);
+    assert(p == 25.0);
+    return ok();
+}
+
+fn packets(options: g::Options): void fails g::Error {
+    let source = g::gradient({ x: 0.25, y: 0.5, z: 0.125, w: -1.0 }).cache();
+    let variation = g::value(3.25);
+    let blend = source.smooth_min(
+        &variation,
+        0.75
+    ).blend(&source.smooth_max(&variation, 1.25), &source);
+    let graph = blend.dynamic_fbm(
+        { octaves: 3 },
+        &source.abs(),
+        &variation
+    ).warp_progressive(
+        &variation,
+        0.5,
+        { octaves: 2 }
+    ).signed_sqrt().modulo(&g::constant(0.75));
+    let field = try graph.prepare4(options);
+    let info = field.describe();
+    assert(info.kind == .expanded && info.revision == 2);
+    assert(info.scratch_bytes() >= info.live_slots * info.lanes * 4);
+    let seed: i32 = -1729;
+    var out: f32[245] = [51.0; 245];
+    var xs: f32[243] = [0.0; 243];
+    var ys: f32[243] = [0.0; 243];
+    var zs: f32[243] = [0.0; 243];
+    var ws: f32[243] = [0.0; 243];
+    for (width in 0..(10 as usize)) {
+        let grid = g::Grid4 {
+            x: { count: width, origin: -3, step: 0.25 },
+            y: { count: 3, origin: -2, step: 0.75 },
+            z: { count: 3, step: 0.5, offset: 0.125 },
+            w: { count: 3, origin: -1, step: 0.875 }
+        };
+        let count = 27 * width;
+        let span = try field.fill_grid(out[1..count + 1], grid, seed);
+        assert(out[0] == 51.0 && out[count + 1] == 51.0);
+        if (count == 0) {
+            assert(span == null);
+            continue;
+        }
+        var lo = out[1];
+        var hi = out[1];
+        for (i in 0..count) {
+            let a = i % width;
+            let b = i / width % 3;
+            let c = i / width / 3 % 3;
+            let d = i / width / 9;
+            xs[i] = ((a as f32) - 3.0) * 0.25;
+            ys[i] = ((b as f32) - 2.0) * 0.75;
+            zs[i] = (c as f32) * 0.5 + 0.125;
+            ws[i] = ((d as f32) - 1.0) * 0.875;
+            let expected = try field.sample(xs[i], ys[i], zs[i], ws[i], seed);
+            let indexed = try field.sample_index(grid, a, b, c, d, seed);
+            assert(expected.to_bits() == indexed.to_bits());
+            assert(expected.to_bits() == out[i + 1].to_bits());
+            assert(expected.abs() <= info.output_bound);
+            lo = lo.min(expected);
+            hi = hi.max(expected);
+        }
+        let extrema = span.expect("nonempty grid");
+        assert(lo == extrema.min && hi == extrema.max);
+        let sparse = try field.fill_positions(
+            out[1..count + 1],
+            xs[0..count],
+            ys[0..count],
+            zs[0..count],
+            ws[0..count],
+            seed
+        );
+        assert(out[0] == 51.0 && out[count + 1] == 51.0);
+        let range = sparse.expect("nonempty positions");
+        assert(lo == range.min && hi == range.max);
+        for (i in 0..count) {
+            let expected = try field.sample(xs[i], ys[i], zs[i], ws[i], seed);
+            assert(expected.to_bits() == out[i + 1].to_bits());
+        }
+    }
+    return ok();
+}
+
+fn checks(): void fails g::Error {
+    try packets({ backend: .scalar });
+    try packets({ backend: .portable4 });
+    try packets({ backend: .auto, profile: .fast });
+    if (g::Backend.avx2.available()) {
+        try packets({ backend: .avx2 });
+    }
+    if (g::Backend.avx512.available()) {
+        try packets({ backend: .avx512 });
+    }
+
+    try arithmetic();
+    try coordinates();
+    try layers();
+    try bounds();
+    try recipes();
+    return ok();
+}
+
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}

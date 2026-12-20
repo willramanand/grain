@@ -1,0 +1,344 @@
+module evaluate;
+
+import std::math;
+import generators;
+import kernel;
+import program::{Program, Instruction, CAPACITY};
+
+/// Per-point operands shared only between consecutive instructions.
+pub(pkg) struct State impl Copy {
+    control: f32[4] = [0.0; 4];
+    vector: f32[4] = [0.0; 4];
+}
+fn cell(n: Instruction, x: f32[4], seed: i32, state: &mut State): f32 {
+    let lookup = n.op == .cellular_lookup || n.op == .ranked_lookup;
+    if (lookup && n.component != 0) {
+        return state.vector[n.component];
+    }
+    let ranked = n.op == .ranked_lookup || n.op == .ranked_value || n.op == .ranked_distance;
+    let jitter = if (ranked) {
+        state.control[0].max(0.0).min(1.0)
+    } else {
+        n.args[1]
+    };
+    let size = if (ranked) { state.control[1].max(0.0).min(1.0) } else { 0.0 };
+    let power = if (ranked) { state.control[2].max(1.0).min(16.0) } else { 2.0 };
+    let first = (n.integer / 64 % 4) as usize; // Checked two-bit rank.
+    let second = if (ranked) { (n.integer / 256) as usize } else { 1 }; // Checked two-bit rank.
+    let hit = generators::ranked(
+        x,
+        n.dim,
+        seed,
+        jitter,
+        n.integer % 8,
+        size,
+        power,
+        first,
+        second
+    );
+    if (lookup) {
+        state.vector = hit.nearest;
+        return hit.nearest[0];
+    }
+    if (n.op == .cellular_value || n.op == .ranked_value) {
+        return hit.value;
+    }
+    let a = hit.first;
+    let b = hit.second;
+    return match n.integer / 8 % 8 {
+        0 => a,
+        1 => b,
+        2 => (b - a).abs(),
+        3 => a + b,
+        4 => a * b,
+        _ => a / b,
+    };
+}
+
+fn spatial(n: Instruction, x: f32[4]): f32 {
+    var sum: f32 = 0.0;
+    for (i in 0..n.dim) {
+        if (n.op == .gradient) {
+            sum += x[i] * n.args[i];
+        } else {
+            let delta = x[i] - n.args[i];
+            match n.integer {
+                2 => {
+                    sum += delta.abs();
+                },
+                3 => {
+                    sum += delta.abs() + delta * delta;
+                },
+                4 => {
+                    sum = sum.max(delta.abs());
+                },
+                _ => {
+                    sum += delta * delta;
+                },
+            }
+        }
+    }
+    if (n.op == .distance && (n.integer == 0 || n.integer == 5)) {
+        return sum.sqrt();
+    }
+    return sum;
+}
+
+fn interpolate(a: f32, b: f32, t: f32): f32 {
+    if (t <= 0.0) {
+        return a;
+    }
+    if (t >= 1.0) {
+        return b;
+    }
+    return (a + t * (b - a)).min(a.max(b)).max(a.min(b));
+}
+// Align by exact powers of two. At each subtraction the operands
+// differ by less than a factor of two, so the difference is exact.
+// Preparation excludes zero divisors and bounds magnitudes by 1e35.
+fn remainder(a: f32, b: f32): f32 {
+    assert(b != 0.0);
+    var x = a.abs();
+    let y = b.abs();
+    if (x < y) {
+        return a;
+    }
+    var divisor = y;
+    while (divisor * 2.0 <= x) {
+        divisor *= 2.0;
+    }
+    while (divisor >= y) {
+        if (x >= divisor) {
+            x -= divisor;
+        }
+        if (divisor == y) {
+            break;
+        }
+        divisor *= 0.5;
+    }
+    if (a < 0.0) {
+        return -x;
+    }
+    return x;
+}
+
+fn terrace(x: f32, step: f32, smoothing: f32): f32 {
+    let scaled = x / step;
+    let i = scaled.floor();
+    let t = scaled - i;
+    if (smoothing == 0.0) {
+        if (t < 0.5) {
+            return i * step;
+        }
+        return (i + 1.0) * step;
+    }
+    let u = ((t - 0.5) / smoothing + 0.5).max(0.0).min(1.0);
+    return (i + u * u * (3.0 - 2.0 * u)) * step;
+}
+
+/// Evaluate one instruction, including irregular kernels in vector batches.
+pub(pkg) fn apply(n: Instruction, x: f32[4], seed: i32, state: &mut State): f32 {
+    if (
+        n.dim == 0 &&
+            (n.op == .ranked_value || n.op == .ranked_distance || n.op == .ranked_lookup ||
+                n.op == .minkowski)
+    ) {
+        state.control = x;
+        return 0.0;
+    }
+    let a = x[0];
+    let b = x[1];
+    let p = n.args[0];
+    let q = n.args[1];
+    match n.op {
+        .perlin => {
+            if (n.dim == 2) {
+                return kernel::perlin2(a, b, seed);
+            }
+            if (n.dim == 3) {
+                return kernel::perlin3(a, b, x[2], seed);
+            }
+            return generators::perlin4(x, n.dim, seed);
+        },
+        .simplex => {
+            if (n.dim == 2) {
+                return kernel::simplex2(a, b, seed);
+            }
+            if (n.dim == 3) {
+                return kernel::simplex3(a, b, x[2], seed);
+            }
+            return generators::simplex4(x, n.dim, seed);
+        },
+        .value => {
+            return generators::value(x, n.dim, seed);
+        },
+        .white => {
+            return generators::white(x, n.dim, seed);
+        },
+        .checkerboard => {
+            return generators::checkerboard(x, n.dim, seed);
+        },
+        .sine => {
+            return generators::sine(x, n.dim, seed);
+        },
+        .continuous => {
+            return generators::continuous(x, n.dim, seed);
+        },
+        .super_simplex => {
+            return generators::super_simplex(x, n.dim, seed);
+        },
+        .minkowski => {
+            var d = x;
+            for (i in 0..n.dim) {
+                d[i] -= n.args[i];
+            }
+            return generators::minkowski(
+                d,
+                n.dim,
+                state.control[0].max(1.0).min(16.0)
+            );
+        },
+        .vector => {
+            let i = n.component;
+            if (i == 0) {
+                state.vector = generators::vector(x, n.dim, seed, n.integer);
+            }
+            return state.vector[i];
+        },
+        .ranked_value | .ranked_distance | .ranked_lookup | .cellular_value | .cellular_distance | .cellular_lookup => {
+            return cell(n, x, seed, state);
+        },
+        .gradient | .distance => {
+            return spatial(n, x);
+        },
+        .constant => {
+            return p;
+        },
+        .add => {
+            return a + b;
+        },
+        .subtract => {
+            return a - b;
+        },
+        .multiply => {
+            return a * b;
+        },
+        .divide => {
+            return a / b;
+        },
+        .modulus => {
+            return remainder(a, b);
+        },
+        .power => {
+            return a.powf(b);
+        },
+        .integer_power => {
+            var result: f32 = 1.0;
+            for (_i in 0..n.integer) {
+                result *= a;
+            }
+            return result;
+        },
+        .minimum => {
+            return a.min(b);
+        },
+        .maximum => {
+            return a.max(b);
+        },
+        .absolute => {
+            return a.abs();
+        },
+        .signed_sqrt => {
+            if (a < 0.0) {
+                return -(-a).sqrt();
+            }
+            return a.sqrt();
+        },
+        .smooth_min | .smooth_max | .smooth_min_by | .smooth_max_by => {
+            let radius = if (n.op == .smooth_min_by || n.op == .smooth_max_by) {
+                x[2]
+            } else {
+                p
+            };
+            var delta: f32 = 0.0;
+            if (radius > 0.0 && (a - b).abs() < radius) {
+                let t = (1.0 - (a - b).abs() / radius).max(0.0);
+                delta = t * t * (0.25 * radius);
+            }
+            if (n.op == .smooth_min || n.op == .smooth_min_by) {
+                return a.min(b) - delta;
+            }
+            return a.max(b) + delta;
+        },
+        .blend => {
+            return interpolate(a, b, x[2]);
+        },
+        .normalize_fade => {
+            let high = x[2];
+            if (b == high) {
+                return 0.5;
+            }
+            let clipped = a.max(b.min(high)).min(b.max(high));
+            return (clipped - b) / (high - b);
+        },
+        .fade_curve => {
+            let t = a.max(0.0).min(1.0);
+            if (n.integer == 0) {
+                return t;
+            }
+            if (n.integer == 1) {
+                return (t * t * (3.0 - 2.0 * t)).min(1.0);
+            }
+            return (t * t * t * (t * (t * 6.0 - 15.0) + 10.0)).min(1.0);
+        },
+        .terrace_by => {
+            return terrace(a, p, b.max(0.0).min(1.0));
+        },
+        .terrace => {
+            return terrace(a, p, q);
+        },
+        .ping_pong => {
+            let phase = a * p;
+            let cycle = phase - 2.0 * (phase * 0.5).floor();
+            return (1.0 - (cycle - 1.0).abs()).max(0.0);
+        },
+        .clamp => {
+            return a.max(p).min(q);
+        },
+        .remap => {
+            return (a - p) / (q - p) * (n.args[3] - n.args[2]) + n.args[2];
+        },
+        .affine => {
+            return a * p + q;
+        },
+        _ => {
+            assert(false, "unlowered graph operation");
+            return 0.0;
+        },
+    }
+}
+
+/// Run a prepared graph on one point with caller-owned registers.
+pub(pkg) fn run(p: &Program, work: SliceMut<f32>, pos: f32[4], seed: i32): f32 {
+    for (i in 0..4) {
+        work[i] = pos[i];
+    }
+    var state = State {};
+    for (n in p.code.as_slice()) {
+        let ids = n.src;
+        let x: f32[4] = [
+            work[ids[0]],
+            work[ids[1]],
+            work[ids[2]],
+            work[ids[3]]
+        ];
+        work[n.dest] = apply(*n, x, seed +% n.seed, &mut state) + 0.0;
+    }
+    return work[p.output] + 0.0;
+}
+
+/// Execute a single scalar sample.
+pub(pkg) fn sample(p: &Program, pos: f32[4], seed: i32): f32 {
+    var work: f32[CAPACITY] = [0.0; CAPACITY];
+    return run(p, &mut work, pos, seed);
+}
