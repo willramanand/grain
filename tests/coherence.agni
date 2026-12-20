@@ -44,8 +44,11 @@ fn check_guard(data: Slice<f32>, span: g::Range?): void fails Failure {
 fn check_storage(info: g::Description) {
     assert(info.workspace_bytes == 0);
     let bytes = info.scratch_bytes();
-    if (info.backend != .avx2 || info.kind == .simplex) {
+    if (info.backend != .avx2) {
         assert(bytes == 0);
+    } else if (info.kind == .simplex) {
+        let expected: usize = if (info.dimensions == 2) { 1024 } else { 256 };
+        assert(bytes == expected);
     } else if (info.dimensions == 3) {
         assert(bytes == 2816);
     } else if (info.kind == .fused) {
@@ -184,6 +187,26 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
     try compare2(&simplex, "sparse tiles", sparse, -1729, options);
     try compare2(&simplex, "sparse tiles", sparse, 2147483647, options);
 
+    // Cross one and two 256-sample x caches with every tail length.
+    // Non-dyadic steps detect drift if a cache advances scaled positions.
+    let blocks: usize[2] = [256, 512];
+    for (boundary in blocks) {
+        for (width in *boundary - 1..*boundary + 16) {
+            let across = g::Grid2 {
+                x: { origin: -259, count: width, step: 73.3, offset: -0.1 },
+                y: { origin: -1, count: 3, step: 0.7, offset: 0.2 }
+            };
+            try compare2(&simplex, "sparse x cache", across, -1729, options);
+        }
+    }
+    // Select the sparse path via y alone. The final seven x lanes
+    // reach the upper index limit after two blocks and a full group.
+    let edge = g::Grid2 {
+        x: { origin: 1048050, count: 527, step: 0.7, offset: 0.125 },
+        y: { origin: -1048576, count: 9, step: 16.0 }
+    };
+    try compare2(&g::simplex(16.0), "sparse y cache", edge, 2147483647, options);
+
     // Sweep both axes around a unit lattice step, including partial groups.
     let pitches: f32[4] = [
         0.5,
@@ -260,7 +283,7 @@ fn last_column(options: g::Options): void fails Failure {
 // vector, and after a complete simplex tile. The last x coordinate
 // is exactly the legal index and lattice limit for the unit scale.
 fn masked_edges(options: g::Options): void fails Failure {
-    let starts: usize[3] = [0, 8, 64];
+    let starts: usize[4] = [0, 8, 56, 64];
     let dense = g::simplex(256.0);
     let sparse = g::simplex(1.0);
     let leaf = g::perlin(1.0);

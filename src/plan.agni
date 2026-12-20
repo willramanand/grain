@@ -10,6 +10,10 @@ import kernel::Octaves;
 import recipe::{Graph, Node, Op};
 import domain::{Backend, Options, Profile, Error};
 
+// Full x groups cached across rows in AVX2 simplex grids.
+pub(pkg) const TILE_GROUPS: usize = 8;
+pub(pkg) const SPARSE_GROUPS: usize = 32;
+
 /// Execution strategy chosen during preparation. A schedule handles general expressions.
 pub enum Kind impl Copy, ops::Eq {
     perlin,
@@ -332,7 +336,11 @@ pub fn Description.scratch_bytes(self: &Description): usize {
         let groups: usize = if (self.backend == .avx2 && self.live_slots <= 8) { 4 } else { 1 };
         return groups * slots * width * 3 * 4;
     }
-    if (self.backend == .avx2 && self.kind != .simplex) {
+    if (self.backend == .avx2) {
+        if (self.kind == .simplex) {
+            let groups = if (self.dimensions == 3) { TILE_GROUPS } else { SPARSE_GROUPS };
+            return groups * 8 * 4;
+        }
         if (self.dimensions == 3) {
             return 64 * (8 + 3) * 4;
         }

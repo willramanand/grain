@@ -152,6 +152,18 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
     x[8] = limit;
     y[9] = -limit;
     z[17] = limit;
+    // In a unit simplex cell, put each pairwise tie at the top and
+    // bottom of the rank order, then test both signs of a three-way tie.
+    let low: f32 = 0.0625;
+    let high: f32 = 0.25;
+    let tx: f32[8] = [high, high, low, low, low, high, high, -high];
+    let ty: f32[8] = [high, low, high, low, high, low, high, -high];
+    let tz: f32[8] = [low, high, high, high, low, low, high, -high];
+    for (lane in 0..8) {
+        x[41 + lane] = tx[lane];
+        y[41 + lane] = ty[lane];
+        z[41 + lane] = tz[lane];
+    }
     z[32] = -limit;
     x[33] = limit;
     y[64] = limit;
@@ -245,6 +257,7 @@ fn exercise(options: g::Options): void fails g::Error {
     try grids(&g::constant(-0.0), options, false);
     try positions(&graph, options);
     try positions(&deep, options);
+    try positions(&g::simplex(1.0), options);
     try rejected(&graph, options);
     try rejected(&g::simplex(4.0), options);
     return ok();

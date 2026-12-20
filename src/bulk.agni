@@ -160,6 +160,9 @@ pub(pkg) fn positions(
         return ok(positions4(p, out, xs, ys, zs, seed));
     }
     if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+        if (p.info.kind == .simplex && p.info.dimensions == 3) {
+            return ok(simplex::positions3(out, xs, ys, zs, p.base.scales[0], seed));
+        }
         return ok(positions8(p, out, xs, ys, zs, seed));
     }
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
@@ -305,10 +308,6 @@ fn evaluate8(
         return;
     }
     let w = z * scale;
-    if (p.info.kind == .simplex) {
-        simplex::block3(&u, &v, &w, seed, out);
-        return;
-    }
     if (p.info.kind == .perlin) {
         cpu::perlin3x8(&u, &v, &w, seed, out);
         return;

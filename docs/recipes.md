@@ -60,7 +60,11 @@ A single leaf or fractal and a two-dimensional fBm plus ridge-times-Perlin expre
 | AVX2 2D Perlin or fractal | 1,408 |
 | AVX2 2D fused | 3,456 |
 | AVX2 3D Perlin or fractal | 2,816 |
-| Other specializations, including register tables for simplex | 0 |
+| AVX2 2D simplex | 1,024 |
+| AVX2 3D simplex | 256 |
+| Other specializations | 0 |
+
+AVX2 simplex grids reuse scaled x coordinates across rows and depths. A tile holds up to eight groups of eight floats. Sparse 2D grids can use a wider strip of 32 groups. The maximum above covers either traversal. Simplex position fills need neither array.
 
 The AVX2 grid paths retain at most 32 rows by eight lanes or 64 depths by eight lanes. Each 2D octave reserves space for 32 row keys, 32 displacements and 32 fade weights. A fused strip holds three branch sums and uses one set of row arrays at a time. The 3D path prepares 64 z keys, displacements and fade weights. A general schedule reserves one input slot plus 8 or 256 temporary slots. An AVX2 schedule with up to eight live slots processes up to four eight-lane groups per instruction. Each slot holds x, y and z for each group. Larger plans process a single eight-lane group to keep the maximum bounded. Positions can finish with a separate partial group. For small AVX2 plans, rows of one to eight points share a dispatch across up to four adjacent rows in a plane. Each vector stays within its own row. Wider grids batch horizontally. Shallower grids and position fills can use less storage than this plan-wide maximum.
 

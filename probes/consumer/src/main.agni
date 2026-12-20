@@ -245,8 +245,12 @@ fn run() fails g::Error {
     assert(graph3.describe().kind == .schedule && graph3.describe().live_slots <= 8);
     assert(large.describe().live_slots > 8);
     var coords: f32[289] = [0.0; 289];
+    var heights: f32[289] = [0.0; 289];
+    var depths: f32[289] = [0.0; 289];
     for (i in 0..coords.len()) {
         coords[i] = (i as f32) * 0.75 - 17.5;
+        heights[i] = ((i % 17) as f32) * 17.25 - 128.0;
+        depths[i] = 4.0 - ((i % 11) as f32) * 3.5;
     }
     var tile: f32[289] = [0.0; 289];
     var volume: f32[816] = [0.0; 816];
@@ -275,6 +279,8 @@ fn run() fails g::Error {
         );
         black_box(try p3.fill_positions(&mut tile, &coords, &coords, &coords, seed));
         black_box(tile[72]);
+        black_box(try s3.fill_positions(&mut tile, &coords, &heights, &depths, seed));
+        black_box(tile[288]);
         try check_tile(&raw_f2, seed, &mut tile, TILE);
         try check_tile(&raw_b2, seed, &mut tile, TILE);
         try check_volume(&p3, seed, &mut volume, DEEP);
