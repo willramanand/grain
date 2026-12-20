@@ -235,8 +235,8 @@ fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     var hi = -lo;
     var indices = lanes + (g.x.origin as f32); // Checked exact grid origin.
     var end: usize = 0;
-    // A row of at most eight samples uses one vector directly below.
-    if (g.x.count > 8) {
+    // Rows with at most one complete group need no strip array.
+    if (g.x.count >= 16) {
         let groups = g.x.count / 8;
         end = groups * 8;
         var cache: f32x8[SPARSE_GROUPS] = [f32x8.splat(0.0); SPARSE_GROUPS];
@@ -262,11 +262,23 @@ fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     }
     if (end < g.x.count) {
         let last = (g.x.origin + (g.x.count as i64) - 1) as f32; // Checked exact global index.
+        let paired = g.x.count - end > 8;
+        var first = f32x8.splat(0.0);
+        if (paired) {
+            first = (indices * g.x.step + g.x.offset) * scale;
+            indices += 8.0;
+            end += 8;
+        }
         let x = (indices.min(f32x8.splat(last)) * g.x.step + g.x.offset) * scale;
         for (row in 0..g.y.count) {
             let y = f32x8.splat(g.y.at(row) * scale);
             let index = row * g.x.count + end;
             var values = f32x8.splat(0.0);
+            if (paired) {
+                block2(&first, &y, seed, &mut values);
+                values.store(out[..], index - 8);
+                include(&mut lo, &mut hi, &values);
+            }
             block2(&x, &y, seed, &mut values);
             include(&mut lo, &mut hi, &values);
             if (g.x.count == 8) {
