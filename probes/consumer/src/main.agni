@@ -12,6 +12,18 @@ const TILE: g::Grid2 = { x: { count: 17, origin: -16 }, y: { count: 17, origin: 
 // At size 64, a 16-unit step spans too many simplex cells for a packed table.
 const SPARSE_X: g::Axis = { count: 17, origin: -16, step: 16.0 };
 const SPARSE: g::Grid2 = { x: SPARSE_X, y: { count: 17, origin: -8 } };
+// A step beyond the feature size dispatches to whole-row hashing.
+const STRIDED: g::Grid2 = {
+    x: { count: 17, origin: -16, step: 97.0 },
+    y: { count: 17, origin: -8, step: 83.0 }
+};
+// Two complete batches and one trailing row, with full or padded lanes.
+const NARROW: g::Grid2 = { x: { count: 8, origin: -3 }, y: { count: 9, origin: -4 } };
+const NARROW_VOLUME: g::Grid3 = {
+    x: { count: 7, origin: -3 },
+    y: { count: 9, origin: -4 },
+    z: { count: 3, origin: -1 }
+};
 
 // Each marker is a distinct observable call for the external allocation probe.
 @codegen::noinline
@@ -218,6 +230,7 @@ fn run() fails g::Error {
     let r3 = try ridges.prepare3(fast);
     let b2 = try terrain.prepare2(fast);
     let graph = try general.prepare2({});
+    let graph3 = try general.prepare3({});
     let portable = try general.prepare2({ backend: .portable4 });
     let large = try wide.prepare3({});
     let scalar = try general.prepare2({ backend: .scalar });
@@ -228,7 +241,8 @@ fn run() fails g::Error {
     phase(4);
     assert(b2.describe().kind == .fused);
     assert(raw_b2.describe().kind == .fused);
-    assert(graph.describe().kind == .schedule);
+    assert(graph.describe().kind == .schedule && graph.describe().live_slots <= 8);
+    assert(graph3.describe().kind == .schedule && graph3.describe().live_slots <= 8);
     assert(large.describe().live_slots > 8);
     var coords: f32[289] = [0.0; 289];
     for (i in 0..coords.len()) {
@@ -246,9 +260,12 @@ fn run() fails g::Error {
         try check_tile(&p2, seed, &mut tile, TILE);
         try check_tile(&s2, seed, &mut tile, TILE);
         try check_tile(&s2, seed, &mut tile, SPARSE);
+        try check_tile(&s2, seed, &mut tile, STRIDED);
         try check_tile(&f2, seed, &mut tile, TILE);
         try check_tile(&b2, seed, &mut tile, TILE);
         try check_tile(&graph, seed, &mut tile, TILE);
+        try check_tile(&graph, seed, tile[..72], NARROW);
+        try check_volume(&graph3, seed, volume[..189], NARROW_VOLUME);
         try check_tile(&portable, seed, &mut tile, TILE);
         try check_tile(&scalar, seed, &mut tile, TILE);
         try check_volume(&large, seed, &mut volume, DEEP);
