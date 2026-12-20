@@ -9,6 +9,9 @@ import plan::Plan;
 import kernel;
 import cpu;
 import schedule;
+import volume;
+import plane;
+import simplex;
 
 /// Evaluate a validated point using the scalar arithmetic contract.
 pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
@@ -61,6 +64,16 @@ pub(pkg) fn fill(
         return ok(grid4(p, out, grid, seed));
     }
     if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+        if (p.info.kind == .simplex) {
+            return ok(simplex::grid(p, out, grid, seed));
+        }
+        if (p.info.dimensions == 2) {
+            return ok(plane::grid(p, out, grid, seed));
+        }
+        // A shallow volume cannot amortize setting up depth stripes.
+        if (grid.z.count >= 8) {
+            return ok(volume::grid(p, out, grid, seed));
+        }
         return ok(grid8(p, out, grid, seed));
     }
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
@@ -246,7 +259,7 @@ fn evaluate8(
             return;
         }
         if (p.info.kind == .simplex) {
-            cpu::simplex2x8(&u, &v, seed, out);
+            simplex::block2(&u, &v, seed, out);
             return;
         }
         if (p.info.kind == .perlin) {
@@ -258,7 +271,7 @@ fn evaluate8(
     }
     let w = z * scale;
     if (p.info.kind == .simplex) {
-        cpu::simplex3x8(&u, &v, &w, seed, out);
+        simplex::block3(&u, &v, &w, seed, out);
         return;
     }
     if (p.info.kind == .perlin) {

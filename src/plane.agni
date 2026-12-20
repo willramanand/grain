@@ -1,0 +1,153 @@
+module plane;
+
+import std::math;
+import cpu;
+
+import kernel;
+import domain::{Range, Grid3, Axis};
+import plan::Plan;
+
+const HEIGHT: usize = 32;
+type Strip = f32x8[HEIGHT];
+
+// Each column's x displacement is fixed throughout a vertical strip.
+// Cache the x contribution and the signed y coefficient of each corner.
+@codegen::target_feature("avx2")
+fn corner(code: &u32x8, dx: &f32x8, intercept: &mut f32x8, slope: &mut f32x8) {
+    var gx = f32x8.splat(0.0);
+    cpu::gradient8(code, &mut gx, slope);
+    *intercept = *dx * gx;
+}
+
+struct Layer {
+    scale: f32;
+    seed: i32;
+    weight: f32;
+    ridged: bool;
+}
+
+@codegen::target_feature("avx2")
+fn octave(xs: &f32x8, y: &Axis, layer: Layer, sum: &mut Strip) {
+    let x = *xs * layer.scale;
+    let i = x.floor();
+    let u = x - i;
+    let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+    var ix = u32x8.splat(0);
+    cpu::lattice8(&i, &mut ix);
+    let code = layer.seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
+    var ax = f32x8.splat(0.0);
+    var ay = f32x8.splat(0.0);
+    var bx = f32x8.splat(0.0);
+    var by = f32x8.splat(0.0);
+    var cx = f32x8.splat(0.0);
+    var cy = f32x8.splat(0.0);
+    var dx = f32x8.splat(0.0);
+    var dy = f32x8.splat(0.0);
+    // Outside the validated lattice extent, so the first row always loads all corners.
+    var previous: f32 = -16777216.0;
+    for (r in 0..y.count) {
+        let q = y.at(r) * layer.scale;
+        let j = q.floor();
+        if (j != previous) {
+            let iy = (j as i32).cast_unsigned(); // Checked integral lattice coordinate.
+            let lower = code +% (iy *% kernel::Y_PRIME);
+            let upper = lower +% kernel::Y_PRIME;
+            corner(&lower, &u, &mut ax, &mut ay);
+            corner(&(lower +% kernel::X_PRIME), &(u - 1.0), &mut bx, &mut by);
+            corner(&upper, &u, &mut cx, &mut cy);
+            corner(&(upper +% kernel::X_PRIME), &(u - 1.0), &mut dx, &mut dy);
+            previous = j;
+        }
+        let v = q - j;
+        let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+        let a = ax + ay * v;
+        let b = bx + by * v;
+        let c = cx + cy * (v - 1.0);
+        let d = dx + dy * (v - 1.0);
+        let lower = a + s * (b - a);
+        let upper = c + s * (d - c);
+        var n = (lower + t * (upper - lower)) * kernel::GAIN2 + 0.0;
+        if (layer.ridged) {
+            n = 1.0 - 2.0 * n.abs();
+        }
+        sum[r] += n * layer.weight;
+    }
+}
+
+@codegen::target_feature("avx2")
+fn branch(o: &kernel::Octaves, x: &f32x8, y: &Axis, seed: i32, values: &mut Strip) {
+    for (layer in 0..o.count) {
+        let slot = layer as usize; // Checked octave count up to sixteen.
+        let settings = Layer {
+            scale: o.scales[slot],
+            seed: seed +% layer,
+            weight: o.amplitudes[slot],
+            ridged: o.ridged
+        };
+        octave(x, y, settings, values);
+    }
+    if (o.divisor != 1.0) {
+        for (r in 0..y.count) {
+            values[r] = values[r] / o.divisor + 0.0;
+        }
+    }
+}
+
+@codegen::target_feature("avx2")
+fn combine(p: &Plan, x: &f32x8, y: &Axis, seed: i32, values: &mut Strip) {
+    var ridges: Strip = [f32x8.splat(0.0); HEIGHT];
+    var mask: Strip = [f32x8.splat(0.0); HEIGHT];
+    branch(&p.ridge, x, y, seed, &mut ridges);
+    let settings = Layer { scale: p.mask, seed: seed, weight: 1.0, ridged: false };
+    octave(x, y, settings, &mut mask);
+    for (r in 0..y.count) {
+        values[r] = values[r] + ridges[r] * mask[r] + 0.0;
+    }
+}
+
+/// Stream a validated 2D Perlin, fractal or fused request in bounded strips.
+@codegen::target_feature("avx2")
+pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var row: usize = 0;
+    while (row < grid.y.count) {
+        let height = (grid.y.count - row).min(HEIGHT);
+        let y = Axis {
+            origin: grid.y.origin + (row as i64), // Checked row index.
+            count: height,
+            step: grid.y.step,
+            offset: grid.y.offset
+        };
+        var column: usize = 0;
+        while (column < grid.x.count) {
+            let width = (grid.x.count - column).min(8);
+            let first = (grid.x.origin + (column as i64)) as f32; // Checked exact global index.
+            // Replicate the last valid sample in unused lanes for an exact range.
+            let last = (width - 1) as f32; // Checked lane index.
+            let xs = (first + lanes.min(f32x8.splat(last))) * grid.x.step + grid.x.offset;
+            var values: Strip = [f32x8.splat(0.0); HEIGHT];
+            branch(&p.base, &xs, &y, seed, &mut values);
+            if (p.info.kind == .fused) {
+                combine(p, &xs, &y, seed, &mut values);
+            }
+            for (r in 0..height) {
+                let index = (row + r) * grid.x.count + column;
+                let n = values[r];
+                lo = n.lanes_lt(lo).select(n, lo);
+                hi = n.lanes_gt(hi).select(n, hi);
+                if (width == 8) {
+                    n.store(out[..], index);
+                } else {
+                    for (lane in 0..width) {
+                        out[index + lane] = n[lane];
+                    }
+                }
+            }
+            column += width;
+        }
+        row += height;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}

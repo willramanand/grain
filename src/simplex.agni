@@ -1,0 +1,470 @@
+module simplex;
+
+import cpu;
+import std::memory;
+import std::arch::x86_64 as hw;
+import std::math;
+import domain::{Grid3, Range};
+import plan::Plan;
+import kernel;
+
+/// Stream a validated simplex grid including its scalar tail. Integer
+/// index lanes stay below 2^24, so adding eight is exact. Apply step,
+/// offset and feature scale anew for each group. Every result is finite
+/// and canonicalized to positive zero before the hardware min/max.
+@codegen::target_feature("avx2")
+pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
+    let scale = p.base.scales[0];
+    if (p.info.dimensions == 2) {
+        return plane(out, grid, scale, seed);
+    }
+    return volume(out, grid, scale, seed);
+}
+
+// A tile covers at most 64 inputs per axis. Positive scales, steps and
+// skew coefficients make every skewed axis monotone in all inputs.
+// Comparing opposite endpoints bounds every floored cell in the tile.
+// A span of at most two plus the upper neighbor fits four vertices.
+// Otherwise evaluate each corner directly with exactly the same math.
+struct Cell {
+    x: i32;
+    y: i32;
+    z: i32;
+}
+
+fn fits(low: Cell, high: Cell): bool {
+    return high.x - low.x <= 2 && high.y - low.y <= 2 && high.z - low.z <= 2;
+}
+
+// Relative cell offsets use strides 1, 4, 16. Subtraction in lattice
+// bit space also handles tiles crossing zero, yielding a local ID 0..63.
+fn origin_code(cell: Cell): u32 {
+    return cell.x.cast_unsigned() +% (cell.y.cast_unsigned() << 2) +% (cell.z.cast_unsigned() << 4);
+}
+
+fn start2(x: f32, y: f32): Cell {
+    let skew = (x + y) * kernel::SKEW2;
+    return { x: (x + skew).floor() as i32, y: (y + skew).floor() as i32, z: 0 }; // Checked finite lattice range.
+}
+
+fn start3(x: f32, y: f32, z: f32): Cell {
+    let skew = (x + y + z) * kernel::SKEW3;
+    let a = (x + skew).floor() as i32; // Checked finite floor.
+    let b = (y + skew).floor() as i32; // Checked finite floor.
+    let c = (z + skew).floor() as i32; // Checked finite floor.
+    return { x: a, y: b, z: c }; // Checked finite lattice range.
+}
+
+// One byte per vertex, duplicated because VPSHUFB indexes each 128-bit
+// half separately. VPERMD uses only the three low gradient bits.
+@codegen::target_feature("avx2")
+fn table2(p: Cell, seed: i32, out: &mut u32x8) {
+    let x: u32x8 = [0, 1, 2, 3, 0, 1, 2, 3];
+    let y: u32x8 = [0, 0, 0, 0, 1, 1, 1, 1];
+    let row = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME);
+    let code = row +% ((y +% p.y.cast_unsigned()) *% kernel::Y_PRIME);
+    var low = u32x8.splat(0);
+    var high = u32x8.splat(0);
+    cpu::mix8(&code, &mut low);
+    cpu::mix8(&(code +% kernel::Y_PRIME +% kernel::Y_PRIME), &mut high);
+    let h0 = (low[0] & 7) | ((low[1] & 7) << 8) | ((low[2] & 7) << 16) | ((low[3] & 7) << 24);
+    let h1 = (low[4] & 7) | ((low[5] & 7) << 8) | ((low[6] & 7) << 16) | ((low[7] & 7) << 24);
+    let h2 = (high[0] & 7) | ((high[1] & 7) << 8) | ((high[2] & 7) << 16) | ((high[3] & 7) << 24);
+    let h3 = (high[4] & 7) | ((high[5] & 7) << 8) | ((high[6] & 7) << 16) | ((high[7] & 7) << 24);
+    *out = [h0, h1, h2, h3, h0, h1, h2, h3];
+}
+
+// Each gradient fits a nibble. Bits 0 and 1 negate the two components,
+// bit 2 selects y over x and bit 3 selects z over y.
+@codegen::inline
+@codegen::target_feature("avx2")
+fn encode3(h: &u32x8, code: &mut u32x8) {
+    let zero = u32x8.splat(0);
+    let first = h.lanes_ge(u32x8.splat(0xAAAAAAAA)).select(u32x8.splat(4), zero);
+    let second = h.lanes_ge(u32x8.splat(0x55555555)).select(u32x8.splat(8), zero);
+    *code = (*h & 3) | first | second;
+}
+
+// Pack 4x4x4 vertices into one register. ID mod 8 selects the word.
+// ID / 8 selects the nibble. No address depends on a vector lane.
+@codegen::target_feature("avx2")
+fn table3(p: Cell, seed: i32, out: &mut u32x8) {
+    let x: u32x8 = [0, 1, 2, 3, 0, 1, 2, 3];
+    let y: u32x8 = [0, 0, 0, 0, 1, 1, 1, 1];
+    let row = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME);
+    let base = row +% ((y +% p.y.cast_unsigned()) *% kernel::Y_PRIME);
+    var code = base +% (p.z.cast_unsigned() *% kernel::Z_PRIME);
+    var bits = u32x8.splat(0);
+    for (_slice in 0..4) {
+        var a = u32x8.splat(0);
+        var b = u32x8.splat(0);
+        cpu::mix8(&code, &mut a);
+        cpu::mix8(&(code +% kernel::Y_PRIME +% kernel::Y_PRIME), &mut b);
+        var lo = u32x8.splat(0);
+        var hi = u32x8.splat(0);
+        encode3(&a, &mut lo);
+        encode3(&b, &mut hi);
+        bits = (bits >> 8) | (lo << 24) | (hi << 28);
+        code = code +% kernel::Z_PRIME;
+    }
+    *out = bits;
+}
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn corner2(
+    cached: bool,
+    table: &u32x8,
+    code: &u32x8,
+    dx: &f32x8,
+    dy: &f32x8,
+    out: &mut f32x8
+) {
+    let shift = (*dx + *dy) * kernel::UNSKEW2;
+    let x = *dx - shift;
+    let y = *dy - shift;
+    let r = (0.5 - x * x - y * y).max(f32x8.splat(0.0));
+    let square = r * r;
+
+    var ramp = f32x8.splat(0.0);
+    if (cached) {
+        let h = hw::_mm256_shuffle_epi8(
+            memory::bitcast<hw::M256i>(*table),
+            memory::bitcast<hw::M256i>(*code)
+        );
+        let a = kernel::LONG;
+        let b = kernel::SHORT;
+        let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
+        let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
+        ramp = x * hw::_mm256_permutevar8x32_ps(
+            hw::M256.from_repr(gx),
+            h
+        ).repr() + y * hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), h).repr();
+    } else {
+        cpu::dot2x8(code, &x, &y, &mut ramp);
+    }
+    *out = square * square * ramp;
+}
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn evaluate2(
+    cached: bool,
+    table: &u32x8,
+    bias: u32,
+    xs: &f32x8,
+    ys: &f32x8,
+    out: &mut f32x8
+) {
+    let x = *xs;
+    let y = *ys;
+    let skew = (x + y) * kernel::SKEW2;
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(x + skew)).repr();
+    let u = x + skew - i;
+    let j = hw::_mm256_floor_ps(hw::M256.from_repr(y + skew)).repr();
+    let v = y + skew - j;
+    var ix = u32x8.splat(0);
+    cpu::lattice8(&i, &mut ix);
+    var iy = u32x8.splat(0);
+    cpu::lattice8(&j, &mut iy);
+    var sx: u32 = 1;
+    var sy: u32 = 4;
+    var base = u32x8.splat(0);
+    if (cached) {
+        base = ix +% (iy << 2) -% bias;
+    } else {
+        sx = kernel::X_PRIME;
+        sy = kernel::Y_PRIME;
+        base = bias +% (ix *% sx) +% (iy *% sy);
+    }
+    let one = f32x8.splat(1.0);
+    let zero = f32x8.splat(0.0);
+    var a = f32x8.splat(0.0);
+    corner2(cached, table, &base, &u, &v, &mut a);
+    let x_first = u.lanes_ge(v);
+    let dx = x_first.select(one, zero);
+    let dy = x_first.select(zero, one);
+    let offset = x_first.select(u32x8.splat(sx), u32x8.splat(sy));
+    var b = f32x8.splat(0.0);
+    corner2(cached, table, &(base +% offset), &(u - dx), &(v - dy), &mut b);
+    var c = f32x8.splat(0.0);
+    corner2(cached, table, &(base +% sx +% sy), &(u - 1.0), &(v - 1.0), &mut c);
+    *out = (a + b + c) * 100.0 + 0.0;
+}
+
+/// Evaluate eight bounded simplex positions in lattice units.
+@codegen::target_feature("avx2")
+pub(pkg) fn block2(xs: &f32x8, ys: &f32x8, seed: i32, out: &mut f32x8) {
+    evaluate2(false, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, out);
+}
+
+@codegen::target_feature("avx2")
+fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    for (yy in 0..((g.y.count + 63) / 64)) {
+        let y0 = yy * 64;
+        let y1 = (y0 + 64).min(g.y.count);
+        for (xx in 0..((g.x.count + 63) / 64)) {
+            let x0 = xx * 64;
+            let x1 = (x0 + 64).min(g.x.count);
+            let p = start2(g.x.at(x0) * scale, g.y.at(y0) * scale);
+            let q = start2(g.x.at(x1 - 1) * scale, g.y.at(y1 - 1) * scale);
+            let cached = fits(p, q);
+            let first = lanes + ((g.x.origin + (x0 as i64)) as f32); // Checked exact conversion.
+            let bias = origin_code(p);
+            var table = u32x8.splat(0);
+            if (cached) {
+                table2(p, seed, &mut table);
+            }
+            for (row_index in y0..y1) {
+                let ys = g.y.at(row_index) * scale;
+                let y = f32x8.splat(ys);
+                var indices = first;
+                var start = x0;
+                var index = start + g.x.count * row_index;
+                while (start + 8 <= x1) {
+                    let x = (indices * g.x.step + g.x.offset) * scale;
+                    indices += 8.0;
+
+                    var values = f32x8.splat(0.0);
+                    if (cached) {
+                        evaluate2(true, &table, bias, &x, &y, &mut values);
+                    } else {
+                        block2(&x, &y, seed, &mut values);
+                    }
+                    values.store(out[..], index);
+                    lo = hw::_mm256_min_ps(
+                        hw::M256.from_repr(values),
+                        hw::M256.from_repr(lo)
+                    ).repr();
+                    hi = hw::_mm256_max_ps(
+                        hw::M256.from_repr(values),
+                        hw::M256.from_repr(hi)
+                    ).repr();
+                    index += 8;
+                    start += 8;
+                }
+                for (tail in start..x1) {
+                    let value = kernel::simplex2(g.x.at(tail) * scale, ys, seed);
+                    out[index] = value;
+                    span.include(value);
+                    index += 1;
+                }
+            }
+        }
+    }
+    span.min = span.min.min(lo.reduce_min());
+    span.max = span.max.max(hi.reduce_max());
+    return span;
+}
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn corner3(
+    cached: bool,
+    table: &u32x8,
+    code: &u32x8,
+    dx: &f32x8,
+    dy: &f32x8,
+    dz: &f32x8,
+    out: &mut f32x8
+) {
+    let shift = (*dx + *dy + *dz) * 0.5;
+    let x = *dx - shift;
+    let y = *dy - shift;
+    let z = *dz - shift;
+    let r = (0.6 - x * x - y * y - z * z).max(f32x8.splat(0.0));
+    let square = r * r;
+
+    var ramp = f32x8.splat(0.0);
+    if (cached) {
+        let column = hw::_mm256_permutevar8x32_epi32(
+            memory::bitcast<hw::M256i>(*table),
+            memory::bitcast<hw::M256i>(*code)
+        );
+        let h = memory::bitcast<u32x8>(
+            hw::_mm256_srlv_epi32(
+                column,
+                memory::bitcast<hw::M256i>((*code >> 3) << 2)
+            )
+        );
+        let a = (h & 4).lanes_ne(u32x8.splat(0)).select(y, x);
+        let b = (h & 8).lanes_ne(u32x8.splat(0)).select(z, y);
+        let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
+        let signed_b = memory::bitcast<f32x8>(
+            memory::bitcast<u32x8>(b) ^ ((h & 2) << 30)
+        );
+        ramp = signed_a + signed_b;
+    } else {
+        cpu::dot3x8(code, &x, &y, &z, &mut ramp);
+    }
+    *out = square * square * ramp;
+}
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn evaluate3(
+    cached: bool,
+    table: &u32x8,
+    bias: u32,
+    xs: &f32x8,
+    ys: &f32x8,
+    zs: &f32x8,
+    out: &mut f32x8
+) {
+    let x = *xs;
+    let y = *ys;
+    let z = *zs;
+    let skew = (x + y + z) * kernel::SKEW3;
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(x + skew)).repr();
+    let u = x + skew - i;
+    let j = hw::_mm256_floor_ps(hw::M256.from_repr(y + skew)).repr();
+    let v = y + skew - j;
+    let k = hw::_mm256_floor_ps(hw::M256.from_repr(z + skew)).repr();
+    let w = z + skew - k;
+    var ix = u32x8.splat(0);
+    cpu::lattice8(&i, &mut ix);
+    var iy = u32x8.splat(0);
+    cpu::lattice8(&j, &mut iy);
+    var iz = u32x8.splat(0);
+    cpu::lattice8(&k, &mut iz);
+    var sx: u32 = 1;
+    var sy: u32 = 4;
+    var sz: u32 = 16;
+    var base = u32x8.splat(0);
+    if (cached) {
+        base = ix +% (iy << 2) +% (iz << 4) -% bias;
+    } else {
+        sx = kernel::X_PRIME;
+        sy = kernel::Y_PRIME;
+        sz = kernel::Z_PRIME;
+        base = bias +% (ix *% sx) +% (iy *% sy) +% (iz *% sz);
+    }
+    let one = f32x8.splat(1.0);
+    let zero = f32x8.splat(0.0);
+    var a = f32x8.splat(0.0);
+    corner3(cached, table, &base, &u, &v, &w, &mut a);
+    let x_prime = u32x8.splat(sx);
+    let y_prime = u32x8.splat(sy);
+    let z_prime = u32x8.splat(sz);
+    let end = base +% x_prime +% y_prime +% z_prime;
+
+    // First advance the largest coordinate. Ties prefer x, then y, then z.
+    let first_x = u.lanes_ge(v) & u.lanes_ge(w);
+    let first_y = v.lanes_gt(u) & v.lanes_ge(w);
+    let first_z = w.lanes_gt(u) & w.lanes_gt(v);
+    let first = first_x.select(x_prime, first_y.select(y_prime, z_prime));
+    let bx = u - first_x.select(one, zero);
+    let by = v - first_y.select(one, zero);
+    let bz = w - first_z.select(one, zero);
+    var b = f32x8.splat(0.0);
+    corner3(cached, table, &(base +% first), &bx, &by, &bz, &mut b);
+
+    // The smallest coordinate is the last to advance.
+    let last_x = u.lanes_lt(v) & u.lanes_lt(w);
+    let last_y = v.lanes_le(u) & v.lanes_lt(w);
+    let last_z = w.lanes_le(u) & w.lanes_le(v);
+    let last = last_x.select(x_prime, last_y.select(y_prime, z_prime));
+    let cx = u - last_x.select(zero, one);
+    let cy = v - last_y.select(zero, one);
+    let cz = w - last_z.select(zero, one);
+    var c = f32x8.splat(0.0);
+    corner3(cached, table, &(end -% last), &cx, &cy, &cz, &mut c);
+    var d = f32x8.splat(0.0);
+    corner3(cached, table, &end, &(u - 1.0), &(v - 1.0), &(w - 1.0), &mut d);
+    *out = (a + b + c + d) * 32.0 + 0.0;
+}
+
+/// Evaluate eight bounded simplex positions in lattice units.
+@codegen::target_feature("avx2")
+pub(pkg) fn block3(xs: &f32x8, ys: &f32x8, zs: &f32x8, seed: i32, out: &mut f32x8) {
+    evaluate3(false, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, zs, out);
+}
+
+@codegen::target_feature("avx2")
+fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+
+    for (zz in 0..((g.z.count + 63) / 64)) {
+        let z0 = zz * 64;
+        let z1 = (z0 + 64).min(g.z.count);
+        for (yy in 0..((g.y.count + 63) / 64)) {
+            let y0 = yy * 64;
+            let y1 = (y0 + 64).min(g.y.count);
+            for (xx in 0..((g.x.count + 63) / 64)) {
+                let x0 = xx * 64;
+                let x1 = (x0 + 64).min(g.x.count);
+                let p = start3(
+                    g.x.at(x0) * scale,
+                    g.y.at(y0) * scale,
+                    g.z.at(z0) * scale
+                );
+                let q = start3(
+                    g.x.at(x1 - 1) * scale,
+                    g.y.at(y1 - 1) * scale,
+                    g.z.at(z1 - 1) * scale
+                );
+                let cached = fits(p, q);
+                let first = lanes + ((g.x.origin + (x0 as i64)) as f32); // Checked exact conversion.
+                let bias = origin_code(p);
+                var table = u32x8.splat(0);
+                if (cached) {
+                    table3(p, seed, &mut table);
+                }
+                for (depth in z0..z1) {
+                    let zs = g.z.at(depth) * scale;
+                    let z = f32x8.splat(zs);
+                    for (row_index in y0..y1) {
+                        let ys = g.y.at(row_index) * scale;
+                        let y = f32x8.splat(ys);
+                        var indices = first;
+                        var start = x0;
+                        var index = start + g.x.count * (row_index + g.y.count * depth);
+                        while (start + 8 <= x1) {
+                            let x = (indices * g.x.step + g.x.offset) * scale;
+                            indices += 8.0;
+
+                            var values = f32x8.splat(0.0);
+                            if (cached) {
+                                evaluate3(true, &table, bias, &x, &y, &z, &mut values);
+                            } else {
+                                block3(&x, &y, &z, seed, &mut values);
+                            }
+                            values.store(out[..], index);
+                            lo = hw::_mm256_min_ps(
+                                hw::M256.from_repr(values),
+                                hw::M256.from_repr(lo)
+                            ).repr();
+                            hi = hw::_mm256_max_ps(
+                                hw::M256.from_repr(values),
+                                hw::M256.from_repr(hi)
+                            ).repr();
+                            index += 8;
+                            start += 8;
+                        }
+                        for (tail in start..x1) {
+                            let value = kernel::simplex3(
+                                g.x.at(tail) * scale,
+                                ys,
+                                zs,
+                                seed
+                            );
+                            out[index] = value;
+                            span.include(value);
+                            index += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    span.min = span.min.min(lo.reduce_min());
+    span.max = span.max.max(hi.reduce_max());
+    return span;
+}

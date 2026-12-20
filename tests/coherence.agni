@@ -1,0 +1,354 @@
+module coherence;
+
+import grain as g;
+import std::arch;
+import std::collection::ArrayList;
+import std::io;
+import std::math;
+import std::string::StringView;
+
+enum Failure {
+    sampling wraps g::Error,
+    logging wraps io::IoError,
+    mismatch
+}
+
+const GUARD: f32 = -12345.0;
+
+// The differential oracle uses single samples and forms each coordinate
+// independently, including the final lane of the final partial block.
+fn coord(axis: g::Axis, i: usize): f32 {
+    let global = axis.origin + (i as i64); // Checked test widths are bounded by 4097.
+    return (global as f32) * axis.step + axis.offset;
+}
+
+fn check_guard(data: Slice<f32>, span: g::Range?): void fails Failure {
+    assert(data[0] == GUARD && data[data.len() - 1] == GUARD);
+    var low = data[1];
+    var high = data[1];
+    for (n in data[1..data.len() - 1]) {
+        low = low.min(*n);
+        high = high.max(*n);
+    }
+    if let bounds = span {
+        assert(
+            low.to_bits() == bounds.min.to_bits() && high.to_bits() == bounds.max.to_bits()
+        );
+        return ok();
+    }
+    return err(.mismatch);
+}
+
+// Maximum temporary array storage is a property of the prepared backend.
+// Short grids can take a path that uses less than the declared maximum.
+fn check_storage(info: g::Description) {
+    assert(info.workspace_bytes == 0);
+    let bytes = info.scratch_bytes();
+    if (info.backend != .avx2 || info.kind == .simplex) {
+        assert(bytes == 0);
+    } else if (info.dimensions == 3) {
+        assert(bytes == 2304);
+    } else if (info.kind == .fused) {
+        assert(bytes == 3072);
+    } else {
+        assert(bytes == 1024);
+    }
+}
+
+fn compare3(
+    noise: &g::Noise,
+    name: StringView,
+    grid: g::Grid3,
+    seed: i32,
+    options: g::Options
+): void fails Failure {
+    let plane = grid.x.count * grid.y.count;
+    let count = plane * grid.z.count;
+    var data = ArrayList<f32>.new();
+    data.resize(count + 2, GUARD);
+    let volume = try noise.prepare3(options);
+    let scalar = try noise.prepare3({ backend: .scalar });
+    check_storage(volume.describe());
+    check_storage(scalar.describe());
+    let span = try volume.fill_grid(data.as_mut_slice()[1..count + 1], grid, seed);
+    try check_guard(data.as_slice(), span);
+    for (k in 0..grid.z.count) {
+        let z = coord(grid.z, k);
+        for (j in 0..grid.y.count) {
+            let y = coord(grid.y, j);
+            for (i in 0..grid.x.count) {
+                let x = coord(grid.x, i);
+                let expected = try scalar.sample(x, y, z, seed);
+                let actual = data[1 + k * plane + j * grid.x.count + i];
+                if (actual.to_bits() != expected.to_bits()) {
+                    try io::eprintln(
+                        $"3D {name} seed {seed}, index ({i}, {j}, {k}), input ({x}, {y}, {z}), expected bits {expected.to_bits()}, got {actual.to_bits()}"
+                    );
+                    return err(.mismatch);
+                }
+            }
+        }
+    }
+    return ok();
+}
+
+fn compare2(
+    noise: &g::Noise,
+    name: StringView,
+    grid: g::Grid2,
+    seed: i32,
+    options: g::Options
+): void fails Failure {
+    let count = grid.x.count * grid.y.count;
+    var data = ArrayList<f32>.new();
+    data.resize(count + 2, GUARD);
+    let tile = try noise.prepare2(options);
+    let scalar = try noise.prepare2({ backend: .scalar });
+    check_storage(tile.describe());
+    check_storage(scalar.describe());
+    let span = try tile.fill_grid(data.as_mut_slice()[1..count + 1], grid, seed);
+    try check_guard(data.as_slice(), span);
+    for (j in 0..grid.y.count) {
+        let y = coord(grid.y, j);
+        for (i in 0..grid.x.count) {
+            let x = coord(grid.x, i);
+            let expected = try scalar.sample(x, y, seed);
+            let actual = data[1 + j * grid.x.count + i];
+            if (actual.to_bits() != expected.to_bits()) {
+                try io::eprintln(
+                    $"2D {name} seed {seed}, index ({i}, {j}), input ({x}, {y}), expected bits {expected.to_bits()}, got {actual.to_bits()}"
+                );
+                return err(.mismatch);
+            }
+        }
+    }
+    return ok();
+}
+
+fn both(
+    noise: &g::Noise,
+    name: StringView,
+    grid: g::Grid3,
+    seed: i32,
+    options: g::Options
+): void fails Failure {
+    try compare2(noise, name, { x: grid.x, y: grid.y }, seed, options);
+    return compare3(noise, name, grid, seed, options);
+}
+
+fn terrain(normalized: bool): g::Noise {
+    let a = g::fbm(256.0, { octaves: 6, normalized: normalized });
+    let b = g::ridged(64.0, { octaves: 5, normalized: normalized });
+    let c = g::perlin(128.0);
+    let product = b.mul(&c);
+    return a.add(&product);
+}
+
+fn simplex_boundaries(options: g::Options): void fails Failure {
+    // In the first 64 samples on each axis the skewed floor runs from
+    // -1 through +1. The upper simplex corner needs the fourth table entry.
+    // The final blocks cross the x, y and z boundaries with different tails.
+    let cube = g::Grid3 {
+        x: { origin: -31, count: 73 },
+        y: { origin: -31, count: 67 },
+        z: { origin: -31, count: 65 }
+    };
+    let simplex = g::simplex(64.0);
+    try compare3(&simplex, "cached boundary", cube, -1729, options);
+    try compare2(
+        &g::simplex(55.0),
+        "cached boundary",
+        { x: cube.x, y: cube.y },
+        2147483647,
+        options
+    );
+
+    // Widen one axis at a time. Its skewed floor spans more than two
+    // cells, while the other axes still fit. The last short block can
+    // return to the compact table in the same fill.
+    let narrow = g::Axis { count: 9, step: 0.0625 };
+    let wide = g::Axis { count: 73, step: 2.5 };
+    let spread_x = g::Grid3 { x: wide, y: narrow, z: narrow };
+    let spread_y = g::Grid3 { x: narrow, y: wide, z: narrow };
+    let spread_z = g::Grid3 { x: narrow, y: narrow, z: wide };
+    try both(&simplex, "x spread", spread_x, -1, options);
+    try both(&simplex, "y spread", spread_y, 0, options);
+    try compare3(&simplex, "z spread", spread_z, 1337, options);
+    return ok();
+}
+
+fn exercise(options: g::Options): void fails Failure {
+    try simplex_boundaries(options);
+    let leaf = g::perlin(64.0);
+    let simplex = g::simplex(64.0);
+    let six = g::fbm(256.0, { octaves: 6, normalized: false });
+    let four = g::fbm(128.0, { octaves: 4, normalized: false });
+    let ridge = g::ridged(128.0, { octaves: 5, normalized: false });
+    let raw = terrain(false);
+    let normalized = terrain(true);
+    let min_seed = i32.from_le_bytes([0, 0, 0, 128]);
+    let far = g::Grid3 {
+        x: { origin: -1048576, count: 257, offset: -0.25 },
+        y: { origin: 1048572, count: 5, offset: 0.25 },
+        z: { origin: -1048576, count: 3, offset: 0.25 }
+    };
+    try both(&leaf, "far leaf", far, 0, options);
+    try both(&simplex, "far simplex", far, min_seed, options);
+    try both(&six, "far fBm", far, 2147483647, options);
+    try both(&ridge, "far ridged", far, min_seed, options);
+    try compare2(&raw, "far B2", { x: far.x, y: far.y }, -1, options);
+    // Non-dyadic steps defeat replacing the coordinate map with a recurrence.
+    let irregular = g::Grid3 {
+        x: { origin: 1044480, count: 4097, step: 0.3, offset: -0.125 },
+        y: { origin: -1048576, count: 3, step: 1.1, offset: 1.5 },
+        z: { origin: 1048575, count: 2, step: 0.7, offset: 0.01 }
+    };
+    try both(&leaf, "long row", irregular, -1729, options);
+    try both(&simplex, "long simplex row", irregular, 1337, options);
+    try both(&four, "long fBm row", irregular, 2147483646, options);
+    try compare2(
+        &normalized,
+        "long B2",
+        { x: irregular.x, y: irregular.y },
+        min_seed,
+        options
+    );
+    let odd = g::Grid3 {
+        x: { origin: -19, count: 73, step: 0.3, offset: 0.01 },
+        y: { origin: -5, count: 7, step: 1.1, offset: 0.375 },
+        z: { origin: -2, count: 5, step: 0.7, offset: -0.125 }
+    };
+    let slow = g::fbm(17.3, { octaves: 16, gain: 0.375, lacunarity: 1.75 });
+    let steep = g::ridged(0.5, { octaves: 8, gain: 1.0, lacunarity: 4.0 });
+    try both(&slow, "16 octaves", odd, 2147483647, options);
+    try both(&steep, "high lacunarity", odd, -1, options);
+    try both(&g::perlin(0.125), "many cells", odd, 1, options);
+    try both(&g::simplex(0.125), "simplex many cells", odd, 1, options);
+    let near = g::Grid3 {
+        x: { origin: -64, count: 129, offset: f32.from_bits(0x3f7fffff) },
+        y: { origin: -2, count: 5, offset: f32.from_bits(0xbf800001) },
+        z: { origin: -2, count: 5, offset: f32.from_bits(0x3f800001) }
+    };
+    try both(&g::perlin(1.0), "near integers", near, 1, options);
+    try both(&g::simplex(1.0), "near rank ties", near, 0, options);
+    try both(&g::fbm(2.0, { octaves: 4 }), "near octaves", near, -1, options);
+    // Cross a partial vertical strip and a partial depth stripe while keeping
+    // x divisible by eight. Repeat the adjacent depth lengths as well.
+    let depths: usize[10] = [7, 8, 9, 31, 32, 33, 63, 64, 65, 131];
+    for (depth in depths) {
+        let stripe = g::Grid3 {
+            x: { origin: -24, count: 24, step: 0.7, offset: 0.125 },
+            y: { origin: -1, count: 3, step: 1.1, offset: -0.25 },
+            z: { origin: -65, count: *depth, step: 0.3, offset: -0.001 }
+        };
+        try compare3(&leaf, "depth leaf", stripe, 0, options);
+        try compare3(&four, "depth fBm", stripe, 2147483647, options);
+        try compare3(&steep, "depth ridge", stripe, min_seed, options);
+        try compare3(&slow, "depth 16 octaves", stripe, -1729, options);
+        try compare3(&simplex, "depth simplex", stripe, 1337, options);
+        let strip = g::Grid2 { x: { origin: -10, count: 19, step: 0.1 }, y: stripe.z };
+        try compare2(&slow, "strip 16 octaves", strip, 0, options);
+        try compare2(&steep, "strip ridge", strip, min_seed, options);
+        try compare2(&raw, "strip B2", strip, 1337, options);
+    }
+    // Equal coordinates exercise deterministic simplex rank tie-breaking.
+    let tie = g::Axis { origin: -4, count: 8, offset: 0.25 };
+    try both(
+        &g::simplex(1.0),
+        "exact rank ties",
+        { x: tie, y: tie, z: tie },
+        0,
+        options
+    );
+    // Scaled coordinates straddle signed zero and the subnormal range.
+    let tiny = g::Axis { origin: -8, count: 16, step: 1.0e-25 };
+    let small = g::Grid3 { x: tiny, y: tiny, z: tiny };
+    try both(&g::perlin(1.0e18), "subnormal Perlin", small, -1, options);
+    try both(&g::simplex(1.0e18), "subnormal simplex", small, -1, options);
+    let outside = g::Grid3 {
+        x: { origin: 1048569, count: 8, offset: 0.25 },
+        y: { origin: -1048576, count: 2, offset: -0.25 },
+        z: { origin: -1048576, count: 129, step: 0.7, offset: 0.25 }
+    };
+    try compare3(&ridge, "far depth", outside, 2147483647, options);
+    try compare3(&six, "far depth fBm", outside, min_seed, options);
+    try compare3(&simplex, "far depth simplex", outside, 0, options);
+    let tile_sizes: usize[2] = [16, 17];
+    for (size in tile_sizes) {
+        let tiny_tile = g::Grid2 {
+            x: { origin: -322, count: *size, offset: 0.75 },
+            y: { origin: 67, count: *size, offset: 0.5 }
+        };
+        try compare2(&six, "small tile", tiny_tile, -1729, options);
+    }
+    let widths: usize[13] = [1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65];
+    for (width in widths) {
+        let crossing = g::Grid3 {
+            x: { origin: -8, count: *width, offset: -0.25 },
+            y: { origin: -2, count: 5, offset: 0.5 },
+            z: { origin: 63, count: 11, offset: 0.25 }
+        };
+        try both(&leaf, "unit leaf", crossing, 1337, options);
+        try both(&simplex, "unit simplex", crossing, -1729, options);
+        try both(&four, "unit fBm", crossing, 2147483647, options);
+        try both(&ridge, "unit ridge", crossing, -1, options);
+        try compare2(&raw, "unit B2", { x: crossing.x, y: crossing.y }, 1337, options);
+    }
+    return ok();
+}
+
+fn checks() fails Failure {
+    let backend: g::Backend = if (arch::has_feature("avx2")) { .avx2 } else { .portable4 };
+    try exercise({ backend: backend });
+    let fast = g::Options { backend: backend, profile: .fast };
+    try exercise(fast);
+    // Bulk shapes also force dispatch paths gated by axis length.
+    let square = g::Grid2 {
+        x: { origin: -322, count: 512, offset: 0.75 },
+        y: { origin: 67, count: 512, offset: 0.5 }
+    };
+    try compare2(&g::perlin(64.0), "square Perlin", square, 1337, fast);
+    try compare2(&g::simplex(64.0), "square simplex", square, -1729, fast);
+    try compare2(
+        &g::fbm(256.0, { octaves: 6, normalized: false }),
+        "square fBm",
+        square,
+        0,
+        fast
+    );
+    try compare2(&terrain(false), "square B2", square, 2147483647, fast);
+    let cube = g::Grid3 {
+        x: { origin: -322, count: 64, offset: 0.75 },
+        y: { origin: 67, count: 64, offset: 0.5 },
+        z: { origin: -24, count: 64, offset: 0.25 }
+    };
+    try compare3(&g::perlin(64.0), "cube Perlin", cube, -1729, fast);
+    try compare3(&g::simplex(64.0), "cube simplex", cube, 0, fast);
+    let fbm = g::fbm(128.0, { octaves: 4, normalized: false });
+    try compare3(&fbm, "cube fBm", cube, 1337, fast);
+    var tall = cube;
+    tall.x.count = 16;
+    tall.y.count = 16;
+    tall.z.count = 512;
+    try compare3(&fbm, "tall fBm", tall, 2147483647, fast);
+    tall.x.count = 32;
+    tall.y.count = 32;
+    tall.z.count = 128;
+    try compare3(
+        &g::ridged(128.0, { octaves: 5, normalized: false }),
+        "tall ridged",
+        tall,
+        0,
+        fast
+    );
+    return ok();
+}
+
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(.sampling { cause }) => cause.exit_code(),
+        err(.logging { cause: _ }) => 100,
+        err(.mismatch) => 101,
+    };
+}

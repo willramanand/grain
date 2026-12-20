@@ -3,6 +3,7 @@ module cpu;
 import kernel;
 import std::math;
 import std::memory;
+import std::arch::x86_64 as hw;
 
 fn mix4(code: u32x4): u32x4 {
     let h = (code ^ (code >> 16)) *% 0x7FEB352D;
@@ -55,21 +56,47 @@ pub(pkg) fn block4(x: f32x4, y: f32x4, seed: i32): f32x4 {
     return blend4(a, b, fade4(v)) * kernel::GAIN2 + 0.0;
 }
 
-// Keep wide values behind references at every AVX2 call boundary.
+/// Convert integral floors to two's-complement lattice bits. Preparation bounds
+/// even skewed simplex coordinates below 2^24 in magnitude. All are finite,
+/// so truncation preserves every lane, including negative lattice indices.
+@codegen::inline
 @codegen::target_feature("avx2")
-fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
+pub(pkg) fn lattice8(i: &f32x8, out: &mut u32x8) {
+    *out = memory::bitcast<u32x8>(hw::_mm256_cvttps_epi32(hw::M256.from_repr(*i)));
+}
+
+/// Apply the revision-one mixer independently to each corner code.
+@codegen::inline
+@codegen::target_feature("avx2")
+pub(pkg) fn mix8(code: &u32x8, out: &mut u32x8) {
     let first = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let k = (first ^ (first >> 15)) *% 0x846CA68B;
-    let h = k ^ (k >> 16);
-    let zero = u32x8.splat(0);
-    let swap = (h & 4).lanes_ne(zero);
-    let a = f32x8.splat(kernel::LONG);
-    let b = f32x8.splat(kernel::SHORT);
-    let gx = swap.select(b, a);
-    let gy = swap.select(a, b);
-    let signed_x = (h & 1).lanes_ne(zero).select(-gx, gx);
-    let signed_y = (h & 2).lanes_ne(zero).select(-gy, gy);
-    *out = *x * signed_x + *y * signed_y;
+    *out = k ^ (k >> 16);
+}
+
+/// Select the two signed gradient components using the low three hash bits.
+@codegen::inline
+@codegen::target_feature("avx2")
+pub(pkg) fn gradient8(code: &u32x8, x: &mut f32x8, y: &mut f32x8) {
+    var h = u32x8.splat(0);
+    mix8(code, &mut h);
+    let a = kernel::LONG;
+    let b = kernel::SHORT;
+    let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
+    let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
+    let indices = memory::bitcast<hw::M256i>(h);
+    *x = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gx), indices).repr();
+    *y = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), indices).repr();
+}
+
+/// Dot the planar gradient with a corner displacement.
+@codegen::inline
+@codegen::target_feature("avx2")
+pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
+    var gx = f32x8.splat(0.0);
+    var gy = f32x8.splat(0.0);
+    gradient8(code, &mut gx, &mut gy);
+    *out = *x * gx + *y * gy;
 }
 
 /// Evaluate 2D Perlin in lattice units for 8 points.
@@ -81,8 +108,10 @@ pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
     let v = *y - j;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
     let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-    let ix = memory::bitcast<u32x8>(i as i32x8); // Checked integral floor.
-    let iy = memory::bitcast<u32x8>(j as i32x8); // Checked integral floor.
+    var ix = u32x8.splat(0);
+    lattice8(&i, &mut ix);
+    var iy = u32x8.splat(0);
+    lattice8(&j, &mut iy);
     let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     let base = row +% (iy *% kernel::Y_PRIME);
     let north = base +% kernel::Y_PRIME;
@@ -269,11 +298,12 @@ pub(pkg) fn simplex3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     return (a + b + c + d) * 32.0 + 0.0;
 }
 
+/// Dot the volume gradient with a corner displacement.
+@codegen::inline
 @codegen::target_feature("avx2")
-fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x8) {
-    let first = (*code ^ (*code >> 16)) *% 0x7FEB352D;
-    let k = (first ^ (first >> 15)) *% 0x846CA68B;
-    let h = k ^ (k >> 16);
+pub(pkg) fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x8) {
+    var h = u32x8.splat(0);
+    mix8(code, &mut h);
     let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(*x, *y);
     let b = h.lanes_lt(u32x8.splat(0x55555555)).select(*y, *z);
     let zero = u32x8.splat(0);
@@ -328,9 +358,12 @@ pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x
     let k = z.floor();
     let w = *z - k;
     let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-    let ix = memory::bitcast<u32x8>(i as i32x8); // Checked integral floor.
-    let iy = memory::bitcast<u32x8>(j as i32x8); // Checked integral floor.
-    let iz = memory::bitcast<u32x8>(k as i32x8); // Checked integral floor.
+    var ix = u32x8.splat(0);
+    lattice8(&i, &mut ix);
+    var iy = u32x8.splat(0);
+    lattice8(&j, &mut iy);
+    var iz = u32x8.splat(0);
+    lattice8(&k, &mut iz);
     let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     let plane = row +% (iy *% kernel::Y_PRIME);
     let base = plane +% (iz *% kernel::Z_PRIME);
@@ -386,117 +419,4 @@ pub(pkg) fn fractal3x8(
         sum += n * o.amplitudes[slot];
     }
     *out = sum / o.divisor + 0.0;
-}
-
-@codegen::target_feature("avx2")
-fn corner2x8(code: &u32x8, dx: &f32x8, dy: &f32x8, out: &mut f32x8) {
-    let shift = (*dx + *dy) * kernel::UNSKEW2;
-    let x = *dx - shift;
-    let y = *dy - shift;
-    let r = (0.5 - x * x - y * y).max(f32x8.splat(0.0));
-    let square = r * r;
-    let base = *code;
-    var ramp = f32x8.splat(0.0);
-    dot2x8(&base, &x, &y, &mut ramp);
-    *out = square * square * ramp;
-}
-
-/// Evaluate 2D simplex in lattice units for 8 points.
-@codegen::target_feature("avx2")
-pub(pkg) fn simplex2x8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
-    let skew = (*x + *y) * kernel::SKEW2;
-    let i = (*x + skew).floor();
-    let u = *x + skew - i;
-    let j = (*y + skew).floor();
-    let v = *y + skew - j;
-    let ix = memory::bitcast<u32x8>(i as i32x8); // Checked integral floor.
-    let iy = memory::bitcast<u32x8>(j as i32x8); // Checked integral floor.
-    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
-    let base = row +% (iy *% kernel::Y_PRIME);
-    let one = f32x8.splat(1.0);
-    let zero = f32x8.splat(0.0);
-    var a = f32x8.splat(0.0);
-    corner2x8(&base, &u, &v, &mut a);
-    let x_first = u.lanes_ge(v);
-    let dx = x_first.select(one, zero);
-    let dy = x_first.select(zero, one);
-    let offset = x_first.select(
-        u32x8.splat(kernel::X_PRIME),
-        u32x8.splat(kernel::Y_PRIME)
-    );
-    var b = f32x8.splat(0.0);
-    corner2x8(&(base +% offset), &(u - dx), &(v - dy), &mut b);
-    var c = f32x8.splat(0.0);
-    corner2x8(
-        &(base +% kernel::X_PRIME +% kernel::Y_PRIME),
-        &(u - 1.0),
-        &(v - 1.0),
-        &mut c
-    );
-    *out = (a + b + c) * 100.0 + 0.0;
-}
-
-@codegen::target_feature("avx2")
-fn corner3x8(code: &u32x8, dx: &f32x8, dy: &f32x8, dz: &f32x8, out: &mut f32x8) {
-    let shift = (*dx + *dy + *dz) * 0.5;
-    let x = *dx - shift;
-    let y = *dy - shift;
-    let z = *dz - shift;
-    let r = (0.6 - x * x - y * y - z * z).max(f32x8.splat(0.0));
-    let square = r * r;
-    let base = *code;
-    var ramp = f32x8.splat(0.0);
-    dot3x8(&base, &x, &y, &z, &mut ramp);
-    *out = square * square * ramp;
-}
-
-/// Evaluate 3D simplex in lattice units for 8 points.
-@codegen::target_feature("avx2")
-pub(pkg) fn simplex3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
-    let skew = (*x + *y + *z) * kernel::SKEW3;
-    let i = (*x + skew).floor();
-    let u = *x + skew - i;
-    let j = (*y + skew).floor();
-    let v = *y + skew - j;
-    let k = (*z + skew).floor();
-    let w = *z + skew - k;
-    let ix = memory::bitcast<u32x8>(i as i32x8); // Checked integral floor.
-    let iy = memory::bitcast<u32x8>(j as i32x8); // Checked integral floor.
-    let iz = memory::bitcast<u32x8>(k as i32x8); // Checked integral floor.
-    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
-    let plane = row +% (iy *% kernel::Y_PRIME);
-    let base = plane +% (iz *% kernel::Z_PRIME);
-    let one = f32x8.splat(1.0);
-    let zero = f32x8.splat(0.0);
-    var a = f32x8.splat(0.0);
-    corner3x8(&base, &u, &v, &w, &mut a);
-    let x_prime = u32x8.splat(kernel::X_PRIME);
-    let y_prime = u32x8.splat(kernel::Y_PRIME);
-    let z_prime = u32x8.splat(kernel::Z_PRIME);
-    let end = base +% x_prime +% y_prime +% z_prime;
-
-    // First advance the largest coordinate. Ties prefer x, then y, then z.
-    let first_x = u.lanes_ge(v) & u.lanes_ge(w);
-    let first_y = v.lanes_gt(u) & v.lanes_ge(w);
-    let first_z = w.lanes_gt(u) & w.lanes_gt(v);
-    let first = first_x.select(x_prime, first_y.select(y_prime, z_prime));
-    let bx = u - first_x.select(one, zero);
-    let by = v - first_y.select(one, zero);
-    let bz = w - first_z.select(one, zero);
-    var b = f32x8.splat(0.0);
-    corner3x8(&(base +% first), &bx, &by, &bz, &mut b);
-
-    // The smallest coordinate is the last to advance.
-    let last_x = u.lanes_lt(v) & u.lanes_lt(w);
-    let last_y = v.lanes_le(u) & v.lanes_lt(w);
-    let last_z = w.lanes_le(u) & w.lanes_le(v);
-    let last = last_x.select(x_prime, last_y.select(y_prime, z_prime));
-    let cx = u - last_x.select(zero, one);
-    let cy = v - last_y.select(zero, one);
-    let cz = w - last_z.select(zero, one);
-    var c = f32x8.splat(0.0);
-    corner3x8(&(end -% last), &cx, &cy, &cz, &mut c);
-    var d = f32x8.splat(0.0);
-    corner3x8(&end, &(u - 1.0), &(v - 1.0), &(w - 1.0), &mut d);
-    *out = (a + b + c + d) * 32.0 + 0.0;
 }

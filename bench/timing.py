@@ -1,6 +1,7 @@
 """Drive two native, long-lived runners. Run from the repository root."""
 
 import argparse
+import ctypes as ct
 import csv
 import datetime as dt
 import hashlib
@@ -53,6 +54,56 @@ def samples(path, size):
     return x
 
 
+def topology(logical):
+    """Read Windows CPU set records, preserving the OS's efficiency classes."""
+    if sys.platform != "win32" or not 0 <= logical < 64:
+        raise ValueError("--cpu requires a Windows group-0 logical CPU in [0, 63]")
+    api = ct.windll.kernel32
+    if api.GetActiveProcessorGroupCount() != 1:
+        raise ValueError("the affinity driver supports one processor group")
+    length = ct.c_ulong()
+    query = api.GetSystemCpuSetInformation
+    query(None, 0, ct.byref(length), None, 0)
+    buf = ct.create_string_buffer(length.value)
+    if not query(buf, length, ct.byref(length), None, 0):
+        raise ct.WinError()
+    cpus = []
+    offset = 0
+    while offset < length.value:
+        size, kind = ct.c_ulong.from_buffer(buf, offset).value, ct.c_ulong.from_buffer(buf, offset + 4).value
+        if size < 20 or offset + size > length.value:
+            raise ValueError("invalid SYSTEM_CPU_SET_INFORMATION")
+        if kind == 0:
+            record = buf.raw[offset:offset + size]
+            cpus.append(dict(logical=record[14], core=record[15], efficiency_class=record[18]))
+        offset += size
+    if not any(cpu["logical"] == logical for cpu in cpus):
+        raise ValueError("requested CPU missing from OS CPU sets")
+    return dict(source="GetSystemCpuSetInformation", requested=logical, cpus=cpus)
+
+
+def affinity(pid, logical, set_mask=False):
+    """Operate only on the timing driver and its own child processes."""
+    api = ct.windll.kernel32
+    api.OpenProcess.restype = ct.c_void_p
+    rights = 0x1000 | (0x0200 if set_mask else 0)  # QUERY_LIMITED_INFORMATION and SET_INFORMATION
+    handle = ct.c_void_p(api.OpenProcess(rights, False, pid))
+    if not handle:
+        raise ct.WinError()
+    try:
+        wanted = 1 << logical
+        if set_mask and not api.SetProcessAffinityMask(handle, ct.c_size_t(wanted)):
+            raise ct.WinError()
+        process, system = ct.c_size_t(), ct.c_size_t()
+        if not api.GetProcessAffinityMask(handle, ct.byref(process), ct.byref(system)):
+            raise ct.WinError()
+        if process.value != wanted:
+            raise RuntimeError(f"expected affinity {wanted:#x}, observed {process.value:#x}")
+        return hex(process.value)
+    finally:
+        api.CloseHandle(handle)
+
+
 class Runner:
     def __init__(self, directory, exe, case, args):
         self.directory = directory
@@ -77,12 +128,14 @@ class Runner:
             raise RuntimeError(f"{self.proc.args}: no response, status {self.proc.poll()}")
         return result
 
-    def preflight(self, size):
+    def preflight(self, size, cpu=None):
         status, backend, prep, first, offset = self.line()
         if status != "READY" or not 0 <= int(offset) < 64 or int(offset) % 4:
             raise ValueError("bad runner preflight")
         evidence = dict(backend=backend, prep_ns=int(prep), first_fill_ns=int(first),
                         alignment_mod64=int(offset), validation={})
+        if cpu is not None:
+            evidence["affinity_before"] = affinity(self.proc.pid, cpu)
         for seed in SEEDS:
             path = Path(self.directory) / f"{seed}.bin"
             x = samples(path, size)
@@ -146,17 +199,22 @@ def run_case(case, args, reference, candidate):
             tempfile.TemporaryDirectory(dir=WORK, prefix="ref-f-") as f:
         if args.abi:
             with Runner(f, reference, case, extra) as fn:
-                data = dict(reference=fn.preflight(size))
+                data = dict(reference=fn.preflight(size, args.cpu))
                 rows = collect(case, lambda n: fn.batch(-n), fn.batch, data)
+                if args.cpu is not None:
+                    data["reference"]["affinity_after"] = affinity(fn.proc.pid, args.cpu)
         else:
             with Runner(g, candidate, case, options) as gn:
-                data = dict(grain=gn.preflight(size))
+                data = dict(grain=gn.preflight(size, args.cpu))
                 extra.append(f"offset={data['grain']['alignment_mod64']}")
                 with Runner(f, reference, case, extra) as fn:
-                    data["reference"] = fn.preflight(size)
+                    data["reference"] = fn.preflight(size, args.cpu)
                     if data["reference"]["alignment_mod64"] != data["grain"]["alignment_mod64"]:
                         raise ValueError("alignment mismatch")
                     rows = collect(case, gn.batch, fn.batch, data)
+                    if args.cpu is not None:
+                        data["reference"]["affinity_after"] = affinity(fn.proc.pid, args.cpu)
+                        data["grain"]["affinity_after"] = affinity(gn.proc.pid, args.cpu)
     print(case, "cycles", rows[0][3], "median ratio",
           round(statistics.median(g / f for *_, g, f in rows), 3), flush=True)
     return rows, data
@@ -265,6 +323,7 @@ def main():
     parser.add_argument("--isa", choices=["auto", "sse2", "avx2", "scalar"], default="auto")
     parser.add_argument("--profile", choices=["fast", "strict"], default="fast")
     parser.add_argument("--abi", action="store_true", help="C vs C++ on same reference graph")
+    parser.add_argument("--cpu", type=int, help="pin the driver and both Windows runners to one logical CPU")
     args = parser.parse_args()
     if len(set(args.cases)) != len(args.cases) or "B2" in args.cases and len(args.cases) != 1:
         parser.error("provide unique cases and collect B2 separately")
@@ -273,6 +332,11 @@ def main():
     reference = WORK / f"ref-{args.profile}/Release/reference.exe"
     candidate = args.candidate.resolve()
     doc = manifest(args, candidate, reference)
+    if args.cpu is not None:
+        doc["host"]["cpu_sets"] = topology(args.cpu)
+        mask = affinity(os.getpid(), args.cpu, set_mask=True)
+        policy = doc["host"]["power_affinity"].removesuffix(", OS scheduling")
+        doc["host"]["power_affinity"] = f"{policy}, Windows CPU {args.cpu}, verified mask {mask}"
     table = output / ("abi.csv" if args.abi else "timings.csv")
     if args.abi:
         doc["evidence"]["raw_timings"] = table.name

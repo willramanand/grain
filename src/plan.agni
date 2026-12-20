@@ -327,8 +327,17 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
     );
 }
 
-/// Size of the schedule's local data array, excluding compiler spills and call frames.
+/// Maximum local array storage in bytes, excluding registers, spills and call frames.
 pub fn Description.scratch_bytes(self: &Description): usize {
+    if (self.backend == .avx2 && self.kind != .simplex) {
+        if (self.dimensions == 3) {
+            return 64 * (8 + 1) * 4;
+        }
+        if (self.kind == .fused) {
+            return 3 * 32 * 8 * 4;
+        }
+        return 32 * 8 * 4;
+    }
     if (self.live_slots == 0) {
         return 0;
     }

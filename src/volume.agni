@@ -1,0 +1,165 @@
+module volume;
+
+import domain::{Grid3, Range};
+import plan::Plan;
+import kernel;
+import std::math;
+import cpu;
+
+const DEPTH: usize = 64;
+type Stripe = f32x8[DEPTH];
+
+// Each gradient uses exactly two signed axes. With x and y fixed the dot
+// is either the signed xy sum or one signed component plus signed z.
+struct Ramp {
+    constant: f32x8;
+    slope: f32x8;
+}
+struct Face {
+    a: Ramp;
+    b: Ramp;
+    c: Ramp;
+    d: Ramp;
+}
+
+@codegen::target_feature("avx2")
+fn ramp(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut Ramp) {
+    var h = u32x8.splat(0);
+    cpu::mix8(code, &mut h);
+    let xy = h.lanes_lt(u32x8.splat(0x55555555));
+    let first = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(*x, *y);
+    let xsign = (h & 1).lanes_ne(u32x8.splat(0));
+    let ysign = (h & 2).lanes_ne(u32x8.splat(0));
+    let zero = f32x8.splat(0.0);
+    let one = f32x8.splat(1.0);
+    let signed_x = xsign.select(-first, first);
+    let signed_y = ysign.select(-*y, *y);
+    let signed_z = ysign.select(-one, one);
+    let term = xy.select(signed_y, zero);
+    out.constant = signed_x + term;
+    out.slope = xy.select(zero, signed_z);
+}
+
+@codegen::target_feature("avx2")
+fn face(code: &u32x8, u: &f32x8, v: &f32x8, result: &mut Face) {
+    let east = *code +% kernel::X_PRIME;
+    let north = *code +% kernel::Y_PRIME;
+    ramp(code, u, v, &mut result.a);
+    ramp(&east, &(*u - 1.0), v, &mut result.b);
+    ramp(&north, u, &(*v - 1.0), &mut result.c);
+    ramp(&(north +% kernel::X_PRIME), &(*u - 1.0), &(*v - 1.0), &mut result.d);
+}
+
+@codegen::target_feature("avx2")
+fn interpolate(f: &Face, z: f32, s: &f32x8, t: &f32x8, result: &mut f32x8) {
+    let a = f.a.constant + f.a.slope * z;
+    let b = f.b.constant + f.b.slope * z;
+    let c = f.c.constant + f.c.slope * z;
+    let d = f.d.constant + f.d.slope * z;
+    let left = a + *s * (b - a);
+    let right = c + *s * (d - c);
+    *result = left + *t * (right - left);
+}
+
+@codegen::target_feature("avx2")
+fn accumulate(
+    sums: &mut Stripe,
+    x: &f32x8,
+    y: f32,
+    zs: &f32[DEPTH],
+    count: usize,
+    o: &kernel::Octaves,
+    seed: i32
+) {
+    for (layer in 0..o.count) {
+        let slot = layer as usize; // Checked positive octave count.
+        let scale = o.scales[slot];
+        let amplitude = o.amplitudes[slot];
+        let xs = *x * scale;
+        let ys = y * scale;
+        let i = xs.floor();
+        let j = ys.floor();
+        let u = xs - i;
+        let v = f32x8.splat(ys - j);
+        let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+        let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+        var ix = u32x8.splat(0);
+        cpu::lattice8(&i, &mut ix);
+        let iy = (j as i32).cast_unsigned(); // Checked domain and integral floor.
+        let base = ix *% kernel::X_PRIME +% (iy *% kernel::Y_PRIME) +% (seed +% layer).cast_unsigned();
+        let zero = f32x8.splat(0.0);
+        let empty = Ramp { constant: zero, slope: zero };
+        var low = Face { a: empty, b: empty, c: empty, d: empty };
+        var high = low;
+        var previous: f32 = 0.0;
+        for (n in 0..count) {
+            let z = zs[n] * scale;
+            let k = z.floor();
+            if (n == 0 || k != previous) {
+                let cell = (k as i32).cast_unsigned(); // Checked domain and integral floor.
+                let code = base +% (cell *% kernel::Z_PRIME);
+                face(&code, &u, &v, &mut low);
+                face(&(code +% kernel::Z_PRIME), &u, &v, &mut high);
+                previous = k;
+            }
+            let w = z - k;
+            let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+            var a = zero;
+            var b = zero;
+            interpolate(&low, w, &s, &t, &mut a);
+            interpolate(&high, w - 1.0, &s, &t, &mut b);
+            var value = (a + r * (b - a)) * kernel::GAIN3 + 0.0;
+            if (o.ridged) {
+                value = 1.0 - 2.0 * value.abs();
+            }
+            sums[n] += value * amplitude;
+        }
+    }
+}
+
+/// Evaluate short depth stripes, reusing the corner gradients until z changes cell.
+@codegen::target_feature("avx2")
+pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let area = g.x.count * g.y.count;
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var start: usize = 0;
+    while (start < g.z.count) {
+        let count = (g.z.count - start).min(DEPTH);
+        var zs: f32[DEPTH] = [0.0; DEPTH];
+        for (n in 0..count) {
+            zs[n] = g.z.at(start + n);
+        }
+        for (j in 0..g.y.count) {
+            let y = g.y.at(j);
+            var i: usize = 0;
+            while (i < g.x.count) {
+                let origin = (g.x.origin + (i as i64)) as f32; // Checked exact global index.
+                let width = (g.x.count - i).min(8);
+                // Repeat the last valid index so inactive lanes cannot affect the range.
+                let last = (width - 1) as f32; // Checked lane index.
+                let x = (lanes.min(f32x8.splat(last)) + origin) * g.x.step + g.x.offset;
+                var sums: Stripe = [f32x8.splat(0.0); DEPTH];
+                accumulate(&mut sums, &x, y, &zs, count, &p.base, seed);
+                var dest = start * area + j * g.x.count + i;
+                for (n in 0..count) {
+                    let value = sums[n] / p.base.divisor + 0.0;
+                    if (width == 8) {
+                        value.store(out[..], dest);
+                    } else {
+                        for (lane in 0..width) {
+                            out[dest + lane] = value[lane];
+                        }
+                    }
+                    lo = value.lanes_lt(lo).select(value, lo);
+                    hi = value.lanes_gt(hi).select(value, hi);
+                    dest += area;
+                }
+                i += width;
+            }
+        }
+        start += count;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
