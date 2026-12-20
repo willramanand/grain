@@ -3,9 +3,11 @@ module batches;
 import std::math;
 @target::arch("x86_64")
 import std::arch;
-import domain::{Range, Grid4};
+import domain::{Range, Grid4, Axis};
+@target::arch("x86_64")
+import std::arch::x86_64 as hw;
 import plan::Plan;
-import program::{Program, CAPACITY};
+import program::{Program, CAPACITY, ZERO};
 import cpu;
 import packets;
 @target::arch("x86_64")
@@ -14,12 +16,19 @@ import simplex;
 import wide;
 import evaluate;
 import generator_vectors;
+import support;
+import search;
+@target::arch("x86_64")
+import rounded;
+@target::arch("x86_64")
+import stream;
 
 // Run each instruction across a packet before moving to the next one.
-// Irregular distance searches and transcendental operations execute
-// independently in each lane. The surrounding arithmetic stays packed.
+// Vector components are emitted together by the compiler. Keep the
+// full result across those reads without repeating the search or warp.
 fn execute4(p: &Program, work: SliceMut<f32x4>, root: i32, out: &mut f32x4) {
     var state: evaluate::State[4] = [evaluate::State {}; 4];
+    var vectors: f32x4[4] = [f32x4.splat(0.0); 4];
     for (n in p.code.as_slice()) {
         let ids = n.src;
         let a = work[ids[0]];
@@ -59,6 +68,21 @@ fn execute4(p: &Program, work: SliceMut<f32x4>, root: i32, out: &mut f32x4) {
                         n.op == .continuous,
                         &mut result
                     );
+                },
+                .super_simplex => {
+                    let pos: f32x4[4] = [a, b, c, d];
+                    support::smooth4(&pos, n.dim, seed, &mut result);
+                },
+                .vector => {
+                    if (n.component == 0) {
+                        let pos: f32x4[4] = [a, b, c, d];
+                        support::vector4(&pos, n.dim, seed, n.integer, &mut vectors);
+                    }
+                    result = vectors[n.component];
+                },
+                .cellular_distance | .cellular_value | .cellular_lookup => {
+                    let pos: f32x4[4] = [a, b, c, d];
+                    search::apply4(*n, &pos, seed, &mut vectors, &mut result);
                 },
                 .signed_sqrt => {
                     let root_mag = a.abs().sqrt();
@@ -191,7 +215,9 @@ fn execute4(p: &Program, work: SliceMut<f32x4>, root: i32, out: &mut f32x4) {
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
+    var power = f32x8.splat(0.0);
     var state: evaluate::State[8] = [evaluate::State {}; 8];
+    var vectors: f32x8[4] = [f32x8.splat(0.0); 4];
     for (n in p.code.as_slice()) {
         let ids = n.src;
         let a = work[ids[0]];
@@ -202,27 +228,23 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
         let p0 = n.args[0];
         let p1 = n.args[1];
         var result = f32x8.splat(0.0);
-        if (n.op == .perlin && n.dim < 4) {
-            if (n.dim == 2) {
-                cpu::block8(&a, &b, seed, &mut result);
-            } else {
-                cpu::perlin3x8(&a, &b, &c, seed, &mut result);
-            }
-        } else if (
-            (n.op == .simplex && n.dim < 4) || (n.op == .continuous && n.dim == 2)
-        ) {
-            if (n.dim == 2) {
-                simplex::block2(&a, &b, seed, &mut result);
-            } else {
-                simplex::block3(&a, &b, &c, seed, &mut result);
-            }
-        } else {
-            match n.op {
-                .perlin => {
+        match n.op {
+            .perlin => {
+                if (n.dim == 2) {
+                    cpu::block8(&a, &b, seed, &mut result);
+                } else if (n.dim == 3) {
+                    cpu::perlin3x8(&a, &b, &c, seed, &mut result);
+                } else {
                     let pos: f32x8[4] = [a, b, c, d];
                     packets::perlin8(&pos, seed, &mut result);
-                },
-                .simplex | .continuous => {
+                }
+            },
+            .simplex | .continuous => {
+                if (n.dim == 2) {
+                    simplex::block2(&a, &b, seed, &mut result);
+                } else if (n.dim == 3 && n.op == .simplex) {
+                    simplex::block3(&a, &b, &c, seed, &mut result);
+                } else {
                     let pos: f32x8[4] = [a, b, c, d];
                     packets::simplex8(
                         &pos,
@@ -231,153 +253,160 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
                         n.op == .continuous,
                         &mut result
                     );
-                },
-                .signed_sqrt => {
-                    let root_mag = a.abs().sqrt();
-                    result = a.lanes_lt(f32x8.splat(0.0)).select(-root_mag, root_mag);
-                },
-                .normalize_fade => {
-                    let equal = b.lanes_eq(c);
-                    let span = equal.select(f32x8.splat(1.0), c - b);
-                    let t = (a.max(b.min(c)).min(b.max(c)) - b) / span;
-                    result = equal.select(f32x8.splat(0.5), t);
-                },
-                .fade_curve => {
-                    let t = a.max(f32x8.splat(0.0)).min(f32x8.splat(1.0));
-                    if (n.integer == 0) {
-                        result = t;
-                    } else if (n.integer == 1) {
-                        result = (t * t * (3.0 - 2.0 * t)).min(f32x8.splat(1.0));
+                }
+            },
+            .minkowski => {
+                if (n.dim == 0) {
+                    power = a;
+                } else {
+                    let pos: f32x8[4] = [a, b, c, d];
+                    rounded::norm(&pos, n.args, n.dim, &power, &mut result);
+                }
+            },
+            .super_simplex => {
+                let pos: f32x8[4] = [a, b, c, d];
+                support::smooth8(&pos, n.dim, seed, &mut result);
+            },
+            .vector => {
+                if (n.component == 0) {
+                    let pos: f32x8[4] = [a, b, c, d];
+                    support::vector8(&pos, n.dim, seed, n.integer, &mut vectors);
+                }
+                result = vectors[n.component];
+            },
+            .cellular_distance | .cellular_value | .cellular_lookup => {
+                let pos: f32x8[4] = [a, b, c, d];
+                search::apply8(*n, &pos, seed, &mut vectors, &mut result);
+            },
+            .signed_sqrt => {
+                let root_mag = a.abs().sqrt();
+                result = a.lanes_lt(f32x8.splat(0.0)).select(-root_mag, root_mag);
+            },
+            .normalize_fade => {
+                let equal = b.lanes_eq(c);
+                let span = equal.select(f32x8.splat(1.0), c - b);
+                let t = (a.max(b.min(c)).min(b.max(c)) - b) / span;
+                result = equal.select(f32x8.splat(0.5), t);
+            },
+            .fade_curve => {
+                let t = a.max(f32x8.splat(0.0)).min(f32x8.splat(1.0));
+                if (n.integer == 0) {
+                    result = t;
+                } else if (n.integer == 1) {
+                    result = (t * t * (3.0 - 2.0 * t)).min(f32x8.splat(1.0));
+                } else {
+                    result = (t * t * t * (t * (t * 6.0 - 15.0) + 10.0)).min(
+                        f32x8.splat(1.0)
+                    );
+                }
+            },
+            .white => {
+                generator_vectors::white8(&a, &b, &c, &d, n.dim, seed, &mut result);
+            },
+            .value => {
+                generator_vectors::value8(&a, &b, &c, &d, n.dim, seed, &mut result);
+            },
+            .checkerboard => {
+                generator_vectors::checkerboard8(
+                    &a,
+                    &b,
+                    &c,
+                    &d,
+                    n.dim,
+                    seed,
+                    &mut result
+                );
+            },
+            .gradient | .distance => {
+                for (axis in 0..n.dim) {
+                    let coord = work[ids[axis]];
+                    if (n.op == .gradient) {
+                        result += coord * n.args[axis];
                     } else {
-                        result = (t * t * t * (t * (t * 6.0 - 15.0) + 10.0)).min(
-                            f32x8.splat(1.0)
-                        );
-                    }
-                },
-                .white => {
-                    generator_vectors::white8(
-                        &a,
-                        &b,
-                        &c,
-                        &d,
-                        n.dim,
-                        seed,
-                        &mut result
-                    );
-                },
-                .value => {
-                    generator_vectors::value8(
-                        &a,
-                        &b,
-                        &c,
-                        &d,
-                        n.dim,
-                        seed,
-                        &mut result
-                    );
-                },
-                .checkerboard => {
-                    generator_vectors::checkerboard8(
-                        &a,
-                        &b,
-                        &c,
-                        &d,
-                        n.dim,
-                        seed,
-                        &mut result
-                    );
-                },
-                .gradient | .distance => {
-                    for (axis in 0..n.dim) {
-                        let coord = work[ids[axis]];
-                        if (n.op == .gradient) {
-                            result += coord * n.args[axis];
-                        } else {
-                            let delta = coord - n.args[axis];
-                            match n.integer {
-                                2 => {
-                                    result += delta.abs();
-                                },
-                                3 => {
-                                    result += delta.abs() + delta * delta;
-                                },
-                                4 => {
-                                    result = result.max(delta.abs());
-                                },
-                                _ => {
-                                    result += delta * delta;
-                                },
-                            }
+                        let delta = coord - n.args[axis];
+                        match n.integer {
+                            2 => {
+                                result += delta.abs();
+                            },
+                            3 => {
+                                result += delta.abs() + delta * delta;
+                            },
+                            4 => {
+                                result = result.max(delta.abs());
+                            },
+                            _ => {
+                                result += delta * delta;
+                            },
                         }
                     }
-                    if (n.op == .distance && (n.integer == 0 || n.integer == 5)) {
-                        result = result.sqrt();
-                    }
-                },
-                .constant => {
-                    result = f32x8.splat(p0);
-                },
-                .affine => {
-                    result = a * p0 + p1;
-                },
-                .add => {
-                    result = a + b;
-                },
-                .subtract => {
-                    result = a - b;
-                },
-                .multiply => {
-                    result = a * b;
-                },
-                .divide => {
-                    result = a / b;
-                },
-                .integer_power => {
-                    result = f32x8.splat(1.0);
-                    for (_i in 0..n.integer) {
-                        result = result * a;
-                    }
-                },
-                .minimum => {
-                    result = a.min(b);
-                },
-                .maximum => {
-                    result = a.max(b);
-                },
-                .clamp => {
-                    result = a.max(f32x8.splat(p0)).min(f32x8.splat(p1));
-                },
-                .absolute => {
-                    result = a.abs();
-                },
-                .remap => {
-                    result = (a - p0) / (p1 - p0) * (n.args[3] - n.args[2]) + n.args[2];
-                },
-                .blend => {
-                    let t = c.max(f32x8.splat(0.0)).min(f32x8.splat(1.0));
-                    let mid = (a + t * (b - a)).min(a.max(b)).max(a.min(b));
-                    result = t.lanes_ge(f32x8.splat(1.0)).select(b, mid);
-                },
-                .smooth_min | .smooth_max => {
-                    let t = (1.0 - (a - b).abs() / p0).max(f32x8.splat(0.0));
-                    let delta = t * t * (0.25 * p0);
-                    if (n.op == .smooth_min) {
-                        result = a.min(b) - delta;
-                    } else {
-                        result = a.max(b) + delta;
-                    }
-                },
-                _ => {
-                    for (lane in 0..8) {
-                        result[lane] = evaluate::apply(
-                            *n,
-                            [a[lane], b[lane], c[lane], d[lane]],
-                            seed,
-                            &mut state[lane]
-                        );
-                    }
-                },
-            }
+                }
+                if (n.op == .distance && (n.integer == 0 || n.integer == 5)) {
+                    result = result.sqrt();
+                }
+            },
+            .constant => {
+                result = f32x8.splat(p0);
+            },
+            .affine => {
+                result = a * p0 + p1;
+            },
+            .add => {
+                result = a + b;
+            },
+            .subtract => {
+                result = a - b;
+            },
+            .multiply => {
+                result = a * b;
+            },
+            .divide => {
+                result = a / b;
+            },
+            .integer_power => {
+                result = f32x8.splat(1.0);
+                for (_i in 0..n.integer) {
+                    result = result * a;
+                }
+            },
+            .minimum => {
+                result = a.min(b);
+            },
+            .maximum => {
+                result = a.max(b);
+            },
+            .clamp => {
+                result = a.max(f32x8.splat(p0)).min(f32x8.splat(p1));
+            },
+            .absolute => {
+                result = a.abs();
+            },
+            .remap => {
+                result = (a - p0) / (p1 - p0) * (n.args[3] - n.args[2]) + n.args[2];
+            },
+            .blend => {
+                let t = c.max(f32x8.splat(0.0)).min(f32x8.splat(1.0));
+                let mid = (a + t * (b - a)).min(a.max(b)).max(a.min(b));
+                result = t.lanes_ge(f32x8.splat(1.0)).select(b, mid);
+            },
+            .smooth_min | .smooth_max => {
+                let t = (1.0 - (a - b).abs() / p0).max(f32x8.splat(0.0));
+                let delta = t * t * (0.25 * p0);
+                if (n.op == .smooth_min) {
+                    result = a.min(b) - delta;
+                } else {
+                    result = a.max(b) + delta;
+                }
+            },
+            _ => {
+                for (lane in 0..8) {
+                    result[lane] = evaluate::apply(
+                        *n,
+                        [a[lane], b[lane], c[lane], d[lane]],
+                        seed,
+                        &mut state[lane]
+                    );
+                }
+            },
         }
         work[n.dest] = result + 0.0;
     }
@@ -388,6 +417,7 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
 @codegen::target_feature("avx512f")
 fn execute16(p: &Program, work: SliceMut<f32x16>, root: i32, out: &mut f32x16) {
     var state: evaluate::State[16] = [evaluate::State {}; 16];
+    var vectors: f32x16[4] = [f32x16.splat(0.0); 4];
     for (n in p.code.as_slice()) {
         let ids = n.src;
         let a = work[ids[0]];
@@ -427,6 +457,21 @@ fn execute16(p: &Program, work: SliceMut<f32x16>, root: i32, out: &mut f32x16) {
                         n.op == .continuous,
                         &mut result
                     );
+                },
+                .super_simplex => {
+                    let pos: f32x16[4] = [a, b, c, d];
+                    support::smooth16(&pos, n.dim, seed, &mut result);
+                },
+                .vector => {
+                    if (n.component == 0) {
+                        let pos: f32x16[4] = [a, b, c, d];
+                        support::vector16(&pos, n.dim, seed, n.integer, &mut vectors);
+                    }
+                    result = vectors[n.component];
+                },
+                .cellular_distance | .cellular_value | .cellular_lookup => {
+                    let pos: f32x16[4] = [a, b, c, d];
+                    search::apply16(*n, &pos, seed, &mut vectors, &mut result);
                 },
                 .signed_sqrt => {
                     let root_mag = a.abs().sqrt();
@@ -781,6 +826,15 @@ fn run16(
     return { min: lo.reduce_min(), max: hi.reduce_max() };
 }
 
+/// A validated constant field needs neither coordinates nor a range reduction.
+pub(pkg) fn constant(out: SliceMut<f32>, raw: f32): Range {
+    let value = raw + 0.0;
+    for (i in 0..out.len()) {
+        out[i] = value;
+    }
+    return { min: value, max: value };
+}
+
 fn dispatch(
     p: &Plan,
     out: SliceMut<f32>,
@@ -791,11 +845,33 @@ fn dispatch(
     ws: Slice<f32>,
     seed: i32
 ): Range {
+    if (p.expanded.output == ZERO) {
+        return constant(out, 0.0);
+    }
+    if (
+        p.expanded.code.len() == 1 && p.expanded.code[0].op == .constant &&
+            p.expanded.output == p.expanded.code[0].dest
+    ) {
+        return constant(out, p.expanded.code[0].args[0]);
+    }
     @target::arch("x86_64") {
         if (p.info.backend == .avx512 && arch::has_feature("avx512f")) {
             return run16(&p.expanded, out, g, xs, ys, zs, ws, seed);
         }
         if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+            if (g.x.count >= 8 || xs.len() >= 8) {
+                let program = &p.expanded;
+                if (!program.path.enabled) {
+                    return packed<4, CAPACITY>(program, out, g, xs, ys, zs, ws, seed);
+                }
+                if (p.info.dimensions == 2) {
+                    return packed<2, 0>(program, out, g, xs, ys, zs, ws, seed);
+                }
+                if (p.info.dimensions == 3) {
+                    return packed<3, 0>(program, out, g, xs, ys, zs, ws, seed);
+                }
+                return packed<4, 0>(program, out, g, xs, ys, zs, ws, seed);
+            }
             return run8(&p.expanded, out, g, xs, ys, zs, ws, seed);
         }
     }
@@ -807,6 +883,14 @@ fn dispatch(
 
 /// Evaluate a nonempty, prevalidated grid with the prepared backend.
 pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid4, seed: i32): Range {
+    @target::arch("x86_64") {
+        if (
+            p.expanded.path.enabled && p.expanded.path.root.op == .sine &&
+                p.info.backend == .avx2 && arch::has_feature("avx2")
+        ) {
+            return sine_grid(p.expanded.path.scale, p.info.dimensions, out, g);
+        }
+    }
     let empty: f32[0] = [];
     return dispatch(p, out, g, &empty, &empty, &empty, &empty, seed);
 }
@@ -828,4 +912,235 @@ pub(pkg) fn positions(
         w: { count: 0 }
     };
     return dispatch(p, out, empty, xs, ys, zs, ws, seed);
+}
+
+// Evaluate each sine once per block along its own axis. Multiplying in
+// coordinate order keeps the same roundings as the single-point field.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn sine_grid(scale: f32, dim: usize, out: SliceMut<f32>, g: Grid4): Range {
+    var xs: f32[256] = [0.0; 256];
+    var lo = f32x8.splat(1.0);
+    var hi = -lo;
+    var span = Range { min: 1.0, max: -1.0 };
+    var col: usize = 0;
+    while (col < g.x.count) {
+        let n = (g.x.count - col).min(xs.len());
+        for (i in 0..n) {
+            xs[i] = (g.x.at(col + i) * scale).sin();
+        }
+        var start = col;
+        for (w in 0..g.w.count) {
+            let sw = if (dim == 4) { (g.w.at(w) * scale).sin() } else { 1.0 };
+            for (z in 0..g.z.count) {
+                let sz = if (dim >= 3) { (g.z.at(z) * scale).sin() } else { 1.0 };
+                for (y in 0..g.y.count) {
+                    let sy = (g.y.at(y) * scale).sin();
+                    var k: usize = 0;
+                    while (k + 8 <= n) {
+                        let v = f32x8.load(&xs, k) * sy * sz * sw + 0.0;
+                        v.store(out[..], start + k);
+                        lo = v.lanes_lt(lo).select(v, lo);
+                        hi = v.lanes_gt(hi).select(v, hi);
+                        k += 8;
+                    }
+                    for (i in k..n) {
+                        let v = xs[i] * sy * sz * sw + 0.0;
+                        out[start + i] = v;
+                        span.include(v);
+                    }
+                    start += g.x.count;
+                }
+            }
+        }
+        col += n;
+    }
+    span.min = span.min.min(lo.reduce_min());
+    span.max = span.max.max(hi.reduce_max());
+    return span;
+}
+
+@target::arch("x86_64")
+type Point = f32x8[4];
+
+// An eight-point step crosses at most one row for widths >= 8. Carry
+// independently in each lane. Validated absolute indices and endpoints
+// are within 2^21, so every integer addition here is exact in f32.
+@codegen::inline
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn advance_packet<const D: usize>(index: &mut Point, counts: &Point) {
+    let zero = f32x8.splat(0.0);
+    let one = f32x8.splat(1.0);
+    index[0] += 8.0;
+    for (i in 0..D - 1) {
+        let wrap = index[i].lanes_ge(counts[i]);
+        index[i] -= wrap.select(counts[i], zero);
+        index[i + 1] += wrap.select(one, zero);
+    }
+}
+
+/// Stream complete packets over a validated grid or position arrays.
+/// The last short position packet overlaps its predecessor. For grids
+/// duplicate the origin in any inactive lanes before evaluating them.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn packed<
+    const D: usize,
+    const SLOTS: usize
+>(
+    p: &Program,
+    out: SliceMut<f32>,
+    g: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    let axes: Axis[4] = [g.x, g.y, g.z, g.w];
+    let zero = f32x8.splat(0.0);
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var index: Point = [lanes, zero, zero, zero];
+    var counts: Point = [zero; 4];
+    var origin: Point = [zero; 4];
+    for (i in 0..D) {
+        counts[i] = f32x8.splat(axes[i].count as f32); // Checked axis count below 2^22.
+        origin[i] = f32x8.splat(axes[i].origin as f32); // Checked signed axis origin through 2^20.
+    }
+    var point: Point = [zero; 4];
+    var work: f32x8[SLOTS] = [f32x8.splat(0.0); SLOTS];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var start: usize = 0;
+    while (start < out.len()) {
+        if (xs.is_empty()) {
+            let count = out.len() - start;
+            if (count < 8) {
+                let active = lanes.lanes_lt(f32x8.splat(count as f32)); // Checked partial packet.
+                for (i in 0..D) {
+                    index[i] = active.select(index[i], zero);
+                }
+            }
+            for (i in 0..D) {
+                point[i] = (index[i] + origin[i]) * axes[i].step + axes[i].offset;
+            }
+            advance_packet<D>(&mut index, &counts);
+        } else {
+            start = start.min(out.len() - 8);
+            point[0] = f32x8.load(xs, start);
+            point[1] = f32x8.load(ys, start);
+            if (D >= 3) {
+                point[2] = f32x8.load(zs, start);
+            }
+            if (D == 4) {
+                point[3] = f32x8.load(ws, start);
+            }
+        }
+        var v = zero;
+        if (SLOTS == CAPACITY) {
+            for (i in 0..4) {
+                work[i] = point[i];
+            }
+            execute8(p, &mut work, seed, &mut v);
+        } else {
+            stream::apply<D>(&p.path, &point, seed, &mut v);
+        }
+        v += 0.0;
+        if (start + 8 <= out.len()) {
+            v.store(out[..], start);
+        } else {
+            for (i in start..out.len()) {
+                out[i] = v[i - start];
+            }
+        }
+        lo = hw::_mm256_min_ps(
+            hw::M256.from_repr(v),
+            hw::M256.from_repr(lo)
+        ).repr();
+        hi = hw::_mm256_max_ps(
+            hw::M256.from_repr(v),
+            hw::M256.from_repr(hi)
+        ).repr();
+        start += 8;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+/// Process consecutive rows of a torus. Horizontal tables contain an
+/// extra seven entries copied from the beginning, so an unaligned packet
+/// can cross the seam with one load. Only its vertical coordinate changes.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+pub(pkg) fn periodic<const SLOTS: usize>(
+    p: &Program,
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    width: usize,
+    seed: i32
+): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var work: f32x8[SLOTS] = [f32x8.splat(0.0); SLOTS];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    let sine = p.path.enabled && match p.path.root.op {
+        .sine => true,
+        _ => false,
+    };
+    var col: usize = 0;
+    var row: usize = 0;
+    var start: usize = 0;
+    while (start < out.len()) {
+        let x = f32x8.load(xs, col);
+        let y = f32x8.load(ys, col);
+        var z = f32x8.splat(zs[row]);
+        var w = f32x8.splat(ws[row]);
+        col += 8;
+        if (col >= width) {
+            col -= width;
+            row += 1;
+            if (col != 0) {
+                let tail = lanes.lanes_ge(f32x8.splat((8 - col) as f32)); // Checked lane index.
+                let next: usize = if (row == zs.len()) { 0 } else { row };
+                z = tail.select(f32x8.splat(zs[next]), z);
+                w = tail.select(f32x8.splat(ws[next]), w);
+            }
+        }
+        var v = f32x8.splat(0.0);
+        if (sine) {
+            // Tables already hold the individual sines.
+            v = x * y * z * w;
+        } else {
+            let point: Point = [x, y, z, w];
+            if (SLOTS == CAPACITY) {
+                for (i in 0..4) {
+                    work[i] = point[i];
+                }
+                execute8(p, &mut work, seed, &mut v);
+            } else {
+                stream::apply<4>(&p.path, &point, seed, &mut v);
+            }
+        }
+        v += 0.0;
+        if (start + 8 <= out.len()) {
+            v.store(out[..], start);
+        } else {
+            for (i in start..out.len()) {
+                out[i] = v[i - start];
+            }
+        }
+        lo = hw::_mm256_min_ps(
+            hw::M256.from_repr(v),
+            hw::M256.from_repr(lo)
+        ).repr();
+        hi = hw::_mm256_max_ps(
+            hw::M256.from_repr(v),
+            hw::M256.from_repr(hi)
+        ).repr();
+        start += 8;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
 }

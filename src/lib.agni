@@ -895,7 +895,8 @@ pub fn Field4.fill_positions(
         return ok(null);
     }
     let limit = self.plan.info.input_limit;
-    for (i in 0..out.len()) {
+    let checked = bulk::checked_points(&self.plan, xs, ys, zs, ws);
+    for (i in checked..out.len()) {
         try domain::check_point(xs[i], limit, 0);
         try domain::check_point(ys[i], limit, 1);
         try domain::check_point(zs[i], limit, 2);

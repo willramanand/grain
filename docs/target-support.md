@@ -13,8 +13,11 @@ backend. Preparing an unavailable backend returns
 | `.auto` | AVX2 when available, otherwise portable4 |
 
 The field description records the selected backend and lane count.
-Point sampling uses the scalar contract. Some operations inside a bulk
-packet, including cellular searches, evaluate each lane independently.
+Point sampling uses the scalar contract. The simple cellular searches,
+SuperSimplex and vector displacements use packed kernels. Ranked searches,
+some metric fallbacks and other uncommon instructions still evaluate
+individual lanes. The AVX2 sine and variable-power distance filters
+[fall back to scalar](rounding.md) for uncertain rounding decisions.
 Four, eight or sixteen lanes do not imply a particular speedup.
 
 The x86 modules, imports, calls and feature checks use Agni's

@@ -6,10 +6,10 @@ import std::math;
 import kernel;
 
 // Pass vector arguments by reference across target-feature boundaries.
-// Integer floors are bounded by the prepared field, including simplex skew.
+/// Integer floors are bounded by the prepared field, including simplex skew.
 @codegen::inline
 @codegen::target_feature("avx512f")
-fn lattice16(i: &f32x16, out: &mut u32x16) {
+pub(pkg) fn lattice16(i: &f32x16, out: &mut u32x16) {
     let indices = *i as i32x16; // Checked finite integral floor within the lattice limit.
     *out = memory::bitcast<u32x16>(indices);
 }
@@ -17,7 +17,7 @@ fn lattice16(i: &f32x16, out: &mut u32x16) {
 /// Apply the revision-one mixer independently to each corner code.
 @codegen::inline
 @codegen::target_feature("avx512f")
-fn mix16(code: &u32x16, out: &mut u32x16) {
+pub(pkg) fn mix16(code: &u32x16, out: &mut u32x16) {
     let first = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let k = (first ^ (first >> 15)) *% 0x846CA68B;
     *out = k ^ (k >> 16);

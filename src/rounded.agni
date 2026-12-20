@@ -1,0 +1,159 @@
+@target::arch("x86_64")
+module rounded;
+
+import std::memory;
+import std::arch::x86_64 as hw;
+
+// These interval filters only accept a result when BOTH endpoints
+// round to the same f32. Agni's correctly rounded scalar operation
+// resolves ambiguous lanes and inputs outside the proved interval.
+// See docs/rounding.md for the bounds, including evaluation error.
+@codegen::inline
+@codegen::target_feature("avx2")
+fn sine4(input: f32x4): f32x4 {
+    let small = input.abs().lanes_le(f32x4.splat(256.0));
+    let x = small.select(input, f32x4.splat(0.0)) as f64x4;
+    let n = hw::_mm256_floor_pd(
+        hw::M256d.from_repr(x * (1.0 / 3.141592653589793) + 0.5)
+    ).repr();
+    let r = x - n * 3.141592653589793;
+    let t = r * r;
+    // Evaluate adjacent coefficients together to shorten the dependency chain.
+    let u = t * t;
+    let a = t * (1.0 / 120.0) - 1.0 / 6.0;
+    let b = t * (1.0 / 362880.0) - 1.0 / 5040.0;
+    let c = t * (1.0 / 6227020800.0) - 1.0 / 39916800.0;
+    let d = t * (1.0 / 355687428096000.0) - 1.0 / 1307674368000.0;
+    let e = t * (1.0 / 51090942171709440000.0) - 1.0 / 121645100408832000.0;
+    let value = r * (1.0 + t * (a + u * (b + u * (c + u * (d + u * e)))));
+    let even = hw::_mm256_floor_pd(hw::M256d.from_repr(n * 0.5)).repr().lanes_eq(n * 0.5);
+    let center = even.select(value, -value);
+    var lower = hw::_mm256_cvtpd_ps(hw::M256d.from_repr(center - 1.0e-12)).repr(); // Checked absolute value below two.
+    let upper = hw::_mm256_cvtpd_ps(hw::M256d.from_repr(center + 1.0e-12)).repr(); // Checked absolute value below two.
+    let accept = small & lower.lanes_eq(upper);
+    if (!accept.all()) {
+        for (i in 0..4) {
+            if (accept[i] == 0) {
+                lower[i] = input[i].sin();
+            }
+        }
+    }
+    return lower;
+}
+
+/// Evaluate the sine of each finite lane with binary32 rounding.
+@codegen::target_feature("avx2")
+pub(pkg) fn sine(input: &f32x8, out: &mut f32x8) {
+    let a = sine4(input.shuffle([0, 1, 2, 3]));
+    let b = sine4(input.shuffle([4, 5, 6, 7]));
+    *out = a.shuffle(b, [0, 1, 2, 3, 4, 5, 6, 7]);
+}
+
+// x in [0,4], exponent in [1/16,16]. Extract the normal significand
+// and center it at one to accelerate the atanh series for log.
+@codegen::inline
+@codegen::target_feature("avx2")
+fn power4(x: f32x4, exponent: f32x4): f32x4 {
+    let bits = memory::bitcast<i32x4>(x);
+    let normal = bits.lanes_ge(i32x4.splat(0x00800000));
+    let m = memory::bitcast<f32x4>((bits & 0x007fffff) | 0x3f800000) as f64x4;
+    let high = m.lanes_gt(f64x4.splat(1.4142135623730951));
+    let fraction = high.select(m * 0.5, m);
+    let e = ((bits >> 23) as f64x4) - 127.0 + high.select(
+        f64x4.splat(1.0),
+        f64x4.splat(0.0)
+    );
+    let z = (fraction - 1.0) / (fraction + 1.0);
+    let t = z * z;
+    var p = f64x4.splat(1.0 / 15.0);
+    p = p * t + 1.0 / 13.0;
+    p = p * t + 1.0 / 11.0;
+    p = p * t + 1.0 / 9.0;
+    p = p * t + 1.0 / 7.0;
+    p = p * t + 1.0 / 5.0;
+    p = p * t + 1.0 / 3.0;
+    let s = (e + z * (1.0 + p * t) * 2.8853900817779268) * (exponent as f64x4);
+    let k = hw::_mm256_floor_pd(hw::M256d.from_repr(s + 0.5)).repr();
+    let bounded = k.lanes_ge(f64x4.splat(-150.0)) & k.lanes_le(f64x4.splat(32.0));
+    let biased = bounded.select(k + 1023.0, f64x4.splat(1023.0));
+    let bin = memory::bitcast<i32x4>(
+        hw::_mm256_cvttpd_epi32(hw::M256d.from_repr(biased))
+    ); // Checked integral binary64 exponent between 873 and 1055.
+    let scale = memory::bitcast<f64x4>((bin as i64x4) << 52);
+    let r = (s - k) * 0.6931471805599453;
+    var q = f64x4.splat(1.0 / 479001600.0);
+    q = r * q + 1.0 / 39916800.0;
+    q = r * q + 1.0 / 3628800.0;
+    q = r * q + 1.0 / 362880.0;
+    q = r * q + 1.0 / 40320.0;
+    q = r * q + 1.0 / 5040.0;
+    q = r * q + 1.0 / 720.0;
+    q = r * q + 1.0 / 120.0;
+    q = r * q + 1.0 / 24.0;
+    q = r * q + 1.0 / 6.0;
+    q = r * q + 0.5;
+    let center = scale * (1.0 + r * (1.0 + r * q));
+    var lower = hw::_mm256_cvtpd_ps(hw::M256d.from_repr(center * (1.0 - 1.0e-10))).repr(); // Checked magnitude below 2^34.
+    let upper = hw::_mm256_cvtpd_ps(hw::M256d.from_repr(center * (1.0 + 1.0e-10))).repr(); // Checked magnitude below 2^34.
+    let accept = normal & lower.lanes_eq(
+        upper
+    ) & memory::bitcast<i32x8>(bounded).shuffle([0, 2, 4, 6]);
+    if (!accept.all()) {
+        for (i in 0..4) {
+            if (accept[i] == 0) {
+                lower[i] = x[i].powf(exponent[i]);
+            }
+        }
+    }
+    return lower;
+}
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn power(x: &f32x8, exponent: &f32x8, out: &mut f32x8) {
+    let a = power4(x.shuffle([0, 1, 2, 3]), exponent.shuffle([0, 1, 2, 3]));
+    let b = power4(x.shuffle([4, 5, 6, 7]), exponent.shuffle([4, 5, 6, 7]));
+    *out = a.shuffle(b, [0, 1, 2, 3, 4, 5, 6, 7]);
+}
+
+/// Compute the rescaled Minkowski norm in the original axis order.
+@codegen::target_feature("avx2")
+pub(pkg) fn norm(
+    pos: &f32x8[4],
+    center: f32[4],
+    dim: usize,
+    control: &f32x8,
+    out: &mut f32x8
+) {
+    let zero = f32x8.splat(0.0);
+    let one = f32x8.splat(1.0);
+    var d: f32x8[4] = [zero; 4];
+    var largest = zero;
+    var l1 = zero;
+    for (i in 0..dim) {
+        d[i] = (pos[i] - center[i]).abs();
+        largest = largest.lanes_gt(d[i]).select(largest, d[i]);
+        l1 += d[i];
+    }
+    let scale = largest.lanes_eq(zero).select(one, largest);
+    let exponent = control.max(one).min(f32x8.splat(16.0));
+    // One normalized coordinate is exactly one in every nonzero lane.
+    // Evaluate the other powers, then insert that one at its original
+    // axis so every addition rounds in the same order as scalar.
+    var sum = zero;
+    var previous = zero;
+    var used = zero.lanes_ne(zero);
+    for (i in 0..dim - 1) {
+        let skip = used | d[i].lanes_eq(largest);
+        let next = skip.select(d[i + 1], d[i]);
+        var term = zero;
+        power(&(next / scale), &exponent, &mut term);
+        sum += used.select(previous, skip.select(one, term));
+        previous = term;
+        used = skip;
+    }
+    sum += used.select(previous, one);
+    var root = zero;
+    power(&sum, &(one / exponent), &mut root);
+    *out = exponent.lanes_eq(one).select(l1, largest * root);
+}

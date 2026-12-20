@@ -1,0 +1,285 @@
+module support_review;
+
+import grain as g;
+import std::math;
+import std::option;
+
+// Queries are unaligned. The first block includes all 20 ordered lifted
+// roots in 4D. Each is close enough for a nonzero outer contribution.
+const COUNT: usize = 97;
+const SENTINEL: f32 = -12345.25;
+
+struct Queries {
+    x: f32[COUNT + 1] = [0.0; COUNT + 1];
+    y: f32[COUNT + 1] = [0.0; COUNT + 1];
+    z: f32[COUNT + 1] = [0.0; COUNT + 1];
+    w: f32[COUNT + 1] = [0.0; COUNT + 1];
+}
+
+fn queries(limit: f32): Queries {
+    var q = Queries {};
+    var i: usize = 1;
+    for (a in 0..(5 as usize)) {
+        for (b in 0..(5 as usize)) {
+            if (a == b) {
+                continue;
+            }
+            // The lifted vector sums to zero. Its first four coordinates
+            // relative to the fifth form a skewed lattice displacement.
+            var v: f32[5] = [0.0; 5];
+            v[a] = 0.397;
+            v[b] = -0.397;
+            let offset = v[4] * 0.4472135955;
+            q.x[i] = v[0] - offset;
+            q.y[i] = v[1] - offset;
+            q.z[i] = v[2] - offset;
+            q.w[i] = v[3] - offset;
+            i += 1;
+        }
+    }
+    let edges: f32[10] = [
+        0.0,
+        -0.0,
+        -1.0,
+        1.0,
+        0.5,
+        -0.5,
+        limit,
+        -limit,
+        limit - 0.25,
+        -limit + 0.25
+    ];
+    for (t in edges) {
+        q.x[i] = *t;
+        q.y[i] = *t;
+        q.z[i] = *t;
+        q.w[i] = *t;
+        i += 1;
+    }
+    // The y=x rank plane crossed by one ulp in the reflected 3D lattice.
+    let pair: u32[2] = [0xbe2cacad, 0xbe2cacae];
+    for (bits in pair) {
+        q.x[i] = f32.from_bits(*bits);
+        q.y[i] = f32.from_bits(0xbe2cacad);
+        q.z[i] = f32.from_bits(0xbf2babac);
+        i += 1;
+    }
+    for (delta in 0..(3 as u32)) {
+        let t = f32.from_bits(0x3effffff + delta);
+        for (a in 0..(4 as usize)) {
+            var p: f32[4] = [0.5; 4];
+            p[a] = t;
+            q.x[i] = p[0];
+            q.y[i] = p[1];
+            q.z[i] = p[2];
+            q.w[i] = p[3];
+            i += 1;
+        }
+    }
+    while (i <= COUNT) {
+        q.x[i] = ((i * 151 % 107) as f32) * 0.125 - 6.125;
+        q.y[i] = ((i * 427 % 109) as f32) * 0.375 - 17.75;
+        q.z[i] = ((i * 673 % 113) as f32) * 0.625 - 30.0;
+        q.w[i] = ((i * 871 % 127) as f32) * 0.875 - 50.5;
+        i += 1;
+    }
+    return q;
+}
+
+fn check(values: Slice<f32>, n: usize, range: g::Range?) {
+    assert(values[0] == SENTINEL && values[n + 1] == SENTINEL);
+    if (n == 0) {
+        assert(range == null);
+        return;
+    }
+    let r = range.expect("nonempty");
+    var lo = values[1];
+    var hi = lo;
+    for (i in 1..n + 1) {
+        assert(values[i].is_finite());
+        lo = lo.min(values[i]);
+        hi = hi.max(values[i]);
+    }
+    assert(lo.to_bits() == r.min.to_bits() && hi.to_bits() == r.max.to_bits());
+}
+
+fn poison(values: SliceMut<f32>, n: usize) {
+    values[0] = SENTINEL;
+    for (i in 1..n + 1) {
+        values[i] = f32.from_bits(0x7fc00000);
+    }
+    values[n + 1] = SENTINEL;
+}
+
+fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
+    let f2 = try graph.prepare2(options);
+    let f3 = try graph.prepare3(options);
+    let f4 = try graph.prepare4(options);
+    let limit = f2.describe().input_limit.min(
+        f3.describe().input_limit
+    ).min(f4.describe().input_limit);
+    let q = queries(limit);
+    let lengths: usize[12] = [0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, COUNT];
+    let seeds: i32[3] = [-2147483648, 2147483647, 0];
+    for (seed in seeds) {
+        for (size in lengths) {
+            let n = *size;
+            let end = n + 1;
+            var samples: f32[COUNT + 2] = [0.0; COUNT + 2];
+            poison(&mut samples, n);
+            let a = try f2.fill_positions(
+                samples[1..end],
+                q.x[1..end],
+                q.y[1..end],
+                *seed
+            );
+            check(&samples, n, a);
+            for (i in 1..end) {
+                let v = try f2.sample(q.x[i], q.y[i], *seed);
+                assert(samples[i].to_bits() == v.to_bits());
+            }
+            poison(&mut samples, n);
+            let b = try f3.fill_positions(
+                samples[1..end],
+                q.x[1..end],
+                q.y[1..end],
+                q.z[1..end],
+                *seed
+            );
+            check(&samples, n, b);
+            for (i in 1..end) {
+                let v = try f3.sample(q.x[i], q.y[i], q.z[i], *seed);
+                assert(samples[i].to_bits() == v.to_bits());
+            }
+            poison(&mut samples, n);
+            let c = try f4.fill_positions(
+                samples[1..end],
+                q.x[1..end],
+                q.y[1..end],
+                q.z[1..end],
+                q.w[1..end],
+                *seed
+            );
+            check(&samples, n, c);
+            for (i in 1..end) {
+                let v = try f4.sample(
+                    q.x[i],
+                    q.y[i],
+                    q.z[i],
+                    q.w[i],
+                    *seed
+                );
+                assert(samples[i].to_bits() == v.to_bits());
+            }
+        }
+    }
+    return ok();
+}
+
+fn grids(graph: &g::Noise, options: g::Options) fails g::Error {
+    let x = g::Axis { origin: -8, count: 17, step: 0.125 };
+    let y = g::Axis { origin: -1, count: 3, step: 0.5 };
+    let z = g::Axis { origin: -1, count: 2, step: 0.25 };
+    let w = g::Axis { origin: -1, count: 2, step: 0.375 };
+    let plane = g::Grid2 { x: x, y: y };
+    let volume = g::Grid3 { x: x, y: y, z: z };
+    let space = g::Grid4 { x: x, y: y, z: z, w: w };
+    let f2 = try graph.prepare2(options);
+    let f3 = try graph.prepare3(options);
+    let f4 = try graph.prepare4(options);
+    let seed: i32 = -2147483648;
+    var samples: f32[206] = [0.0; 206];
+    poison(&mut samples, 51);
+    let a = try f2.fill_grid(samples[1..52], plane, seed);
+    check(&samples, 51, a);
+    for (i in 0..(51 as usize)) {
+        let v = try f2.sample_index(plane, i % 17, i / 17, seed);
+        assert(v.to_bits() == samples[i + 1].to_bits());
+    }
+    poison(&mut samples, 102);
+    let b = try f3.fill_grid(samples[1..103], volume, seed);
+    check(&samples, 102, b);
+    for (i in 0..(102 as usize)) {
+        let v = try f3.sample_index(volume, i % 17, i / 17 % 3, i / 51, seed);
+        assert(v.to_bits() == samples[i + 1].to_bits());
+    }
+    poison(&mut samples, 204);
+    let c = try f4.fill_grid(samples[1..205], space, seed);
+    check(&samples, 204, c);
+    for (i in 0..(204 as usize)) {
+        let v = try f4.sample_index(space, i % 17, i / 17 % 3, i / 51 % 2, i / 102, seed);
+        assert(v.to_bits() == samples[i + 1].to_bits());
+    }
+    return ok();
+}
+
+// The sole emitted instruction computes the unused extra coordinate.
+// The graph output is the zero register, independent of that instruction.
+fn unused_coordinate(options: g::Options) fails g::Error {
+    let zero = g::constant(0.0);
+    let offset = g::constant(9.0);
+    let graph = zero.add_dimension(&offset);
+    let field = try graph.prepare2(options);
+    let xs: f32[8] = [0.25; 8];
+    var values: f32[10] = [0.0; 10];
+    poison(&mut values, 8);
+    let range = try field.fill_positions(values[1..9], &xs, &xs, 0);
+    check(&values, 8, range);
+    let expected = try field.sample(0.25, 0.25, 0);
+    assert(expected.to_bits() == 0);
+    for (i in 1..(9 as usize)) {
+        assert(values[i].to_bits() == expected.to_bits());
+    }
+    return ok();
+}
+
+fn suite(options: g::Options) fails g::Error {
+    try unused_coordinate(options);
+    let scalar = g::super_simplex(1.0);
+    try positions(&scalar, options);
+    try grids(&scalar, options);
+    let bases: g::VectorBasis[5] = [
+        .gradient,
+        .simplex_matrix,
+        .simplex_outer,
+        .super_matrix,
+        .super_outer
+    ];
+    let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
+    for (basis in bases) {
+        let source = g::vector(1.0, *basis);
+        // Amplify each displacement by a power of two so the original
+        // coordinate masks fewer low bits when the warp is added.
+        for (weight in axes) {
+            let f = g::gradient(*weight).warp(&source, 4194304.0);
+            try positions(&f, options);
+            try grids(&f, options);
+        }
+        let field = g::super_simplex(12.0);
+        let progressive = field.warp_progressive(&source, 0.25, { octaves: 3 });
+        let independent = field.warp_independent(&source, 0.25, { octaves: 3 });
+        try positions(&progressive, options);
+        try positions(&independent, options);
+        try grids(&progressive, options);
+        try grids(&independent, options);
+    }
+    return ok();
+}
+
+fn checks() fails g::Error {
+    try suite({ backend: .portable4 });
+    if (g::Backend.avx2.available()) {
+        try suite({ backend: .avx2 });
+    }
+    if (g::Backend.avx512.available()) {
+        try suite({ backend: .avx512 });
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}

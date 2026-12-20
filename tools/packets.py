@@ -15,12 +15,15 @@ HEADER = """module packets;
 import std::math;
 import std::memory;
 import kernel;
+@target::arch("x86_64")
+import cpu;
 const PRIME:u32[4]=[kernel::X_PRIME,kernel::Y_PRIME,kernel::Z_PRIME,0x27D4EB2F];
 
 """
 
 BODY = """
 @ATTR
+@codegen::inline
 fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     let a=(*code ^ (*code>>16))*%0x7FEB352D;
     let b=(a ^ (a>>15))*%0x846CA68B;
@@ -29,8 +32,8 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     if(dim==3){
         let x=h.lanes_lt(u32xN.splat(0xAAAAAAAA)).select(d[0],d[1]);
         let y=h.lanes_lt(u32xN.splat(0x55555555)).select(d[1],d[2]);
-        let sx=(h&1).lanes_ne(zero).select(-x,x);
-    let sy=(h&2).lanes_ne(zero).select(-y,y);
+        let sx=memory::bitcast<f32xN>(memory::bitcast<u32xN>(x)^((h&1)<<31));
+    let sy=memory::bitcast<f32xN>(memory::bitcast<u32xN>(y)^((h&2)<<30));
     *out=sx+sy;
         return;
     }
@@ -38,9 +41,9 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     let x=skip.lanes_eq(zero).select(d[1],d[0]);
     let y=skip.lanes_le(u32xN.splat(1)).select(d[2],d[1]);
     let z=skip.lanes_le(u32xN.splat(2)).select(d[3],d[2]);
-    let sx=(h&1).lanes_ne(zero).select(-x,x);
-    let sy=(h&2).lanes_ne(zero).select(-y,y);
-    let sz=(h&4).lanes_ne(zero).select(-z,z);
+    let sx=memory::bitcast<f32xN>(memory::bitcast<u32xN>(x)^((h&1)<<31));
+    let sy=memory::bitcast<f32xN>(memory::bitcast<u32xN>(y)^((h&2)<<30));
+    let sz=memory::bitcast<f32xN>(memory::bitcast<u32xN>(z)^((h&4)<<29));
     *out=sx+sy+sz;
 }
 
@@ -55,46 +58,58 @@ pub(pkg) fn perlinN(pos:&f32xN[4],seed:i32,out:&mut f32xN) {
         let index=floor as i32xN; // Checked input limit and integer floor.
         base=base +% (memory::bitcast<u32xN>(index)*%PRIME[i]);
     }
-    var sample:f32xN[16]=[f32xN.splat(0.0);16];
-    for(vertex in 0..(16 as usize)){
-        var delta=local;
-        var key=base;
-        for(i in 0..4){
-            if(((vertex>>i)&1)!=0){
-                delta[i]-=1.0;
-                key=key +% PRIME[i];
-            }
-        }
-        dotN(&key,&delta,4,&mut sample[vertex]);
-    }
-    var count:usize=16;
+    var fade:f32xN[4]=[f32xN.splat(0.0);4];
     for(i in 0..4){
         let t=local[i];
-        let weight=t*t*t*(t*(t*6.0-15.0)+10.0);
-        count/=2;
-        for(j in 0..count){
-            let a=sample[j*2];
-            sample[j]=a+weight*(sample[j*2+1]-a);
-        }
+        fade[i]=t*t*t*(t*(t*6.0-15.0)+10.0);
     }
-    *out=sample[0]*0.85;
+    // Collapse each xy plane as soon as its four corners are evaluated.
+    var plane:f32xN[4]=[f32xN.splat(0.0);4];
+    for(i in 0..4){
+        var d=local;
+        var key=base;
+        if((i&1)!=0){d[2]-=1.0;key=key +% PRIME[2];}
+        if((i&2)!=0){d[3]-=1.0;key=key +% PRIME[3];}
+        var a=f32xN.splat(0.0);
+        var b=a;
+        dotN(&key,&d,4,&mut a);
+        d[0]-=1.0;
+        dotN(&(key +% PRIME[0]),&d,4,&mut b);
+        let low=a+fade[0]*(b-a);
+        d[1]-=1.0;
+        key=key +% PRIME[1];
+        dotN(&(key +% PRIME[0]),&d,4,&mut b);
+        d[0]=local[0];
+        dotN(&key,&d,4,&mut a);
+        let high=a+fade[0]*(b-a);
+        plane[i]=low+fade[1]*(high-low);
+    }
+    let lo=plane[0]+fade[2]*(plane[1]-plane[0]);
+    let hi=plane[2]+fade[2]*(plane[3]-plane[2]);
+    *out=(lo+fade[3]*(hi-lo))*0.85;
 }
 
 /// Three- and four-dimensional simplex. Earlier axes win rank ties.
 @ATTR
 pub(pkg) fn simplexN(pos:&f32xN[4],dim:usize,seed:i32,continuous:bool,out:&mut f32xN){
-    let skew:f32=if(dim==3){kernel::SKEW3}else{0.30901699437494745};
-    let inverse:f32=if(dim==3){0.5}else{0.1381966011250105};
+    if(dim==3){ simplex_bodyN<3>(pos,seed,continuous,out); }
+    else{ simplex_bodyN<4>(pos,seed,continuous,out); }
+}
+
+@ATTR
+fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut f32xN){
+    let skew:f32=if(D==3){kernel::SKEW3}else{0.30901699437494745};
+    let inverse:f32=if(D==3){0.5}else{0.1381966011250105};
     let radius:f32=if(continuous){0.5}else{0.6};
-    let gain:f32=if(dim==3){76.0}else if(continuous){62.0}else{25.0};
+    let gain:f32=if(D==3){76.0}else if(continuous){62.0}else{25.0};
     let zero=f32xN.splat(0.0);
     let one=f32xN.splat(1.0);
     var key=u32xN.splat(seed.cast_unsigned());
     var sum=zero;
-    for(i in 0..dim){sum+=pos[i];}
+    for(i in 0..D){sum+=pos[i];}
     var local:f32xN[4]=[zero;4];
     var rank:f32xN[4]=[zero;4];
-    for(i in 0..dim){
+    for(i in 0..D){
         let x=pos[i]+skew*sum;
         let floor=x.floor();
         local[i]=x-floor;
@@ -107,23 +122,23 @@ pub(pkg) fn simplexN(pos:&f32xN[4],dim:usize,seed:i32,continuous:bool,out:&mut f
         }
     }
     var result=zero;
-    for(k in 0..dim+1){
+    for(k in 0..D+1){
         var total=zero;
-        for(i in 0..dim){total+=local[i];}
+        for(i in 0..D){total+=local[i];}
         let shift=total*inverse;
         var d=local;
         var weight=f32xN.splat(radius);
-        for(i in 0..dim){
+        for(i in 0..D){
             d[i]-=shift;
             weight-=d[i]*d[i];
         }
-        let active=weight.max(zero);
+        let active=weight.lanes_gt(zero).select(weight,zero);
         let sq=active*active;
         var product=zero;
-        dotN(&key,&d,dim,&mut product);
+        dotN(&key,&d,D,&mut product);
         result+=sq*sq*product;
-        if(k<dim){
-            for(i in 0..dim){
+        if(k<D){
+            for(i in 0..D){
                 let next=rank[i].lanes_eq(f32xN.splat(k as f32));
                 local[i]-=next.select(one,zero);
                 key=key +% next.select(u32xN.splat(PRIME[i]),u32xN.splat(0));
@@ -141,8 +156,13 @@ def source():
         guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")'
                  if feature else '')
         body = BODY.replace('@ATTR\n', guard + '\n' if guard else '')
-        for prefix in ('x', 'dot', 'perlin', 'simplex'):
+        for prefix in ('x', 'dot', 'perlin', 'simplex', 'simplex_body'):
             body = body.replace(prefix + 'N', prefix + str(width))
+        if width == 8:
+            for comment in ("input limit and integer floor", "skewed floor within signed 32-bit range"):
+                body = body.replace(f"let index=floor as i32x8; // Checked {comment}.",
+                                    "var index=u32x8.splat(0);cpu::lattice8(&floor,&mut index);")
+            body = body.replace("memory::bitcast<u32x8>(index)", "index")
         result += body
     return result
 

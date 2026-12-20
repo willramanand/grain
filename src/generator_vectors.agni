@@ -122,6 +122,7 @@ fn signed8(hash: &u32x8, out: &mut f32x8) {
 
 /// Hash eight independent coordinate tuples in axis order.
 @target::arch("x86_64")
+@codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn white8(
     x: &f32x8,
@@ -160,6 +161,7 @@ fn index8(x: &f32x8, out: &mut u32x8) {
 
 /// Compute floor parity without scaling or lattice multiplications.
 @target::arch("x86_64")
+@codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn checkerboard8(
     x: &f32x8,

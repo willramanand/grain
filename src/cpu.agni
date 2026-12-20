@@ -108,6 +108,7 @@ pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
 
 /// Evaluate 2D Perlin in lattice units for 8 points.
 @target::arch("x86_64")
+@codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
     let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
@@ -322,6 +323,7 @@ pub(pkg) fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x
 }
 
 @target::arch("x86_64")
+@codegen::inline
 @codegen::target_feature("avx2")
 fn plane8(
     code: &u32x8,
@@ -358,6 +360,7 @@ fn plane8(
 
 /// Evaluate 3D Perlin in lattice units for 8 points.
 @target::arch("x86_64")
+@codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
     let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();

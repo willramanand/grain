@@ -1,0 +1,258 @@
+@target::arch("x86_64")
+module stream;
+
+import program::{Pipeline, Instruction};
+import recipe::Op;
+import cpu;
+import packets;
+import simplex;
+import generator_vectors;
+import support;
+import search;
+import rounded;
+
+type Point = f32x8[4];
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn scaled<const D: usize>(input: &Point, scale: f32, output: &mut Point) {
+    for (i in 0..D) {
+        output[i] = input[i] * scale + 0.0;
+    }
+}
+
+// All inputs here have already been converted to lattice units.
+@codegen::target_feature("avx2")
+fn noise<const D: usize>(op: Op, x: &Point, seed: i32, out: &mut f32x8) {
+    match op {
+        .perlin => {
+            if (D == 2) {
+                cpu::block8(&x[0], &x[1], seed, out);
+            } else if (D == 3) {
+                cpu::perlin3x8(&x[0], &x[1], &x[2], seed, out);
+            } else {
+                packets::perlin8(x, seed, out);
+            }
+        },
+        .simplex | .continuous => {
+            let continuous = match op {
+                .continuous => true,
+                _ => false,
+            };
+            if (D == 2) {
+                simplex::block2(&x[0], &x[1], seed, out);
+            } else if (D == 3 && !continuous) {
+                simplex::block3(&x[0], &x[1], &x[2], seed, out);
+            } else {
+                packets::simplex8(x, D, seed, continuous, out);
+            }
+        },
+        .value => {
+            generator_vectors::value8(
+                &x[0],
+                &x[1],
+                &x[2],
+                &x[3],
+                D,
+                seed,
+                out
+            );
+        },
+        .super_simplex => {
+            support::smooth8(x, D, seed, out);
+        },
+        _ => {
+            assert(false, "invalid lattice source");
+        },
+    }
+}
+
+@codegen::target_feature("avx2")
+fn fractal<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
+    let op = p.root.op;
+    let leaf = match op {
+        .fbm | .ridged => true,
+        _ => false,
+    };
+    let ridge = match op {
+        .ridged | .fractal_ridge => true,
+        _ => false,
+    };
+    let f = p.root.fractal;
+    var frequency = if (leaf) { p.scale } else { 1.0 };
+    var amp: f32 = 1.0;
+    let zero = f32x8.splat(0.0);
+    var sum = zero;
+    var point: Point = [zero; 4];
+    var value = zero;
+    for (i in 0..f.octaves) {
+        scaled<D>(x, frequency, &mut point);
+        // A fractal applied to a field has two separate roundings.
+        if (!leaf) {
+            for (axis in 0..D) {
+                point[axis] = point[axis] * p.scale + 0.0;
+            }
+        }
+        noise<D>(p.source, &point, seed +% i, &mut value);
+        if (ridge) {
+            value = 1.0 - 2.0 * value.abs();
+        }
+        sum += value * amp;
+        amp *= f.gain;
+        frequency *= f.lacunarity;
+    }
+    *out = sum / p.divisor;
+}
+
+@codegen::target_feature("avx2")
+fn warp<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
+    let f = p.root.fractal;
+    var frequency: f32 = 1.0;
+    var amp = p.root.p / p.divisor;
+    let progressive = match p.root.op {
+        .progressive => true,
+        _ => false,
+    };
+    var moved = *x;
+    let zero = f32x8.splat(0.0);
+    var point: Point = [zero; 4];
+    var delta: Point = [zero; 4];
+    for (i in 0..f.octaves) {
+        if (progressive) {
+            scaled<D>(&moved, frequency, &mut point);
+        } else {
+            scaled<D>(x, frequency, &mut point);
+        }
+        for (axis in 0..D) {
+            point[axis] = point[axis] * p.warp_scale + 0.0;
+        }
+        support::vector8(&point, D, seed +% (i * 4), p.basis, &mut delta);
+        for (axis in 0..D) {
+            moved[axis] += delta[axis] * amp;
+        }
+        amp *= f.gain;
+        frequency *= f.lacunarity;
+    }
+    scaled<D>(&moved, p.scale, &mut point);
+    noise<D>(p.source, &point, seed, out);
+}
+
+@codegen::target_feature("avx2")
+fn cells<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
+    let n = p.root;
+    let op = Instruction {
+        op: n.op,
+        dim: D,
+        args: [n.p, n.q, n.r, n.s],
+        integer: n.integer
+    };
+    var point: Point = [f32x8.splat(0.0); 4];
+    var sites = point;
+    let lookup = match n.op {
+        .cellular_lookup => true,
+        _ => false,
+    };
+    let scale = if (lookup) { p.warp_scale } else { p.scale };
+    scaled<D>(x, scale, &mut point);
+    search::apply8(op, &point, seed, &mut sites, out);
+    if (lookup) {
+        for (i in 0..D) {
+            point[i] = (sites[i] * n.p + 0.0) * p.scale + 0.0;
+        }
+        noise<D>(p.source, &point, seed, out);
+    }
+}
+
+/// Evaluate a fused point packet in the prepared domain.
+@codegen::inline
+@codegen::target_feature("avx2")
+pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
+    let zero = f32x8.splat(0.0);
+    let n = p.root;
+    match n.op {
+        .gradient => {
+            var sum = x[0] * n.p + x[1] * n.q;
+            if (D >= 3) {
+                sum += x[2] * n.r;
+            }
+            if (D == 4) {
+                sum += x[3] * n.s;
+            }
+            *out = sum;
+        },
+        .distance => {
+            let args: f32[4] = [n.p, n.q, n.r, n.s];
+            var sum = zero;
+            for (i in 0..D) {
+                let delta = x[i] - args[i];
+                match n.integer {
+                    2 => {
+                        sum += delta.abs();
+                    },
+                    3 => {
+                        sum += delta.abs() + delta * delta;
+                    },
+                    4 => {
+                        sum = sum.max(delta.abs());
+                    },
+                    _ => {
+                        sum += delta * delta;
+                    },
+                }
+            }
+            if (n.integer == 0 || n.integer == 5) {
+                sum = sum.sqrt();
+            }
+            *out = sum;
+        },
+        .fractal_sum | .fractal_ridge | .fbm | .ridged => {
+            fractal<D>(p, x, seed, out);
+        },
+        .warp | .progressive | .independent => {
+            warp<D>(p, x, seed, out);
+        },
+        .cellular_distance | .cellular_value | .cellular_lookup => {
+            cells<D>(p, x, seed, out);
+        },
+        _ => {
+            var point: Point = [zero; 4];
+            scaled<D>(x, p.scale, &mut point);
+            match n.op {
+                .white => {
+                    generator_vectors::white8(
+                        &point[0],
+                        &point[1],
+                        &point[2],
+                        &point[3],
+                        D,
+                        seed,
+                        out
+                    );
+                },
+                .checkerboard => {
+                    generator_vectors::checkerboard8(
+                        &point[0],
+                        &point[1],
+                        &point[2],
+                        &point[3],
+                        D,
+                        seed,
+                        out
+                    );
+                },
+                .sine => {
+                    var product = f32x8.splat(1.0);
+                    for (i in 0..D) {
+                        var factor = zero;
+                        rounded::sine(&point[i], &mut factor);
+                        product *= factor;
+                    }
+                    *out = product;
+                },
+                _ => {
+                    noise<D>(p.source, &point, seed, out);
+                },
+            }
+        },
+    }
+}

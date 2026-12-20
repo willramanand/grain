@@ -143,6 +143,9 @@ def codegen(cdb):
         "tiles", "prepare", "valid_prefix", "positions", "positions8", "positions2", "positions3",
         "nibble", "position_table2", "execute4", "execute8", "execute16",
         "run4", "run8", "run16", "ranked", "simplex4", "simplex8", "simplex16",
+        "packed", "periodic", "sine_grid", "warp", "fractal", "noise",
+        "apply8", "scan8", "smooth8", "vector8", "lattice8",
+        "norm", "sine", "sine4", "power4", "cells", "neighbors8", "corner8", "roots8",
         "perlin3x8", "fractal3x8", "plane8", "run_octaves", "sparse_plane",
     }
     report = {}

@@ -77,6 +77,9 @@ pub(pkg) fn fill(
         );
     }
     if (p.info.kind == .schedule) {
+        if (p.steps.len() == 1 && p.steps[0].node.op == .constant) {
+            return ok(batches::constant(out, p.steps[0].node.p));
+        }
         return ok(schedule::grid(p, out, grid, seed));
     }
     if (p.info.backend == .portable4) {
@@ -91,7 +94,7 @@ pub(pkg) fn fill(
                 return ok(plane::grid(p, out, grid, seed));
             }
             // A shallow volume cannot amortize setting up depth stripes.
-            if (grid.z.count >= 8) {
+            if (grid.z.count >= 4) {
                 return ok(volume::grid(p, out, grid, seed));
             }
             return ok(grid8(p, out, grid, seed));
@@ -122,7 +125,8 @@ fn valid_prefix(
     xs: Slice<f32>,
     ys: Slice<f32>,
     zs: Slice<f32>,
-    volume: bool,
+    ws: Slice<f32>,
+    dimensions: usize,
     limit: f32
 ): usize {
     let bound = f32x8.splat(limit);
@@ -130,9 +134,14 @@ fn valid_prefix(
     while (index + 8 <= xs.len()) {
         let x = f32x8.load(xs, index).abs().lanes_le(bound);
         let y = f32x8.load(ys, index).abs().lanes_le(bound);
-        if (volume) {
+        if (dimensions >= 3) {
             let z = f32x8.load(zs, index).abs().lanes_le(bound);
-            if (!(x & y & z).all()) {
+            if (dimensions == 4) {
+                let w = f32x8.load(ws, index).abs().lanes_le(bound);
+                if (!(x & y & z & w).all()) {
+                    break;
+                }
+            } else if (!(x & y & z).all()) {
                 break;
             }
         } else if (!(x & y).all()) {
@@ -141,6 +150,29 @@ fn valid_prefix(
         index += 8;
     }
     return index;
+}
+
+/// Return the number of complete validated packets before the first suspect point.
+pub(pkg) fn checked_points(
+    p: &Plan,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>
+): usize {
+    @target::arch("x86_64") {
+        if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
+            return valid_prefix(
+                xs,
+                ys,
+                zs,
+                ws,
+                p.info.dimensions,
+                p.info.input_limit
+            );
+        }
+    }
+    return 0;
 }
 
 fn check_tail(
@@ -192,7 +224,7 @@ pub(pkg) fn positions(
                     simplex::positions2(out, xs, ys, bounds, p.base.scales[0], seed)
                 );
             }
-            checked = valid_prefix(xs, ys, zs, p.info.dimensions == 3, limit);
+            checked = valid_prefix(xs, ys, zs, xs, p.info.dimensions, limit);
         }
     }
     try check_tail(p, xs, ys, zs, checked);
@@ -205,6 +237,9 @@ pub(pkg) fn positions(
         return ok(batches::positions(p, out, xs, ys, zs, xs, seed));
     }
     if (p.info.kind == .schedule) {
+        if (p.steps.len() == 1 && p.steps[0].node.op == .constant) {
+            return ok(batches::constant(out, p.steps[0].node.p));
+        }
         return ok(schedule::positions(p, out, xs, ys, zs, seed));
     }
     if (p.info.backend == .portable4) {
@@ -332,6 +367,7 @@ fn positions4(
 
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
+@codegen::inline
 fn evaluate8(
     p: &Plan,
     xs: &f32x8,
@@ -346,8 +382,16 @@ fn evaluate8(
     let scale = p.base.scales[0];
     let u = x * scale;
     let v = y * scale;
+    let perlin = match p.info.kind {
+        .perlin => true,
+        _ => false,
+    };
+    let fused = match p.info.kind {
+        .fused => true,
+        _ => false,
+    };
     if (p.info.dimensions == 2) {
-        if (p.info.kind == .fused) {
+        if (fused) {
             var first = f32x8.splat(0.0);
             var second = f32x8.splat(0.0);
             var third = f32x8.splat(0.0);
@@ -357,7 +401,7 @@ fn evaluate8(
             *out = first + second * third + 0.0;
             return;
         }
-        if (p.info.kind == .perlin) {
+        if (perlin) {
             cpu::block8(&u, &v, seed, out);
             return;
         }
@@ -365,7 +409,7 @@ fn evaluate8(
         return;
     }
     let w = z * scale;
-    if (p.info.kind == .perlin) {
+    if (perlin) {
         cpu::perlin3x8(&u, &v, &w, seed, out);
         return;
     }
@@ -424,7 +468,10 @@ fn positions8(
     var hi = -lo;
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
-    while (index + 8 <= out.len()) {
+    while (index < out.len() && out.len() >= 8) {
+        // Re-evaluate the last complete packet for a short tail. No
+        // read extends past the validated slices.
+        index = index.min(out.len() - 8);
         let x = f32x8.load(xs, index);
         let y = f32x8.load(ys, index);
         let z = f32x8.load(zs, index);

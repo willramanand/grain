@@ -1,0 +1,224 @@
+module search_review;
+
+import grain as g;
+import std::math;
+import std::option;
+
+const N: usize = 32;
+const GUARD: f32 = -1234.0;
+
+// Fill every lane, including unaligned tails. A missed store leaves a NaN.
+fn buffer(): f32[N + 2] {
+    var data: f32[N + 2] = [f32.from_bits(0x7fc00000); N + 2];
+    data[0] = GUARD;
+    data[N + 1] = GUARD;
+    return data;
+}
+fn check(data: Slice<f32>, range: g::Range?, start: usize) {
+    assert(data[0] == GUARD && data[N + 1] == GUARD);
+    let span = range.expect("nonempty search");
+    var lo = data[start];
+    var hi = lo;
+    for (v in data[start..N + 1]) {
+        assert(v.is_finite());
+        lo = lo.min(*v);
+        hi = hi.max(*v);
+    }
+    assert(
+        lo.to_bits() == span.min.to_bits() && hi.to_bits() == span.max.to_bits()
+    );
+}
+
+// All sample methods evaluate a single point through the scalar program.
+// Compare each output bit, including projections of the winning site.
+fn exercise(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
+    let plane = try field.prepare2(options);
+    let volume = try field.prepare3(options);
+    let space = try field.prepare4(options);
+    let limit = plane.describe().input_limit.min(
+        volume.describe().input_limit
+    ).min(space.describe().input_limit);
+    let edge = f32.from_bits(0xbf800001);
+    let near = f32.from_bits(0xbf7fffff);
+    let faces: f32[8] = [-0.0, edge, -1.0, near, -0.5, 0.5, limit, -limit];
+    var x: f32[N + 1] = [0.0; N + 1];
+    var y: f32[N + 1] = [0.0; N + 1];
+    var z: f32[N + 1] = [0.0; N + 1];
+    var w: f32[N + 1] = [0.0; N + 1];
+    for (i in 0..N) {
+        x[i + 1] = faces[i % 8];
+        y[i + 1] = faces[(i * 3 + i / 8) % 8];
+        z[i + 1] = faces[(i * 5 + i / 8) % 8];
+        w[i + 1] = faces[(i * 7 + i / 8) % 8];
+    }
+    var a = buffer();
+    var b = buffer();
+    var c = buffer();
+
+    let ra = try plane.fill_positions(a[1..N + 1], x[1..], y[1..], seed);
+    let rb = try volume.fill_positions(
+        b[1..N + 1],
+        x[1..],
+        y[1..],
+        z[1..],
+        seed
+    );
+    let rc = try space.fill_positions(
+        c[1..N + 1],
+        x[1..],
+        y[1..],
+        z[1..],
+        w[1..],
+        seed
+    );
+    check(&a, ra, 1);
+    check(&b, rb, 1);
+    check(&c, rc, 1);
+    for (i in 1..N + 1) {
+        let p = try plane.sample(x[i], y[i], seed);
+        let v = try volume.sample(x[i], y[i], z[i], seed);
+        let s = try space.sample(x[i], y[i], z[i], w[i], seed);
+        assert(a[i].to_bits() == p.to_bits());
+        assert(b[i].to_bits() == v.to_bits());
+        assert(c[i].to_bits() == s.to_bits());
+    }
+
+    let gx = g::Axis { origin: -3, count: 5, step: 0.625 };
+    let gy = g::Axis { origin: -1, count: 3, step: 0.75 };
+    let gz = g::Axis { origin: -1, count: 2, step: 1.5 };
+    let gw = g::Axis { origin: -1, count: 1, offset: 1.25 };
+    let grid2 = g::Grid2 { x: gx, y: gy };
+    let grid3 = g::Grid3 { x: gx, y: gy, z: gz };
+    let grid4 = g::Grid4 { x: gx, y: gy, z: gz, w: gw };
+    a = buffer();
+    b = buffer();
+    c = buffer();
+    let r2 = try plane.fill_grid(a[N - 14..N + 1], grid2, seed);
+    let r3 = try volume.fill_grid(b[N - 29..N + 1], grid3, seed);
+    let r4 = try space.fill_grid(c[N - 29..N + 1], grid4, seed);
+    check(&a, r2, N - 14);
+    check(&b, r3, N - 29);
+    check(&c, r4, N - 29);
+    assert(a[N - 15].is_nan() && b[N - 30].is_nan() && c[N - 30].is_nan());
+
+    for (i in 0..(30 as usize)) {
+        if (i < 15) {
+            let p = try plane.sample_index(grid2, i % 5, i / 5, seed);
+            assert(a[N - 14 + i].to_bits() == p.to_bits());
+        }
+        let v = try volume.sample_index(grid3, i % 5, i / 5 % 3, i / 15, seed);
+        let s = try space.sample_index(grid4, i % 5, i / 5 % 3, i / 15, 0, seed);
+        assert(b[N - 29 + i].to_bits() == v.to_bits());
+        assert(c[N - 29 + i].to_bits() == s.to_bits());
+    }
+    return ok();
+}
+
+// Exhaustive Cartesian search finds the site with x offset -2 in the
+// top two for both dimensions. Its rank in 4D changes with the seed.
+fn outer_ring(options: g::Options) fails g::Error {
+    let settings = g::Cellular { metric: .manhattan };
+    let second = g::cellular_distances(1.0, settings, .second);
+    let v = try second.prepare3(options);
+    let s = try second.prepare4(options);
+    let f = try g::cellular_distance(1.0, settings).prepare4(options);
+    var x: f32[17] = [0.0; 17];
+    for (i in 1..(17 as usize)) {
+        if (i % 3 != 1) {
+            x[i] = (i as f32) * 0.625 - 6.5;
+        }
+    }
+    let rest: f32[17] = [0.25; 17];
+    var a: f32[17] = [0.0; 17];
+    var b: f32[17] = [0.0; 17];
+    var c: f32[17] = [0.0; 17];
+    let r = try v.fill_positions(&mut a, &x, &rest, &rest, 1717);
+    let t = try s.fill_positions(&mut b, &x, &rest, &rest, &rest, 1717);
+    let u = try f.fill_positions(&mut c, &x, &rest, &rest, &rest, 1936);
+    // The runner-up at (0, 0, 0.25, 0.25) is on the exterior edge
+    // (-2, -1, 0, 0). Searching only second-ring faces returns 1.8228747.
+    var edge: f32[17] = [0.0; 17];
+    let e = try s.fill_positions(&mut edge, &x, &x, &rest, &rest, 22688);
+    assert(r != null && t != null && u != null && e != null);
+    for (i in 0..(17 as usize)) {
+        if (x[i] == 0.0) {
+            assert(edge[i] == 1.812581);
+            assert(a[i] == 1.4235334 && b[i] == 1.5760072 && c[i] == 1.6266383);
+        } else {
+            let d = try s.sample(x[i], x[i], 0.25, 0.25, 22688);
+            assert(edge[i].to_bits() == d.to_bits());
+            let p = try v.sample(x[i], 0.25, 0.25, 1717);
+            let q = try s.sample(x[i], 0.25, 0.25, 0.25, 1717);
+            let l = try f.sample(x[i], 0.25, 0.25, 0.25, 1936);
+            assert(
+                a[i].to_bits() == p.to_bits() && b[i].to_bits() == q.to_bits() && c[i].to_bits() == l.to_bits()
+            );
+        }
+    }
+    return ok();
+}
+fn suite(options: g::Options) fails g::Error {
+    try outer_ring(options);
+    // Multiple searches in a single graph must not share site coordinates.
+    let axes_mix = g::gradient({ x: 1.0, y: -2.0, z: 3.0, w: -4.0 });
+    let inner = g::cellular_lookup(1.75, { metric: .hybrid }, &axes_mix);
+    let outer = g::cellular_lookup(3.5, { metric: .manhattan }, &inner);
+    let other = g::cellular_lookup(2.5, { metric: .max_axis }, &axes_mix);
+    try exercise(&outer.sub(&other.seed_offset(-19)), options, -2147483648);
+    let metrics: g::Metric[6] = [
+        .euclidean,
+        .squared,
+        .manhattan,
+        .hybrid,
+        .max_axis,
+        .minkowski
+    ];
+    let modes: g::CellResult[6] = [
+        .first,
+        .second,
+        .difference,
+        .sum,
+        .product,
+        .ratio
+    ];
+    let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
+    let jitters: f32[3] = [0.0, 1.0, 0.613];
+    let seeds: i32[3] = [0, -2147483648, 2147483647];
+    for (i in 0..(3 as usize)) {
+        let size: f32 = if (i == 2) { 7.3 } else { 1.0 };
+        for (metric in metrics) {
+            let settings = g::Cellular { metric: *metric, jitter: jitters[i] };
+            for (mode in modes) {
+                try exercise(
+                    &g::cellular_distances(size, settings, *mode),
+                    options,
+                    seeds[i]
+                );
+            }
+            try exercise(&g::cellular_value(size, settings), options, seeds[i]);
+            let lookup = g::cellular_lookup(size, settings, &g::value(3.125));
+            try exercise(&lookup, options, seeds[i]);
+            for (axis in axes) {
+                let field = g::cellular_lookup(size, settings, &g::gradient(*axis));
+                try exercise(&field, options, seeds[i]);
+            }
+        }
+    }
+    return ok();
+}
+fn checks() fails g::Error {
+    try suite({ backend: .portable4 });
+    if (g::Backend.avx2.available()) {
+        try suite({ backend: .avx2 });
+    }
+    if (g::Backend.avx512.available()) {
+        try suite({ backend: .avx512 });
+    }
+    return ok();
+}
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}

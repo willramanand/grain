@@ -35,8 +35,85 @@ pub(pkg) struct Instruction impl Copy {
     pub(pkg) integer: i32 = 0;
 }
 
+/// A fused evaluation of a generator or a fixed sequence of layers.
+/// The original instructions remain authoritative for validation and scalar evaluation.
+pub(pkg) struct Pipeline impl Copy {
+    /// False for general graphs.
+    pub(pkg) enabled: bool = false;
+    /// Outermost operation with its original parameters.
+    pub(pkg) root: Node = { op: .constant };
+    /// Underlying lattice generator.
+    pub(pkg) source: Op = .constant;
+    /// Inner feature scale applied after any octave scale.
+    pub(pkg) scale: f32 = 1.0;
+    /// Feature scale of a vector displacement.
+    pub(pkg) warp_scale: f32 = 1.0;
+    /// Displacement basis.
+    pub(pkg) basis: i32 = 0;
+    /// Amplitude normalization divisor, or one for raw layers.
+    pub(pkg) divisor: f32 = 1.0;
+}
+
+// Restrict fusion to plain domains. In particular a transform on either
+// input must still be interpreted at the correct point in each layer.
+fn pipeline(nodes: Slice<Node>): Pipeline {
+    let n = nodes[nodes.len() - 1];
+    var path = Pipeline { root: n, source: n.op };
+    if (recipe::generator(n.op) && n.a == 0 && n.op != .vector) {
+        if (n.op != .gradient && n.op != .distance) {
+            path.scale = 1.0 / n.p;
+        }
+        if (n.op == .fbm || n.op == .ridged) {
+            path.source = .perlin;
+        }
+    } else if (
+        n.op == .fractal_sum || n.op == .fractal_ridge || n.op == .warp || n.op == .progressive ||
+            n.op == .independent || n.op == .cellular_lookup
+    ) {
+        let leaf = nodes[n.a - 1];
+        if (
+            leaf.a != 0 ||
+                !(leaf.op == .perlin || leaf.op == .simplex || leaf.op == .value ||
+                    leaf.op == .super_simplex || leaf.op == .continuous)
+        ) {
+            return {};
+        }
+        path.source = leaf.op;
+        path.scale = 1.0 / leaf.p;
+        if (n.op == .fractal_sum || n.op == .fractal_ridge) {
+            if (n.b != 0 || n.c != 0 || n.p != 0.0) {
+                return {};
+            }
+        } else if (n.op == .cellular_lookup) {
+            path.warp_scale = 1.0 / n.p;
+        } else {
+            let v = nodes[n.b - 1];
+            if (v.op != .vector || v.a != 0 || n.c != 0) {
+                return {};
+            }
+            path.warp_scale = 1.0 / v.p;
+            path.basis = v.integer;
+        }
+    } else {
+        return {};
+    }
+    if (n.fractal.normalized) {
+        var sum: f32 = 0.0;
+        var amp: f32 = 1.0;
+        for (_i in 0..n.fractal.octaves) {
+            sum += amp;
+            amp *= n.fractal.gain;
+        }
+        path.divisor = sum;
+    }
+    path.enabled = true;
+    return path;
+}
+
 /// Prepared expression with no graph traversal in the sampling loop.
 pub(pkg) struct Program {
+    /// Optional fused evaluation for regular packet kernels.
+    pub(pkg) path: Pipeline = Pipeline {};
     /// Execution order with last-use allocation.
     pub(pkg) code: ArrayList<Instruction>;
     /// Output register.
@@ -1008,5 +1085,6 @@ pub(pkg) fn prepare(nodes: Slice<Node>, dim: usize): Program fails Error {
     if (!allocate(&mut executable)) {
         return err(.resource_limit { node: nodes.len() });
     }
+    executable.path = pipeline(nodes);
     return ok(executable);
 }

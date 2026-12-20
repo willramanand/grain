@@ -527,7 +527,14 @@ pub(pkg) fn minkowski(d: f32[4], dim: usize, power: f32): f32 {
     }
     var sum: f32 = 0.0;
     for (axis in 0..dim) {
-        sum += (d[axis].abs() / largest).powf(power);
+        // At least one normalized term is exactly one, regardless of
+        // exponent. Preserve the original sum order for ties.
+        let component = d[axis].abs();
+        if (component == largest) {
+            sum += 1.0;
+        } else {
+            sum += (component / largest).powf(power);
+        }
     }
     return largest * sum.powf(1.0 / power);
 }

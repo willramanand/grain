@@ -81,8 +81,9 @@ def main():
         raise RuntimeError("Unexpected compiler or standard library. See tools/pin.ps1")
     print(run(AGNI, "--version"), stdlib_digest())
     json.loads(run(AGNI, "capabilities", "--format", "json"))
-    run(sys.executable, ROOT / "tools/packets.py", "--check", "--agni", AGNI)
-    print("SIMD lattice specializations match the formatted source template")
+    for template in ("packets", "search", "support"):
+        run(sys.executable, ROOT / f"tools/{template}.py", "--check", "--agni", AGNI)
+    print("SIMD lattice specializations match the formatted source templates")
     packages = [ROOT]
     for name in ("examples", "tests", "probes", "bench", "bindings"):
         packages.extend(sorted(p.parent for p in (ROOT / name).glob("*/agni.toml")))

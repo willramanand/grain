@@ -3,6 +3,9 @@ module tiles;
 import std::math;
 import domain::{Error, Range};
 import batches;
+import program::{ZERO, CAPACITY};
+@target::arch("x86_64")
+import std::arch;
 import plan::Plan;
 import evaluate;
 
@@ -74,8 +77,17 @@ pub(pkg) fn fill(p: &Plan, out: SliceMut<f32>, t: Tile2, seed: i32): Range fails
     if (out.len() != total) {
         return err(.length { axis: 4, expected: total, actual: out.len() });
     }
-    var xs: f32[BLOCK] = [0.0; BLOCK];
-    var ys: f32[BLOCK] = [0.0; BLOCK];
+    if (p.expanded.output == ZERO) {
+        return ok(batches::constant(out, 0.0));
+    }
+    if (
+        p.expanded.code.len() == 1 && p.expanded.code[0].op == .constant &&
+            p.expanded.output == p.expanded.code[0].dest
+    ) {
+        return ok(batches::constant(out, p.expanded.code[0].args[0]));
+    }
+    var xs: f32[BLOCK + 7] = [0.0; BLOCK + 7];
+    var ys: f32[BLOCK + 7] = [0.0; BLOCK + 7];
     var zs: f32[BLOCK] = [0.0; BLOCK];
     var ws: f32[BLOCK] = [0.0; BLOCK];
     var span = Range { min: p.info.output_bound, max: -p.info.output_bound };
@@ -86,6 +98,61 @@ pub(pkg) fn fill(p: &Plan, out: SliceMut<f32>, t: Tile2, seed: i32): Range fails
             let u = pair(x, (col + i) as i64); // Checked column below 2^24.
             xs[i] = u[0];
             ys[i] = u[1];
+        }
+        @target::arch("x86_64") {
+            if (
+                t.width >= 8 && t.width <= BLOCK && p.info.backend == .avx2 &&
+                    arch::has_feature("avx2")
+            ) {
+                let sine = p.expanded.path.enabled && p.expanded.path.root.op == .sine;
+                let scale = p.expanded.path.scale;
+                if (sine) {
+                    for (i in 0..n) {
+                        xs[i] = (xs[i] * scale).sin();
+                        ys[i] = (ys[i] * scale).sin();
+                    }
+                }
+                for (i in 0..7) {
+                    xs[n + i] = xs[i];
+                    ys[n + i] = ys[i];
+                }
+                var row: usize = 0;
+                while (row < t.height) {
+                    let rows = (t.height - row).min(BLOCK);
+                    for (j in 0..rows) {
+                        let v = pair(y, (row + j) as i64); // Checked row below 2^24.
+                        zs[j] = if (sine) { (v[0] * scale).sin() } else { v[0] };
+                        ws[j] = if (sine) { (v[1] * scale).sin() } else { v[1] };
+                    }
+                    let block = if (p.expanded.path.enabled) {
+                        batches::periodic<0>(
+                            &p.expanded,
+                            out[row * n..(row + rows) * n],
+                            &xs,
+                            &ys,
+                            zs[0..rows],
+                            ws[0..rows],
+                            n,
+                            seed
+                        )
+                    } else {
+                        batches::periodic<CAPACITY>(
+                            &p.expanded,
+                            out[row * n..(row + rows) * n],
+                            &xs,
+                            &ys,
+                            zs[0..rows],
+                            ws[0..rows],
+                            n,
+                            seed
+                        )
+                    };
+                    span.include(block.min);
+                    span.include(block.max);
+                    row += rows;
+                }
+                return ok(span);
+            }
         }
         for (j in 0..t.height) {
             let v = pair(y, j as i64); // Checked row below 2^24.
