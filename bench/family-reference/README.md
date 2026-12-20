@@ -111,3 +111,41 @@ for the two revisions. The third command audits a separate confirmation
 run of all shapes for the three families with flagged position cases.
 It accepts the same collection arguments as the second command.
 These commands leave production sources untouched.
+
+## Verify the portable4 regressions and gradient-grid changes
+
+The [portable4 and gradient-grid report](../results/portable-grid/README.md)
+uses two comparisons. The vector suite covers five displacement bases
+and three layering modes against the previous build. The flagged suite
+repeats the two progressive families against the earlier revision where
+the position regressions were first measured. Both run all seven shapes.
+The earlier full-suite manifests identify each baseline's compiler,
+library sources and preflight digests.
+
+Run these commands from the repository root to recompute the summaries
+from the recorded trials.
+
+```powershell
+$out = "bench/results/portable-grid"
+python -B bench/family-reference/classic.py $out --suite vector --before-report bench/results/warps/comparison.json
+python -B bench/family-reference/classic.py $out --suite confirmation --before-report bench/results/warps/comparison.json
+python -B bench/family-reference/classic.py $out --suite flagged --before-report bench/results/warps/before.json
+```
+
+To measure again, use a separate output directory with a copy of
+`comparison.json` from the portable-grid directory. Use the same commands
+with the new directory and append `--agni .work/pin/bin/agni.exe --cpu 6`
+and the matching revisions.
+
+| Suite | Starting revision | Candidate |
+| --- | --- | --- |
+| vector and confirmation | `--before 2a38afa` | `--after 4e65a08` |
+| flagged | `--before 424cfb0` | `--after 4e65a08` |
+
+The runner rebuilds the specified revisions in temporary directories.
+It checks each source file against the corresponding full-suite manifest,
+then limits the family list in the temporary driver. The library, timed
+loops and preflight checks are unchanged.
+The confirmation uses the same families, pair order and timing settings
+as the first vector run. Its tables use separate filenames so both
+runs remain available.

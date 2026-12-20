@@ -44,7 +44,8 @@ the object formats and inspects the named 2D Perlin functions for packed
 floating-point multiplication. It also checks ARM64 objects for references
 to the x86 Perlin kernel or the wide module.
 
-The [warp results](warps-targets.json), [earlier packet results](streaming-targets.json)
+The [portable4 and grid results](portable-grid-targets.json),
+[warp results](warps-targets.json), [earlier packet results](streaming-targets.json)
 and [original results](target-evidence.json) cover Agni 0.9.0 compilation
 and object inspection with LLVM 23.1.1. Cross-target objects are neither
 linked nor run. Instruction

@@ -6,6 +6,28 @@ point at each frequency. The [packet implementation](../src/support.agni)
 comes from [one width template](../tools/support.py). The [scalar
 implementation](../src/generators.agni) remains the numerical reference.
 
+## Portable four-lane execution
+
+Preparation already recognizes an untransformed vector displacement
+applied to Perlin, simplex, continuous simplex, value or SuperSimplex.
+For these plans, [portable4](../src/batches.agni) loads the active
+coordinate arrays, evaluates the vector once per layer and samples
+the source at the displaced point. The loop keeps four coordinate
+registers plus local intermediates. It avoids walking the graph
+instruction list for each packet. Other graphs retain the full schedule.
+
+Frequency and feature scale are applied with separate roundings.
+Displacement components see the same coordinates at the start of a
+layer. Seeds advance by four per layer with wrapping arithmetic.
+The final partial packet repeats its last valid point and writes
+only the requested elements.
+
+[Position checks](../src/bulk.agni) accept a four-point group only
+when every active coordinate is within the prepared bound. A failed
+comparison, including one involving NaN, restarts scalar checking at
+that group's first point. This preserves point and axis error order.
+All validation completes before writing to the caller's buffer.
+
 ## Reusing gradient directions
 
 For a grid packet, let each lane's base code be the seed plus the
@@ -22,11 +44,31 @@ order. Components accumulate in increasing corner-mask order. This
 takes two batches of direction calculations in 4D instead of sixteen.
 The actual cost includes the comparison, broadcasts and interpolation.
 
-For different base codes the AVX2 kernel evaluates each direction per
-sample. It exposes four independent XY calculations to the compiler.
-The code keeps the square root and division for normalization. Only
-validated finite coordinates reach the hardware floor operations.
-Portable4 and the sixteen-lane implementation retain their vector floor.
+When two lattice codes occur in a 3D or 4D AVX2 packet, the kernel
+checks every lane against the first and last codes. If these cover
+the packet, each half of the vector holds four XY corners from one
+code. A lane selects corner j or j + 4 using its original code.
+This takes four batches of direction calculations in 4D. A third
+code or an interior outlier between equal endpoints takes the
+general path.
+
+When all four portable4 codes match, one packet holds the four XY
+corners of each plane. Other portable4 packets and the remaining
+AVX2 cases compute the directions independently for each point.
+They expose the four XY calculations to the compiler while retaining
+the original interpolation order.
+
+### Normalization
+
+The direction components before normalization are odd integers. Halving
+them gives nonzero half-integers between −127.5 and 127.5. The squared
+length is a multiple of 1/4 at most 65,025. Its squares and every partial
+sum fit exactly in binary32. The kernel can therefore compute the XY
+and ZW squared lengths independently and add them before taking the
+square root. Halving the inputs halves the length and doubles its
+reciprocal. These power-of-two scalings stay within the normal range
+and commute with rounding. The implementation retains square root and
+division for each distinct direction it evaluates.
 
 ## SuperSimplex neighbor selection
 
@@ -109,5 +151,6 @@ updated coordinates.
 mixed codes, layer modes and tails. [Support regression tests](../tests/support_review.agni)
 exercise tied ranks, both signs of subset steps, the lifted-root cutoff,
 the actual support boundary, component outputs and guard values.
-See the [measurement report](../bench/results/warps/README.md) for
-observed costs and limitations.
+See the [portable4 and gradient-grid results](../bench/results/portable-grid/README.md)
+and [earlier SuperSimplex results](../bench/results/warps/README.md)
+for observed costs and limitations.

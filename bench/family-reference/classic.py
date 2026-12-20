@@ -25,7 +25,14 @@ WARPS = ("super_simplex",) + tuple(
 )
 # All seven shapes of the three families flagged by the warp recheck.
 RECHECK = ("super_outer_warp", "super_outer_progressive", "gradient_grid_progressive")
-SUITES = {"classic": FAMILIES, "warps": WARPS, "recheck": RECHECK}
+VECTOR = tuple(
+    f"{basis}_{mode}"
+    for basis in ("gradient_grid", "simplex_outer", "simplex_matrix", "super_outer", "super_matrix")
+    for mode in ("warp", "independent", "progressive")
+)
+FLAGGED = ("gradient_grid_progressive", "super_outer_progressive")
+SUITES = {"classic": FAMILIES, "warps": WARPS, "recheck": RECHECK,
+          "vector": VECTOR, "confirmation": VECTOR, "flagged": FLAGGED}
 ROUNDS = 9
 ORDER = ("before", "after", "after", "before", "after", "before", "before", "after")
 
@@ -110,14 +117,20 @@ def main():
     parser.add_argument("--suite", choices=SUITES, default="classic")
     parser.add_argument("--before")
     parser.add_argument("--after")
+    parser.add_argument("--before-report", type=Path,
+                        help="full baseline run when its archive lives in another directory")
     parser.add_argument("--cpu", type=int, default=6)
     args = parser.parse_args()
     folder = args.directory
     families = SUITES[args.suite]
+    if families in (VECTOR, FLAGGED) and args.agni and not (args.before and args.after):
+        parser.error("specify --before and --after for a new vector or flagged run")
     before = args.before or ("d450828" if args.suite == "classic" else "424cfb0")
     after = args.after or ("1398527" if args.suite == "classic" else "1e651ed")
-    reports = [json.loads((folder / name).read_bytes())
-               for name in ("before.json", "comparison.json")]
+    baseline = args.before_report or folder / "before.json"
+    reports = [json.loads(path.read_bytes()) for path in (baseline, folder / "comparison.json")]
+    if reports[0]["agni_sha256"] != reports[1]["agni_sha256"]:
+        raise ValueError("Compiler changed across builds")
     if reports[0]["grain_preflight_by_pass"] != reports[1]["grain_preflight_by_pass"]:
         raise ValueError("Preflight changed across builds")
     expected = {key(row): row["digest"] for row in reports[0]["grain_preflight_by_pass"][0]

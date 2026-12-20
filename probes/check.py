@@ -96,7 +96,11 @@ def inspect_symbol(cdb, offset, size, name):
     # procedure size from this build's debug symbols.
     body = f"u grain_probe+{offset:#x} grain_probe+{offset + size - 1:#x}"
     log = run(cdb, "-y", ".", "-lines", "-c", f"{body}; q", IMAGE.name, cwd=IMAGE.parent)
-    source = re.search(r"^grain_probe!\w+ \[.*[\\/](\w+)\.agni @ \d+\]:", log, re.M)
+    # CDB sometimes prints an inlined intrinsic before its enclosing
+    # procedure. Match the requested procedure's own source record.
+    source = re.search(
+        rf"^(?:grain_probe![^\r\n]*? \[inlined in )?grain_probe!{re.escape(name)} "
+        r"\[[^\]\r\n]*[\\/](\w+)\.agni @ \d+\]\]*:", log, re.M)
     if source is None:
         raise RuntimeError(f"Missing source location for {name}")
     lo = image_base(log) + offset
@@ -146,6 +150,7 @@ def codegen(cdb):
         "packed", "periodic", "sine_grid", "warp", "fractal", "noise",
         "apply8", "scan8", "smooth8", "vector8", "lattice8",
         "norm", "sine", "sine4", "power4", "cells", "neighbors8", "corner8", "roots8",
+        "grid4", "valid_prefix4", "warp4", "shared_planes4", "shared_planes8", "shared_cube",
         "perlin3x8", "fractal3x8", "plane8", "run_octaves", "sparse_plane",
     }
     report = {}
@@ -162,7 +167,8 @@ def codegen(cdb):
     baseline = {"bulk::fill", "cpu::block4", "cpu::fractal2x4", "kernel::perlin2",
                 "schedule4::execute", "schedule::execute"}
     required = baseline | {"plane::grid", "volume::grid", "bulk::grid8",
-                           "schedule8::execute", "bulk::valid_prefix"}
+                           "schedule8::execute", "bulk::valid_prefix", "bulk::valid_prefix4",
+                           "support::shared_planes4", "support::shared_planes8"}
     if not any(key.startswith("simplex::") for key in report):
         raise RuntimeError("Missing simplex disassembly")
     if missing := required.difference(report):
