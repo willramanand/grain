@@ -253,7 +253,15 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
         try check_cloud(&plane, &scalar, x[..FULL], y[..FULL], -1729);
         if (shape == 0) {
             try check_cloud(&plane, &scalar, x[..FULL - 1], y[..FULL - 1], 0);
-            // A distant scalar tail must not index a table for full groups.
+            // A tail with nonzero displacement must not use gradient indices
+            // from the compact rectangle covering only the full groups.
+            x[FULL] = 128.25 * size;
+            y[FULL] = -128.25 * size;
+            for (tail in 1..(POINTS - FULL + 1)) {
+                let end = FULL + tail;
+                try check_cloud(&plane, &scalar, x[..end], y[..end], 0);
+                try check_cloud(&plane, &scalar, x[..end], y[..end], -1729);
+            }
             x[FULL] = plane.describe().input_limit;
             y[FULL] = -plane.describe().input_limit;
             try check_cloud(&plane, &scalar, &x, &y, 2147483647);

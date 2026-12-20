@@ -375,6 +375,30 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
         for (xx in 0..((g.x.count + side - 1) / side)) {
             let x0 = xx * side;
             let x1 = (x0 + side).min(g.x.count);
+            let width = x1 - x0;
+            let groups = width / 8;
+            let tail = width % 8;
+            var cache: Columns = [f32x8.splat(0.0); TILE_GROUPS];
+            // For a narrow strip, keep x fixed and fill lanes down y.
+            // columns() duplicates the last active row in a partial packet.
+            let height = y1 - y0;
+            let packets = (height + 7) / 8;
+            if (width < 8 && width * packets < height) {
+                columns(&mut cache, g.y, y0, y1, scale);
+                for (i in x0..x1) {
+                    let x = f32x8.splat(g.x.at(i) * scale);
+                    for (group in 0..packets) {
+                        var v = f32x8.splat(0.0);
+                        block2(&x, &cache[group], seed, &mut v);
+                        include(&mut lo, &mut hi, &v);
+                        let top = y0 + group * 8;
+                        for (lane in 0..(y1 - top).min(8)) {
+                            out[(top + lane) * g.x.count + i] = v[lane];
+                        }
+                    }
+                }
+                continue;
+            }
             let p = start2(g.x.at(x0) * scale, g.y.at(y0) * scale);
             let q = start2(g.x.at(x1 - 1) * scale, g.y.at(y1 - 1) * scale);
             let cached = x1 - x0 >= 8 && fits(p, q);
@@ -383,10 +407,6 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
             if (cached) {
                 table2(p, seed, &mut table);
             }
-            let width = x1 - x0;
-            let groups = width / 8;
-            let tail = width % 8;
-            var cache: Columns = [f32x8.splat(0.0); TILE_GROUPS];
             columns(&mut cache, g.x, x0, x1, scale);
             for (row_index in y0..y1) {
                 let y = f32x8.splat(g.y.at(row_index) * scale);
@@ -565,6 +585,34 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
             for (xx in 0..((g.x.count + side - 1) / side)) {
                 let x0 = xx * side;
                 let x1 = (x0 + side).min(g.x.count);
+                let width = x1 - x0;
+                let groups = width / 8;
+                let tail = width % 8;
+                var cache: Columns = [f32x8.splat(0.0); TILE_GROUPS];
+                // For a narrow strip, keep x fixed and fill lanes down y.
+                // columns() duplicates the last active row in a partial packet.
+                let height = y1 - y0;
+                let packets = (height + 7) / 8;
+                if (width < 8 && width * packets < height) {
+                    columns(&mut cache, g.y, y0, y1, scale);
+                    for (depth in z0..z1) {
+                        let z = f32x8.splat(g.z.at(depth) * scale);
+                        for (i in x0..x1) {
+                            let x = f32x8.splat(g.x.at(i) * scale);
+                            for (group in 0..packets) {
+                                var v = f32x8.splat(0.0);
+                                block3(&x, &cache[group], &z, seed, &mut v);
+                                include(&mut lo, &mut hi, &v);
+                                let top = y0 + group * 8;
+                                let offset = top + depth * g.y.count;
+                                for (lane in 0..(y1 - top).min(8)) {
+                                    out[(offset + lane) * g.x.count + i] = v[lane];
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let p = start3(
                     g.x.at(x0) * scale,
                     g.y.at(y0) * scale,
@@ -581,10 +629,6 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 if (cached) {
                     table3(p, seed, &mut table);
                 }
-                let width = x1 - x0;
-                let groups = width / 8;
-                let tail = width % 8;
-                var cache: Columns = [f32x8.splat(0.0); TILE_GROUPS];
                 columns(&mut cache, g.x, x0, x1, scale);
                 for (depth in z0..z1) {
                     let zs = g.z.at(depth) * scale;
@@ -708,7 +752,7 @@ fn position_table2(
     return width;
 }
 
-/// Evaluate validated 2D positions in input order. Hash the scalar tail directly.
+/// Evaluate validated 2D positions in input order. Overlap the last packet for an incomplete group.
 @codegen::target_feature("avx2")
 pub(pkg) fn positions2(
     out: SliceMut<f32>,
@@ -720,7 +764,7 @@ pub(pkg) fn positions2(
 ): Range {
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
-    let groups = out.len() / 8;
+    let groups: usize = if (out.len() >= 8) { (out.len() + 7) / 8 } else { 0 };
     var bias: u32 = 0;
     var table = u32x8.splat(0);
     var pitch: u32 = 0;
@@ -728,11 +772,12 @@ pub(pkg) fn positions2(
         pitch = position_table2(&rectangle, scale, seed, &mut bias, &mut table);
     }
     for (group in 0..groups) {
-        let index = group * 8;
+        let index = (group * 8).min(out.len() - 8);
         let x = f32x8.load(xs, index) * scale;
         let y = f32x8.load(ys, index) * scale;
         var values = f32x8.splat(0.0);
-        if (pitch > 0) {
+        // scan2 bounds cover only disjoint full groups. Hash an overlapping tail directly.
+        if (pitch > 0 && group < out.len() / 8) {
             evaluate2(.nibbles, pitch, &table, bias, &x, &y, &mut values);
         } else {
             block2(&x, &y, seed, &mut values);
@@ -741,7 +786,7 @@ pub(pkg) fn positions2(
         include(&mut lo, &mut hi, &values);
     }
     var span = Range { min: lo.reduce_min(), max: hi.reduce_max() };
-    for (i in (groups * 8)..out.len()) {
+    for (i in (groups * 8).min(out.len())..out.len()) {
         let value = kernel::simplex2(xs[i] * scale, ys[i] * scale, seed);
         out[i] = value;
         span.include(value);
@@ -761,9 +806,9 @@ pub(pkg) fn positions3(
 ): Range {
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
-    let groups = out.len() / 8;
+    let groups: usize = if (out.len() >= 8) { (out.len() + 7) / 8 } else { 0 };
     for (group in 0..groups) {
-        let index = group * 8;
+        let index = (group * 8).min(out.len() - 8);
         let x = f32x8.load(xs, index) * scale;
         let y = f32x8.load(ys, index) * scale;
         let z = f32x8.load(zs, index) * scale;
@@ -773,7 +818,7 @@ pub(pkg) fn positions3(
         include(&mut lo, &mut hi, &values);
     }
     var span = Range { min: lo.reduce_min(), max: hi.reduce_max() };
-    for (i in (groups * 8)..out.len()) {
+    for (i in (groups * 8).min(out.len())..out.len()) {
         let value = kernel::simplex3(
             xs[i] * scale,
             ys[i] * scale,

@@ -121,12 +121,11 @@ pub(pkg) fn fill(
 // validation at that group's start to preserve the first offending axis.
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
-fn valid_prefix(
+fn valid_prefix<const D: usize>(
     xs: Slice<f32>,
     ys: Slice<f32>,
     zs: Slice<f32>,
     ws: Slice<f32>,
-    dimensions: usize,
     limit: f32
 ): usize {
     let bound = f32x8.splat(limit);
@@ -134,9 +133,9 @@ fn valid_prefix(
     while (index + 8 <= xs.len()) {
         let x = f32x8.load(xs, index).abs().lanes_le(bound);
         let y = f32x8.load(ys, index).abs().lanes_le(bound);
-        if (dimensions >= 3) {
+        if (D >= 3) {
             let z = f32x8.load(zs, index).abs().lanes_le(bound);
-            if (dimensions == 4) {
+            if (D == 4) {
                 let w = f32x8.load(ws, index).abs().lanes_le(bound);
                 if (!(x & y & z & w).all()) {
                     break;
@@ -152,7 +151,7 @@ fn valid_prefix(
     return index;
 }
 
-/// Return the number of complete validated packets before the first suspect point.
+/// Return the number of points validated in complete packets.
 pub(pkg) fn checked_points(
     p: &Plan,
     xs: Slice<f32>,
@@ -162,14 +161,7 @@ pub(pkg) fn checked_points(
 ): usize {
     @target::arch("x86_64") {
         if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
-            return valid_prefix(
-                xs,
-                ys,
-                zs,
-                ws,
-                p.info.dimensions,
-                p.info.input_limit
-            );
+            return valid_prefix<4>(xs, ys, zs, ws, p.info.input_limit);
         }
     }
     return 0;
@@ -224,7 +216,11 @@ pub(pkg) fn positions(
                     simplex::positions2(out, xs, ys, bounds, p.base.scales[0], seed)
                 );
             }
-            checked = valid_prefix(xs, ys, zs, xs, p.info.dimensions, limit);
+            if (p.info.dimensions == 2) {
+                checked = valid_prefix<2>(xs, ys, zs, xs, limit);
+            } else {
+                checked = valid_prefix<3>(xs, ys, zs, xs, limit);
+            }
         }
     }
     try check_tail(p, xs, ys, zs, checked);
@@ -468,6 +464,13 @@ fn positions8(
     var hi = -lo;
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
+    // Select the octave loop once, outside the point loop. Invoking
+    // the general evaluator for every packet spills the octave inputs.
+    let layers = match p.info.kind {
+        .fractal => true,
+        _ => false,
+    };
+    let plane = p.info.dimensions == 2;
     while (index < out.len() && out.len() >= 8) {
         // Re-evaluate the last complete packet for a short tail. No
         // read extends past the validated slices.
@@ -476,7 +479,13 @@ fn positions8(
         let y = f32x8.load(ys, index);
         let z = f32x8.load(zs, index);
         var values = f32x8.splat(0.0);
-        evaluate8(p, &x, &y, &z, seed, &mut values);
+        if (layers && plane) {
+            cpu::fractal2x8(&p.base, &x, &y, seed, &mut values);
+        } else if (layers) {
+            cpu::fractal3x8(&p.base, &x, &y, &z, seed, &mut values);
+        } else {
+            evaluate8(p, &x, &y, &z, seed, &mut values);
+        }
         values.store(out[..], index);
         lo = values.lanes_lt(lo).select(values, lo);
         hi = values.lanes_gt(hi).select(values, hi);

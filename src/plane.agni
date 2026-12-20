@@ -142,6 +142,10 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
+    let fused = match p.info.kind {
+        .fused => true,
+        _ => false,
+    };
     var row: usize = 0;
     while (row < grid.y.count) {
         let height = (grid.y.count - row).min(HEIGHT);
@@ -155,7 +159,7 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
         while (column < grid.x.count) {
             let width = (grid.x.count - column).min(8);
             // A single remaining column can use eight rows per group.
-            if (width == 1 && height >= 8 && p.info.kind != .fused) {
+            if (width == 1 && height >= 8 && !fused) {
                 let x = f32x8.splat(grid.x.at(column));
                 var r: usize = 0;
                 while (r < height) {
@@ -180,7 +184,7 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
             let xs = (first + lanes.min(f32x8.splat(last))) * grid.x.step + grid.x.offset;
             var values: Strip = [f32x8.splat(0.0); HEIGHT];
             branch(&p.base, &xs, &y, seed, &mut values);
-            if (p.info.kind == .fused) {
+            if (fused) {
                 combine(p, &xs, &y, seed, &mut values);
             }
             for (r in 0..height) {
