@@ -1,5 +1,7 @@
 # Agni compiler and capability ledger
 
+See [revision 2 target support](target-support.md) for the six object targets, ARM64 dispatch and forced AVX-512. Measurements and limitations below describe the original implementation.
+
 ## Pin and reproduction
 
 Tested on Windows 11 Pro 10.0.26300, Intel Core i9-13900K, 32 logical

@@ -8,7 +8,7 @@ let saved = try grain::decode(bytes.as_slice());
 let field = try saved.prepare2(.auto);
 ```
 
-See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimension()`, `numerical_profile()`, `prepare2`, `prepare3` and `encode()`. Choosing a different backend does not change the saved profile. A dimension mismatch is an error.
+See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimension()`, `numerical_profile()`, `prepare2`, `prepare3`, `prepare4` and `encode()`. Choosing a different backend does not change the saved profile. A dimension mismatch is an error.
 
 ## Native revision 1
 
@@ -41,7 +41,47 @@ Each **44-byte node** starts at `32 + 44 * (id - 1)`. IDs start at one. Words 0,
 
 Domain zero is the original point. Other domain inputs must identify a prior transform. Scalar inputs must identify prior value nodes. Self-references, forward references, unused nodes and a domain result are rejected. Topological order makes cycles impossible. `invalid_graph` reports the offending node and reference. The decoder checks length, revisions and count before allocating the bounded node list. A valid record occupies 76 to 11,296 bytes. The caller handles file size limits before reading an entire untrusted file.
 
-## Execution
+## Native revision 2
+
+The encoder selects revision 2 for any 4D graph or any graph containing at least one operation beyond tag 12. A 2D or 3D graph containing only original operations must use revision 1. Schema, generator and coordinate words at offsets 4, 8 and 12 all equal 2. A mixed header is invalid. Dimension at 16 is 2, 3 or 4. Profile, count and result have the same meanings as before.
+
+A record is **56 bytes**. The first eleven words retain the revision 1 layout. Words 11 and 12 are references C and D. Word 13 holds an i32 in two's complement. The maximum file is 14,368 bytes, including the header. All references use one-based IDs, with zero for an absent operand or original domain. Unused float words are positive zero. Unused fractal settings are one octave, gain 0.5, lacunarity 2, normalized true. Missing integer controls default to zero. The [decoder](../src/codec.agni) and [graph validator](../src/program.agni) check the record and the expanded graph before returning a recipe.
+
+| Tags in order | Operators | Inputs and controls |
+| --- | --- | --- |
+| 1–12 | Original operations | As above. Uniform scale also scales w, whose translation is zero. |
+| 13–18 | Value, white, checkerboard, sine, continuous simplex, SuperSimplex | A domain, p size |
+| 19–21 | Cellular value, distance, lookup | A domain for 19–20 or lookup field for 21. p size, q jitter, integer metric plus eight times distance mode |
+| 22–23 | Gradient, point distance | A domain, p–s weights or center, integer metric for 23 |
+| 24–27 | Subtract, divide, modulus, power | A and B values |
+| 28–29 | Smooth min, smooth max | A and B values, p radius |
+| 30 | Blend | A and B endpoints, C weight |
+| 31–32 | Absolute, signed square root | A value |
+| 33–34 | Terrace, ping-pong | A value, p step or frequency, q smoothing for 33 |
+| 35–36 | Axis scale, axis offset | A field, p–s axis coefficients |
+| 37–38 | Rotate, seed offset | A field, integer plane and p radians for 37 or integer increment for 38 |
+| 39–40 | Field fBm, field ridged | A field, optional B gain and C strength, p strength when C is absent, octave settings |
+| 41–43 | Single, progressive, independent warps | A field, B displacement, p amplitude, octave settings for 42–43 |
+| 44 | Displace | A field, B–D simultaneous x, y, z offsets |
+| 45–46 | Cache, affine domain | A field, p scale and q–s offsets for 46 |
+| 47–50 | Add dimension, remove dimension, integer power, dynamic offset | A field, B coordinate for 47 or offset for 50, integer axis for 48 or 50, exponent for 49 |
+| 51–53 | Ranked value, distance, lookup | A grid jitter, B size jitter, C exponent, D lookup field for 53, p size, integer ranked selector |
+| 54 | Minkowski distance | A exponent, p–s center |
+| 55 | Dynamic terrace | A field, B smoothing, p step |
+| 56–57 | Dynamic smooth min, smooth max | A and B fields, C radius |
+| 58–60 | Dynamic single, progressive, independent warps | A field, B displacement, C amplitude, p–s axis multipliers. D gain and octave settings for 59–60 |
+| 61 | Improve plane | A field, integer 0 for XY or 1 for XZ |
+| 62 | Vector basis | A domain, p size, integer basis |
+| 63 | Fade curve | A field, integer 0 linear, 1 Hermite or 2 quintic |
+| 64 | Normalize fade | A control, B and C endpoints. Equal endpoints give 0.5 |
+| 65 | Component vector | A–D simultaneous x, y, z, w fields |
+| 66 | Weighted warp | A must reference tag 59 or 60, B strength |
+
+Axis numbers are x, y, z, w from zero. Rotation planes are XY, XZ, YZ, XW, YW and ZW from zero. Vector bases are gradient grid, simplex matrix, simplex outer product, SuperSimplex matrix and SuperSimplex outer product from zero. Metrics in order are Euclidean, squared Euclidean, Manhattan, hybrid, max-axis and Minkowski. Distance modes in order are first operand, second operand, absolute difference, sum, product and ratio. Value and lookup use mode zero. The ranked selector is `metric + 8*mode + 64*firstRank + 256*secondRank`. Ranks are zero-based through three. For value and lookup, secondRank must be one. Ratios cannot select rank zero as denominator.
+
+See the [field guide](fields.md) for operations, validation, the expanded schedule and its workspace. [Studio interoperability tests](../tools/studio/interop.test.mjs) construct records outside the library and check native preparation. Base64 in Studio encodes these same bytes. FastNoise2 node strings use their own format.
+
+## Revision 1 execution
 
 The [builder](../src/recipe.agni) interns identical nodes during composition. Its equality key includes both input references, every float bit and the fractal settings. All nodes in one plan use the same dimension, seed context, profile and revision. Applying a transform prepends a domain to every affected leaf. A shifted copy cannot erroneously share the original evaluation.
 

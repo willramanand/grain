@@ -1,0 +1,158 @@
+{
+  "measured": "cc26ca08111c7089bd277d5b6a9287bc4a886a307d72adaed90e68592d643e95",
+  "replay": "7405ec61feffd5701a8d9d94a5ea42fab299c6f7a3bc117370d5aa8ba2bdab08",
+  "compiler": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+  "source_sha256": {
+    "src\\batches.agni": "39dd8a5a7c80fd91470fe5b54a104ee6c3766b400052da8bc6fbdfbf56c20a8c",
+    "src\\bulk.agni": "9dac3e334494c5af6ad83921f91beb9c24f1669a05658d48c7147f5eb7ff4efd",
+    "src\\codec.agni": "f57d3fe8918c3539ae335e690533f822329c15c459f0f990526791268d7af451",
+    "src\\cpu.agni": "a1961b5f28f67b72a90b8313d0d5233601e7bae867895c28ef684a9df294b3e9",
+    "src\\domain.agni": "9e5f8edd08331a9c0aa40023fdd6262e391010417e981698a8754eb1d0088302",
+    "src\\evaluate.agni": "e1b199491341ff47df75abf47a6f29e7a1ed4ee68918af1ea2a27829eeab0a90",
+    "src\\generator_vectors.agni": "e41d4880f4162f2cfbd57648d01d75fd2552fd54f222d99dd41eb0f9dc28434a",
+    "src\\generators.agni": "afcc845a2c9e12e142b42689f2fe27903282ba8c8712bc87cb55778bed752549",
+    "src\\kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+    "src\\lib.agni": "df39fb4cb8d3c6b9b58d7020a28ad3dd5ac3bd7cd179c1f711646aa649bcc291",
+    "src\\limits.agni": "546408b060ee95072f81a6a13f12a8768706db9d0dea992f96653ee307ac68c5",
+    "src\\packets.agni": "58e27b1b2271d2607fa59ee476e10aba7b3e8718fb28e456cc22c34e7359dab4",
+    "src\\plan.agni": "c2e098f78d2e2db3cf27f1473fc808c765929f77aaa41905d7337c628ed91353",
+    "src\\plane.agni": "daba09f1bf1570684d28d9d91381e8d182d3caaa0d8f1f8b276beac723374689",
+    "src\\program.agni": "583ab48456a16078e7765237fc9719ed25e66df21caa7b125a98a2a4e0146bb3",
+    "src\\recipe.agni": "ff0826936f618052875101a635703df3510792278e8d722ebc8c8919bf6ec46c",
+    "src\\schedule.agni": "f7dc3b756cf0696779b8a3829775e153f619fcada69855163053897585b5807c",
+    "src\\schedule4.agni": "4db5ecfae8dabe0b902606bd9f43232af554f50d3c6b4ddeff3ee37ac4a691ab",
+    "src\\schedule8.agni": "e55c7af36b05219158a6d0814e701b5517be27fdb8b9a2ed82fed247b06dc1dd",
+    "src\\simplex.agni": "c8c145bc6be59c9836dc5d6e4dc7c67a71d292f6b6e6d7977898e22739d48174",
+    "src\\tiles.agni": "e96755a70117320e3f8c5f2a8f07ef71d86f6c35bf6e1c02624e60c9d1af4af0",
+    "src\\volume.agni": "d9626afb18e5bfb6c86cf16d4dc22d3457aa5afca98a2aac97bc9b4710d78090",
+    "src\\wide.agni": "7de1797b5941bb94b3efd222cd1c328a778bf64c9255fb49b3840c1eade15a84",
+    "bench\\candidate\\src\\main.agni": "35c42f83dae41aacf944b8358601d01280f26bdc333e8c9d91034f3f4c5f0c5c"
+  },
+  "files_with_different_bytes": [
+    "src\\batches.agni",
+    "src\\bulk.agni",
+    "src\\codec.agni",
+    "src\\cpu.agni",
+    "src\\domain.agni",
+    "src\\evaluate.agni",
+    "src\\generator_vectors.agni",
+    "src\\generators.agni",
+    "src\\kernel.agni",
+    "src\\lib.agni",
+    "src\\limits.agni",
+    "src\\packets.agni",
+    "src\\plan.agni",
+    "src\\plane.agni",
+    "src\\program.agni",
+    "src\\recipe.agni",
+    "src\\schedule.agni",
+    "src\\schedule4.agni",
+    "src\\schedule8.agni",
+    "src\\simplex.agni",
+    "src\\tiles.agni",
+    "src\\volume.agni",
+    "src\\wide.agni",
+    "bench\\candidate\\src\\main.agni"
+  ],
+  "cases": {
+    "P2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "P3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "R3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "T2": {
+      "samples_per_path": 768,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "H2": {
+      "samples_per_path": 867,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "C3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "B2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    }
+  }
+}

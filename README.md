@@ -1,8 +1,19 @@
 # Grain
 
-Grain evaluates procedural noise in native Agni. Prepare a field once, inspect a point, then fill a caller-owned tile, volume or set of positions. The package under [src](src) has no external runtime or benchmark dependency.
+Grain is a procedural noise library for Agni. Build a field from generators, transforms and operators. Prepare it once, then sample points, grids, positions or repeating textures in caller-owned memory. The [native library](src) has no external runtime or benchmark dependency.
 
-**Tested on Agni 0.9.0, Windows x64.** On a Core i9-13900K with both runners pinned to logical CPU 6, all ten FastNoise2 uniform-grid timing limits passed in both fast sessions. The two libraries produce different fields. See the [performance report](bench/results/adaptive/README.md), [tested matrix](docs/delivery.md) and [numerical limits](docs/numerics-v1.md).
+**Start with the [field guide](docs/fields.md) or [open Grain Studio](tools/studio/README.md).** Studio edits graphs, renders 2D slices and 3D volumes, profiles individual nodes and exports Grain recipes. It uses the same Agni sampler as application code.
+
+| What you need | Where to look |
+| --- | --- |
+| Continuous simplex, SuperSimplex, value, white, cellular and distance fields | [Choose a generator](docs/fields.md#choose-a-source) |
+| Fractals over arbitrary graphs, animated coordinates and vector warps | [Layer and transform fields](docs/fields.md#layers-and-vector-fields) |
+| Repeating textures, RGBA8 and 4D grids | [Run a texture example](docs/fields.md#a-repeating-terrain-texture) |
+| Binary recipes and compatibility | [Read the wire format](docs/recipes.md) |
+| Native C or foreign language access | [Build a shared library](bindings/native/README.md) · [Use the sampler from Python](tools/studio/README.md#use-from-another-process) |
+| Target support and performance | [CPU dispatch](docs/target-support.md) · [Measured workloads](bench/results/parity/README.md) · [Verification](docs/parity-review.md) |
+
+Grain uses its own gradients, seeds, numerical conventions and recipe format. It targets FastNoise2 feature coverage. The comparison measures equivalent workloads with different output fields. On the recorded Windows x64 host the original ten grid gates passed in both automatic sessions. Grain took less time in 4 of 273 smaller matched cases on the final run. [Explore measurements offline](bench/results/parity/families.html) or [read the tables and caveats](bench/results/parity/README.md).
 
 ## Run a first tile
 
@@ -50,12 +61,12 @@ fn main(): i32 {
 
 | Operation | Semantics |
 | --- | --- |
-| `perlin(size)`, `simplex(size)` | Gradient fields in two or three dimensions. Larger finite positive sizes broaden features. The reflected 3D simplex variant has [small jumps at certain boundaries](docs/numerics-v1.md). |
+| `perlin(size)`, `simplex(size)` | Gradient fields in two through four dimensions. Larger finite positive sizes broaden features. The reflected 3D simplex variant has [small jumps at certain boundaries](docs/numerics-v1.md). |
 | `fbm(size, settings)`, `ridged(size, settings)` | Perlin octaves. Set `octaves` to 1–16. Defaults are `gain: 0.5`, `lacunarity: 2.0` and `normalized: true`. Valid gain is 0–1 and lacunarity 1–4. |
 | `constant(value)`, `add`, `mul`, `min`, `max` | Combine finite scalar outputs pointwise. Binary methods take the other noise by shared reference. |
 | `clamp(low, high)`, `remap(low, high, start, end)` | Clamp explicitly or extrapolate an affine map. A remap requires distinct source endpoints. |
 | `transform({scale: 2.0, x: 3.5})` | Scale every input coordinate, then add the offsets. Omitted offsets are zero. |
-| `prepare2({})`, `prepare3({})` | Validate and snapshot the recipe. The default profile is `.strict` with automatic bulk backend selection. |
+| `prepare2({})`, `prepare3({})`, `prepare4({})` | Validate and snapshot the recipe. The default profile is `.strict` with automatic bulk backend selection. |
 | `describe()` | Read the resolved backend, lane count, required feature, plan kind, input and output bounds, evaluation count and scratch requirements. |
 
 The [showcase](examples/showcase/src/main.agni) includes a signed mask with a fused evaluation path. The same shape works with other valid sizes and octave settings.
@@ -71,21 +82,22 @@ let field = try terrain.prepare2({ profile: .fast });
 
 ## Sampling rules
 
-- `sample` accepts field coordinates and a signed 32-bit seed. `sample_index` accepts a grid and local indices. `fill_grid` writes x first, then y, then z. Derive neighboring tiles from signed global indices. The grid evaluator adds each local index to its integer origin before applying the step and offset.
+- `sample` accepts field coordinates and a signed 32-bit seed. `sample_index` accepts a grid and local indices. `fill_grid` writes x first, then y, z and w when present. Derive neighboring tiles from signed global indices. The grid evaluator adds each local index to its integer origin before applying the step and offset.
 - Each `Axis` has a required `count` and defaults to origin zero, step one and offset zero. The inclusive index limit is ±1,048,576. Positive finite steps and all transformed coordinates must pass the [precision and range checks](docs/numerics-v1.md). Input offsets may be fractional.
-- `fill_positions` takes the output first, then read-only x, y and optional z slices, then the seed. Every slice must have the same length. All input validation precedes writes. Empty fills return an absent `Range`. Other successful fills return `min` and `max`.
-- Both profiles currently use the same arithmetic. `.scalar`, `.portable4` and `.avx2` force a bulk backend. Unsupported requests return an error. General graphs support all three bulk backends. The point method always uses scalar math. A caller may share a plan across workers with separate outputs.
-- There is no implicit seed or mutable global field. Persist the numerical recipe with `encode2` or `encode3` and save the seed and grid separately. See [wire format and plan limits](docs/recipes.md).
+- `fill_positions` takes the output first, then read-only x, y and any z and w slices, then the seed. Every slice must have the same length. All input validation precedes writes. Empty fills return an absent `Range`. Other successful fills return `min` and `max`.
+- Both profiles currently use the same arithmetic. `.scalar`, `.portable4` `.avx2` and `.avx512` force a bulk backend. Unsupported requests return an error. Automatic dispatch chooses AVX2 when available and portable4 otherwise. The point method always uses scalar math. A caller may share a plan across workers with separate outputs.
+- There is no implicit seed or mutable global field. Persist the numerical recipe with `encode2`, `encode3` or `encode4` and save the seed and grid separately. See [wire format and plan limits](docs/recipes.md).
 
 ## Verify or inspect
 
 ```powershell
 python tools/verify.py
-python tools/verify.py --oracle
+python tools/verify.py --oracle --native
 python probes/check.py
+python tools/targets.py --portable16
 ```
 
-The first command runs the offline package checks, strict lint and format checks, documentation validation, tests, sample programs, replay and scorer tests. The full oracle adds NumPy and requires AVX2 on this pin. The probe driver additionally uses the Windows SDK debugger for allocation and instruction evidence. See [compiler notes](docs/compiler.md), [oracle methods](tests/oracle/README.md) and [benchmark reproduction](bench/reference/README.md).
+The first command runs the offline package checks, strict lint and format checks, documentation validation, tests, sample programs, replay and scorer tests. Studio checks require Node.js 18 or newer. The full oracle adds NumPy and requires AVX2 on this pin. The optional native interface tests use CMake and C11. The probe driver additionally uses the Windows SDK debugger for allocation and instruction evidence. See [compiler notes](docs/compiler.md), [original](tests/oracle/README.md) and [extended oracle methods](tests/parity_oracle/README.md) and [benchmark reproduction](bench/reference/README.md).
 
 To inspect the tile, run the showcase in a fresh output directory. It writes `tile.f32`, `tile.pgm`, `tile.binding` and `tile.grain` there. The grayscale preview maps the fixed interval [−1, 1] to [0, 255].
 

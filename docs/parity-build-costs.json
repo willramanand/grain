@@ -1,0 +1,56 @@
+{
+  "source": {
+    "batches.agni": "39dd8a5a7c80fd91470fe5b54a104ee6c3766b400052da8bc6fbdfbf56c20a8c",
+    "bulk.agni": "9dac3e334494c5af6ad83921f91beb9c24f1669a05658d48c7147f5eb7ff4efd",
+    "codec.agni": "f57d3fe8918c3539ae335e690533f822329c15c459f0f990526791268d7af451",
+    "cpu.agni": "a1961b5f28f67b72a90b8313d0d5233601e7bae867895c28ef684a9df294b3e9",
+    "domain.agni": "9e5f8edd08331a9c0aa40023fdd6262e391010417e981698a8754eb1d0088302",
+    "evaluate.agni": "e1b199491341ff47df75abf47a6f29e7a1ed4ee68918af1ea2a27829eeab0a90",
+    "generator_vectors.agni": "e41d4880f4162f2cfbd57648d01d75fd2552fd54f222d99dd41eb0f9dc28434a",
+    "generators.agni": "afcc845a2c9e12e142b42689f2fe27903282ba8c8712bc87cb55778bed752549",
+    "kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+    "lib.agni": "df39fb4cb8d3c6b9b58d7020a28ad3dd5ac3bd7cd179c1f711646aa649bcc291",
+    "limits.agni": "546408b060ee95072f81a6a13f12a8768706db9d0dea992f96653ee307ac68c5",
+    "packets.agni": "58e27b1b2271d2607fa59ee476e10aba7b3e8718fb28e456cc22c34e7359dab4",
+    "plan.agni": "c2e098f78d2e2db3cf27f1473fc808c765929f77aaa41905d7337c628ed91353",
+    "plane.agni": "daba09f1bf1570684d28d9d91381e8d182d3caaa0d8f1f8b276beac723374689",
+    "program.agni": "583ab48456a16078e7765237fc9719ed25e66df21caa7b125a98a2a4e0146bb3",
+    "recipe.agni": "ff0826936f618052875101a635703df3510792278e8d722ebc8c8919bf6ec46c",
+    "schedule.agni": "f7dc3b756cf0696779b8a3829775e153f619fcada69855163053897585b5807c",
+    "schedule4.agni": "4db5ecfae8dabe0b902606bd9f43232af554f50d3c6b4ddeff3ee37ac4a691ab",
+    "schedule8.agni": "e55c7af36b05219158a6d0814e701b5517be27fdb8b9a2ed82fed247b06dc1dd",
+    "simplex.agni": "c8c145bc6be59c9836dc5d6e4dc7c67a71d292f6b6e6d7977898e22739d48174",
+    "tiles.agni": "e96755a70117320e3f8c5f2a8f07ef71d86f6c35bf6e1c02624e60c9d1af4af0",
+    "volume.agni": "d9626afb18e5bfb6c86cf16d4dc22d3457aa5afca98a2aac97bc9b4710d78090",
+    "wide.agni": "7de1797b5941bb94b3efd222cd1c328a778bf64c9255fb49b3840c1eade15a84"
+  },
+  "samples": [
+    {
+      "recipes": 1,
+      "cold_check_ms": 551.86,
+      "release_ms": 1906.94,
+      "warm_ms": 544.59,
+      "executable_bytes": 438784,
+      "private_edit_ms": 1442.89,
+      "signature_and_callers_ms": 1446.33
+    },
+    {
+      "recipes": 10,
+      "cold_check_ms": 610.05,
+      "release_ms": 1585.58,
+      "warm_ms": 577.15,
+      "executable_bytes": 448512,
+      "private_edit_ms": 1198.68,
+      "signature_and_callers_ms": 1121.16
+    },
+    {
+      "recipes": 100,
+      "cold_check_ms": 573.3,
+      "release_ms": 1868.81,
+      "warm_ms": 506.46,
+      "executable_bytes": 567808,
+      "private_edit_ms": 985.44,
+      "signature_and_callers_ms": 1678.5
+    }
+  ]
+}

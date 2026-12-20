@@ -1,4 +1,6 @@
-# Grain implementation and verification
+# Revision 1 implementation and verification
+
+This report covers the adaptive traversal build before revision 2. See the [current verification](parity-review.md) and [field guide](fields.md).
 
 **Both fast sessions passed all ten primary N6 cases on the tested host.** Dense 2D simplex p95 ratios were 0.504 and 0.813 against the 1.35 limit. The [previous build](../bench/results/gradients/README.md) missed that gate in one session. Both B2 runs met the stretch limits. The strict diagnostic passed all ten timing gates. These measurements do not establish a cause for the earlier timing spike. This is an equivalent-work comparison on synthetic uniform grids. See the [per-case tables, raw pairs and manifests](../bench/results/adaptive/README.md) and [implementation review](adaptive-review.md).
 
@@ -80,4 +82,4 @@ P2 regressed from an early 2.578× ratio to 3.168× in A. The code inspection fo
 - `bench/` contains the supplied kit, standalone adapters, measurement scripts, paired records and reports. Upstream source and compiled dependencies stay in private scratch.
 - `tools/`, `docs/` and `README.md` provide setup, checks, cost measurements and documentation. Use `git ls-files` for the complete tracked path list.
 
-All implementation and scratch files are confined to Grain. No game checkout, integration, shared compiler change, registry publication, license choice or version release was part of this work. Larger world coordinates, additional noise families, warps, derivatives, 4D, GPU and external job adapters remain future assignments.
+All implementation and scratch files are confined to Grain. No game checkout, integration, shared compiler change, registry publication, license choice or version release was part of this work. Revision 2 later added more families, warps, 4D and periodic fills.
