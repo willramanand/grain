@@ -37,7 +37,8 @@ The debug and release runs use the default dev and release compilation
 profiles, with release optimization level 2 and `--debug=full` for the
 instrumented consumer's symbols. No global CPU override or FMA requirement
 is used. The [checked-in measurement](../probes/evidence.json) includes
-static instruction counts and the recorded byte requests.
+static instruction counts, recorded byte requests and SHA-256 digests
+of the library and consumer sources with LF line endings.
 
 ## A1–A8 checks
 
@@ -83,30 +84,74 @@ oracle exercises the same kernels through public entry points.
 
 ### Release code generation
 
-CDB resolves public and private symbols from the probe's PDB. The driver
-uses each symbol through the next named function as a static extent and
-excludes alignment traps. Counts include cold branches and may include
-padding. They are specific to this build. YMM stack stores include saved
-intermediates and call arguments. These stores indicate register pressure. They include more than spills.
+The [original ledger](https://github.com/willramanand/grain/blob/c43ecf827be8ff64fd7e2d703a25c098f2fa4c06/docs/compiler.md)
+and [original profile](https://github.com/willramanand/grain/blob/c43ecf827be8ff64fd7e2d703a25c098f2fa4c06/probes/evidence.json)
+record the initial implementation. Its plane and volume loops called the
+generic evaluator per eight outputs. The revised dispatcher chooses the
+grid strategy after validation. The four-lane and scalar paths remain
+available. AVX2 handles shallow non-simplex volumes with the earlier loop.
 
-| Symbol | Static instructions | YMM stores to stack | Finding |
+CDB reads each selected procedure's address and byte length from the
+release PDB. The [driver](../probes/check.py) uses line records to distinguish
+the modules that each define a function named `grid`. It checks that it
+has disassembled the entire procedure. Static counts include cold
+branches and depend on this compiler and build. Stack stores here count
+YMM writes addressed through RSP. They include call arguments and omit
+other addressing modes, so they only indicate register pressure.
+
+| Procedure | Instructions | YMM stack stores | Observation |
 |---|---:|---:|---|
-| fill | 636 | 0 | One feature detection call site, outside the sample loops |
-| grid8 | 419 | 12 | Calls evaluate8 per full block and sample for tails |
-| evaluate8 | 131 | 11 | Branches on dimension and kind per group. The B2 branch makes two fractal calls and one mask call before combining lanes |
-| perlin2 | 229 | 0 | Scalar leaf with checked conversion paths |
-| block4 | 408 | 0 | 20 pmuludq, 22 mulps |
-| block8 | 319 | 5 | 10 vpmulld, 22 vmulps, 2 vcvttps2dq and 2 vroundps |
-| fractal2x4 | 84 | 0 | Loop calls block4 once per octave |
-| fractal2x8 | 84 | 8 | Loop calls block8 once per octave |
+| bulk::fill | 701 | 0 | One feature detection call site, outside the sample loops |
+| plane::grid | 405 | 6 | Fused branch calls two fractal loops and one mask octave |
+| plane::branch | 85 | 0 | One octave call site in a bounded loop |
+| plane::octave | 243 | 7 | 8 vpermd, 9 vpmulld, 1 vcvttps2dq |
+| volume::grid | 1,010 | 58 | Inlined accumulation, 17 vpmulld and 1 vcvttps2dq |
+| simplex::grid | 2,683 | 46 | 3 vpshufb, 16 vpermd and 4 vpsrlvd across the procedure |
+| simplex::evaluate3 | 393 | 13 | 11 vpmulld, 3 vcvttps2dq and no calls |
+| bulk::grid8 | 420 | 12 | Shallow fallback calls evaluate8 for groups and sample for tails |
+| kernel::perlin2 | 229 | 0 | Scalar leaf with checked conversions |
+| cpu::block4 | 408 | 0 | 20 pmuludq, 22 mulps |
+| cpu::block8 | 152 | 0 | 10 vpmulld, 22 vmulps, 2 vcvttps2dq and no calls |
 
-No AVX-family mnemonic appeared in the inspected fill, perlin2, block4
-or fractal2x4 bodies. The guarded path uses packed operations but keeps
-scalar lane checks. In block8 alone, 16 each of jp, ja and jae accompany
-the two eight-lane conversions. Two panic call sites remain. No indirect
-graph calls appeared in the inspected P2 or six-octave path. Different
-octave counts use the same loop. Future profiling should isolate the
-cost of per-group branching and argument spills before adding variants.
+No AVX-family mnemonic appeared in the inspected fill, perlin2, block4 or
+fractal2x4 bodies, and no fused multiply-add appeared in the inspected
+procedures. This is a sample of the image. Static instruction counts alone
+do not measure execution time.
+
+The new AVX2 path uses the pin's `_mm256_cvttps_epi32` after mathematical
+floor. Each converted lane is finite, already integral and below 2²⁴ in
+magnitude by [the coordinate bounds](numerics-v1.md). Signed truncation
+therefore agrees with the scalar conversion. This removes the former
+per-lane float conversion guards from block8. The two planar gradient
+components are selected from eight packed entries by the low three
+mixer bits.
+
+* **2D Perlin and fractals.** For one octave of an eight-column strip,
+  x displacement, x fade and the x contribution to the lattice key stay
+  fixed. While the y floor stays unchanged, all four corners retain their
+  x products and signed y coefficients. Every row evaluates all four dot
+  products and blends. The fused path combines the three completed
+  strips without allocating full branch grids.
+* **3D Perlin and fractals.** At depths of eight or more the analogous
+  loop runs along z. Two faces hold the eight corner gradients until the
+  z floor changes. The dot products can use their constant x/y part and
+  signed z coefficient. The y and z coordinates stay in canonical order.
+* **Simplex.** Each row advances eight integral x indices at a time.
+  Every valid index is exactly representable in binary32. Reapplying
+  step, offset and scale preserves the scalar order of operations.
+  Lanes choose corners independently, including the scalar tie priority.
+  A tile covers at most 64 samples per axis. Positive steps, scale and
+  skew make the skewed coordinates monotone. If the opposite endpoint
+  floors differ by at most two per axis, four vertices per axis suffice
+  including the upper neighbor. Otherwise the loop hashes corners
+  directly. The packed 2D path uses three byte shuffles (vpshufb)
+  to select gradient indices. The packed 3D path selects four-bit
+  gradient codes with four vpermd and vpsrlvd pairs. Three of the
+  permutations read the table from the stack in this build.
+* **Tails.** The two strip paths duplicate the last valid index in
+  otherwise unused lanes. This leaves extrema unchanged. Partial stores
+  write only valid elements. Simplex and the shallow fallback use scalar
+  tails. Every path uses the original layer count and seed order.
 
 ### Candidate-only conversion experiment
 
@@ -123,9 +168,8 @@ release trials of 16,777,216 conversions had median elapsed times of
 16.807 ms checked and 10.642 ms with the bias
 ([raw trials](../probes/simd/conversion.csv)). This isolated loop
 includes input generation and barriers. It gives no field-level speed
-estimate. Production continues to use checked casts because the proof
-has a precondition that needs separate enforcement through skew,
-domain and rounding bounds.
+estimate. The experiment stays separate from the shipped AVX2 conversion.
+The bias method needs the tighter 2²³ bound, including skew and rounding.
 
 ## Allocation observations
 
@@ -137,22 +181,30 @@ events are an independent check and can report nested or duplicated
 requests including debugger effects. Do not add the two series.
 
 * The control requested 16,384 bytes and reallocated to 32,772 bytes.
-* Recipe creation requested 2,408 bytes over ten runtime allocations.
-  Nine preparations requested 8,112 bytes in total, including the B2
-  plan's 1,040-byte request. No preparation reallocation was observed.
+* Recipe creation requested 3,808 bytes over 16 runtime allocations.
+  Thirteen preparations requested 11,648 bytes in total, including
+  1,040 bytes per B2 plan. No preparation reallocation was observed.
   These are cumulative request sizes. Peak and retained memory are unmeasured.
-* The probe reused preallocated arrays of 289 and 102 floats. It made
-  1,000 warm fills per plan using changing seeds. The 17×17 cases were
-  Perlin, simplex, six-octave fBm, B2 and clamped B2. The 17×3×2 cases
-  were Perlin, simplex, four-octave fBm and five-octave ridged. All used
-  fast automatic selection except the strict scalar clamped schedule.
+* The probe reused preallocated arrays of 289 and 816 floats. It made
+  1,000 warm fills per plan and grid using changing seeds. The 17×17
+  cases were Perlin, simplex, six-octave fBm, B2 and clamped B2. The
+  volume cases were Perlin, simplex, four-octave fBm and five-octave
+  ridged. Both raw and normalized sums ran for fBm, ridged and B2.
+  Each volume plan ran at both 16×3×17 and 17×3×2 to cover depth
+  stripes and the shallow fallback. Simplex also ran with x step 16
+  at 17×17 and 17×3×2 to exercise direct corner hashing alongside the
+  unit-step packed tables. All used fast automatic selection except
+  the strict scalar clamped schedule.
 * No runtime allocation, reallocation or observed Windows heap request
-  occurred during the 9,000 warm fills or 1,000 rejected B2 short-output
+  occurred during the 21,000 warm fills or 1,000 rejected B2 short-output
   requests. The 288-float error buffer retained every sentinel. These
   measurements cover the stated calls and configuration only.
-* No caller scratch was required. The scalar schedule uses a local array
-  of 432 bytes for up to eight live slots or 12,336 bytes for a larger
-  plan. This excludes stack frames, spills and caller data.
+* No caller scratch was required. Local AVX2 data arrays occupy
+  1,024 bytes in a planar strip, 3,072 bytes in a fused strip and
+  2,304 bytes in a depth stripe. The scalar schedule uses a local
+  array of 432 bytes for up to eight live slots or 12,336 bytes for
+  a larger plan. These sizes exclude gradient registers, spills,
+  stack frames and caller data.
 
 ## Concurrent execution
 
@@ -166,10 +218,12 @@ The separate [partition diagnostic](../probes/workers/src/main.agni)
 uses one prepared raw F2 field, seed 1337, a 512×512 region and the
 contract origin. The caller prepares independent slab buffers, launches
 workers in descending row order and joins before comparison. Release
-runs with 1, 2, 4 and 32 workers each matched all 262,144 serial outputs
-([observations](../probes/workers.csv)). Each elapsed interval includes
-thread setup and joining. These single observations do not establish a
-scaling curve. To rerun from the root
+runs with 1, 2, 4 and 32 workers each matched all 262,144 serial outputs.
+The [original observations](../probes/workers.csv) predate the strip
+optimizations. The driver reruns the equality checks on the current
+build. Each elapsed interval includes thread setup and joining. These
+single observations do not establish a scaling curve. To rerun from
+the root
 
 ```powershell
 Push-Location probes/workers
