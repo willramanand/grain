@@ -61,20 +61,64 @@ fn direction4<const D: usize>(key: &u32x4, out: &mut f32x4[4]) {
     // binary32 rounding commutes with each power-of-two scaling.
     var word = u32x4.splat(0);
     mix4(key, &mut word);
-    var square = f32x4.splat(0.0);
+    // At most four half-integer squares. Their sum is an exact multiple
+    // of 1/4 below 65536, so the two partial sums can run independently.
+    var xy = f32x4.splat(0.0);
+    var zw = f32x4.splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32x4>(word & 255);
         let x = (octet as f32x4) - 127.5;
         out[i] = x;
-        square += x * x;
+        if (i < 2) {
+            xy += x * x;
+        } else {
+            zw += x * x;
+        }
         word = word >> 8;
     }
-    let scale = f32x4.splat(1.0) / square.sqrt();
+    let scale = f32x4.splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }
 }
 
+// Each group of four lanes contains all XY corners of a lattice
+// cell. Share the normalized directions, keeping weights per point.
+fn shared_planes4<const D: usize>(
+    a: u32,
+    xy: &f32x4[4],
+    weights: &f32x4[4],
+    out: &mut f32x4[4]
+) {
+    let x = PRIME[0];
+    let y = PRIME[1];
+    let keys: u32x4 = [a, a +% x, a +% y, a +% x +% y];
+    let zero = f32x4.splat(0.0);
+    var value: f32x4[4] = [zero; 4];
+    let layers: usize = 1 << (D - 2);
+    for (layer in 0..layers) {
+        var origin = keys;
+        var factors = *xy;
+        for (i in 2..D) {
+            var factor = 1.0 - weights[i];
+            if (((layer >> (i - 2)) & 1) != 0) {
+                origin = origin +% PRIME[i];
+                factor = weights[i];
+            }
+            for (j in 0..4) {
+                factors[j] *= factor;
+            }
+        }
+        var normal: f32x4[4] = [zero; 4];
+        direction4<D>(&origin, &mut normal);
+        for (j in 0..4) {
+            for (i in 0..D) {
+                value[i] += normal[i][j] * factors[j];
+            }
+        }
+    }
+    *out = value;
+}
 fn grid4<const D: usize>(pos: &f32x4[4], seed: i32, out: &mut f32x4[4]) {
     let zero = f32x4.splat(0.0);
     var base = u32x4.splat(seed.cast_unsigned());
@@ -94,6 +138,10 @@ fn grid4<const D: usize>(pos: &f32x4[4], seed: i32, out: &mut f32x4[4]) {
     let a = 1.0 - u;
     let b = 1.0 - v;
     let xy: f32x4[4] = [a * b, u * b, a * v, u * v];
+    if (base.lanes_eq(u32x4.splat(base[0])).all()) {
+        shared_planes4<D>(base[0], &xy, &weights, out);
+        return;
+    }
     let offsets: u32[4] = [0, PRIME[0], PRIME[1], PRIME[0] +% PRIME[1]];
     var value: f32x4[4] = [zero; 4];
     let layers: usize = 1 << (D - 2);
@@ -110,13 +158,25 @@ fn grid4<const D: usize>(pos: &f32x4[4], seed: i32, out: &mut f32x4[4]) {
                 factors[j] *= factor;
             }
         }
-        for (j in 0..4) {
-            let key = origin +% offsets[j];
-            var normal: f32x4[4] = [zero; 4];
-            direction4<D>(&key, &mut normal);
-            for (i in 0..D) {
-                value[i] += normal[i] * factors[j];
-            }
+        var normal0: f32x4[4] = [zero; 4];
+        direction4<D>(&(origin +% offsets[0]), &mut normal0);
+        for (i in 0..D) {
+            value[i] += normal0[i] * factors[0];
+        }
+        var normal1: f32x4[4] = [zero; 4];
+        direction4<D>(&(origin +% offsets[1]), &mut normal1);
+        for (i in 0..D) {
+            value[i] += normal1[i] * factors[1];
+        }
+        var normal2: f32x4[4] = [zero; 4];
+        direction4<D>(&(origin +% offsets[2]), &mut normal2);
+        for (i in 0..D) {
+            value[i] += normal2[i] * factors[2];
+        }
+        var normal3: f32x4[4] = [zero; 4];
+        direction4<D>(&(origin +% offsets[3]), &mut normal3);
+        for (i in 0..D) {
+            value[i] += normal3[i] * factors[3];
         }
     }
     *out = value;
@@ -574,15 +634,22 @@ fn direction8<const D: usize>(key: &u32x8, out: &mut f32x8[4]) {
     // binary32 rounding commutes with each power-of-two scaling.
     var word = u32x8.splat(0);
     mix8(key, &mut word);
-    var square = f32x8.splat(0.0);
+    // At most four half-integer squares. Their sum is an exact multiple
+    // of 1/4 below 65536, so the two partial sums can run independently.
+    var xy = f32x8.splat(0.0);
+    var zw = f32x8.splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32x8>(word & 255);
         let x = (octet as f32x8) - 127.5;
         out[i] = x;
-        square += x * x;
+        if (i < 2) {
+            xy += x * x;
+        } else {
+            zw += x * x;
+        }
         word = word >> 8;
     }
-    let scale = f32x8.splat(1.0) / square.sqrt();
+    let scale = f32x8.splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }
@@ -630,6 +697,74 @@ fn shared_cube<const D: usize>(
     }
     *out = value;
 }
+// Each group of four lanes contains all XY corners of a lattice
+// cell. Share the normalized directions, keeping weights per point.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn shared_planes8<const D: usize>(
+    a: u32,
+    b: u32,
+    select: &u32x8,
+    xy: &f32x8[4],
+    weights: &f32x8[4],
+    out: &mut f32x8[4]
+) {
+    let x = PRIME[0];
+    let y = PRIME[1];
+    let keys: u32x8 = [a, a +% x, a +% y, a +% x +% y, b, b +% x, b +% y, b +% x +% y];
+    let zero = f32x8.splat(0.0);
+    var value: f32x8[4] = [zero; 4];
+    let layers: usize = 1 << (D - 2);
+    for (layer in 0..layers) {
+        var origin = keys;
+        var factors = *xy;
+        for (i in 2..D) {
+            var factor = 1.0 - weights[i];
+            if (((layer >> (i - 2)) & 1) != 0) {
+                origin = origin +% PRIME[i];
+                factor = weights[i];
+            }
+            for (j in 0..4) {
+                factors[j] *= factor;
+            }
+        }
+        var normal: f32x8[4] = [zero; 4];
+        direction8<D>(&origin, &mut normal);
+        let indices0 = memory::bitcast<hw::M256i>(*select +% 0);
+        for (i in 0..D) {
+            let component = hw::_mm256_permutevar8x32_ps(
+                hw::M256.from_repr(normal[i]),
+                indices0
+            ).repr();
+            value[i] += component * factors[0];
+        }
+        let indices1 = memory::bitcast<hw::M256i>(*select +% 1);
+        for (i in 0..D) {
+            let component = hw::_mm256_permutevar8x32_ps(
+                hw::M256.from_repr(normal[i]),
+                indices1
+            ).repr();
+            value[i] += component * factors[1];
+        }
+        let indices2 = memory::bitcast<hw::M256i>(*select +% 2);
+        for (i in 0..D) {
+            let component = hw::_mm256_permutevar8x32_ps(
+                hw::M256.from_repr(normal[i]),
+                indices2
+            ).repr();
+            value[i] += component * factors[2];
+        }
+        let indices3 = memory::bitcast<hw::M256i>(*select +% 3);
+        for (i in 0..D) {
+            let component = hw::_mm256_permutevar8x32_ps(
+                hw::M256.from_repr(normal[i]),
+                indices3
+            ).repr();
+            value[i] += component * factors[3];
+        }
+    }
+    *out = value;
+}
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn grid8<const D: usize>(pos: &f32x8[4], seed: i32, out: &mut f32x8[4]) {
@@ -651,8 +786,16 @@ fn grid8<const D: usize>(pos: &f32x8[4], seed: i32, out: &mut f32x8[4]) {
     let a = 1.0 - u;
     let b = 1.0 - v;
     let xy: f32x8[4] = [a * b, u * b, a * v, u * v];
-    if (D >= 3 && base.lanes_eq(u32x8.splat(base[0])).all()) {
+    let first = base.lanes_eq(u32x8.splat(base[0]));
+    if (D >= 3 && first.all()) {
         shared_cube<D>(base[0], &xy, &weights, out);
+        return;
+    }
+    // For two distinct codes, put their XY corners in opposite halves.
+    // If the endpoints do not cover the packet, take the general path.
+    if (D >= 3 && (first | base.lanes_eq(u32x8.splat(base[7]))).all()) {
+        let select = first.select(u32x8.splat(0), u32x8.splat(4));
+        shared_planes8<D>(base[0], base[7], &select, &xy, &weights, out);
         return;
     }
     let offsets: u32[4] = [0, PRIME[0], PRIME[1], PRIME[0] +% PRIME[1]];
@@ -1170,15 +1313,22 @@ fn direction16<const D: usize>(key: &u32x16, out: &mut f32x16[4]) {
     // binary32 rounding commutes with each power-of-two scaling.
     var word = u32x16.splat(0);
     mix16(key, &mut word);
-    var square = f32x16.splat(0.0);
+    // At most four half-integer squares. Their sum is an exact multiple
+    // of 1/4 below 65536, so the two partial sums can run independently.
+    var xy = f32x16.splat(0.0);
+    var zw = f32x16.splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32x16>(word & 255);
         let x = (octet as f32x16) - 127.5;
         out[i] = x;
-        square += x * x;
+        if (i < 2) {
+            xy += x * x;
+        } else {
+            zw += x * x;
+        }
         word = word >> 8;
     }
-    let scale = f32x16.splat(1.0) / square.sqrt();
+    let scale = f32x16.splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }

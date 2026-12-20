@@ -47,8 +47,22 @@ AVX_INDEX = """var index = u32xN.splat(0);
 
 AVX_GRID_FLOOR = "hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr()"
 
-AVX_CUBE_CALL = """    if (D >= 3 && base.lanes_eq(u32x8.splat(base[0])).all()) {
+PLANE_CALL = """    if (base.lanes_eq(u32x4.splat(base[0])).all()) {
+        shared_planes4<D>(base[0], &xy, &weights, out);
+        return;
+    }
+"""
+
+AVX_CUBE_CALL = """    let first = base.lanes_eq(u32x8.splat(base[0]));
+    if (D >= 3 && first.all()) {
         shared_cube<D>(base[0],&xy,&weights,out);
+        return;
+    }
+    // For two distinct codes, put their XY corners in opposite halves.
+    // If the endpoints do not cover the packet, take the general path.
+    if (D >= 3 && (first | base.lanes_eq(u32x8.splat(base[7]))).all()) {
+        let select = first.select(u32x8.splat(0),u32x8.splat(4));
+        shared_planes8<D>(base[0], base[7], &select, &xy, &weights, out);
         return;
     }
 """
@@ -88,6 +102,65 @@ fn shared_cube<const D:usize>(base:u32, xy:&f32x8[4], weights:&f32x8[4], out:&mu
 }
 """
 
+SHARED_PLANES = """// Each group of four lanes contains all XY corners of a lattice
+// cell. Share the normalized directions, keeping weights per point.
+@ATTR
+fn shared_planesN<const D:usize>(
+    a:u32, @OTHER_CODE xy:&f32xN[4], weights:&f32xN[4], out:&mut f32xN[4]
+) {
+    let x = PRIME[0];
+    let y = PRIME[1];
+    let keys:u32xN = [@CODES];
+    let zero = f32xN.splat(0.0);
+    var value:f32xN[4] = [zero;4];
+    let layers:usize = 1 << (D - 2);
+    for (layer in 0..layers) {
+        var origin = keys;
+        var factors = *xy;
+        for (i in 2..D) {
+            var factor = 1.0 - weights[i];
+            if (((layer >> (i - 2)) & 1) != 0) {
+                origin = origin +% PRIME[i];
+                factor = weights[i];
+            }
+            for (j in 0..4) {
+                factors[j] *= factor;
+            }
+        }
+        var normal:f32xN[4] = [zero;4];
+        directionN<D>(&origin, &mut normal);
+@INTERPOLATE
+    }
+    *out = value;
+}
+"""
+
+BROADCAST = """        for (j in 0..4) {
+            for (i in 0..D) {
+                value[i] += normal[i][j] * factors[j];
+            }
+        }"""
+
+PERMUTE = "".join(f"""        let indices{j} = memory::bitcast<hw::M256i>(*select +% {j});
+        for (i in 0..D) {{
+            let component = hw::_mm256_permutevar8x32_ps(
+                hw::M256.from_repr(normal[i]), indices{j}
+            ).repr();
+            value[i] += component * factors[{j}];
+        }}
+""" for j in range(4))
+
+
+def shared_planes(width):
+    if width == 16:
+        return ''
+    other = 'b:u32, select:&u32x8,' if width == 8 else ''
+    cells = ('a', 'b') if width == 8 else ('a',)
+    codes = ','.join(f'{c},{c}+%x,{c}+%y,{c}+%x+%y' for c in cells)
+    body = SHARED_PLANES.replace('@OTHER_CODE', other).replace('@CODES', codes)
+    return body.replace('@INTERPOLATE', PERMUTE if width == 8 else BROADCAST)
+
+
 GRID_CORNERS = """        for (j in 0..4) {
             let key = origin +% offsets[j];
             var normal:f32xN[4] = [zero;4];
@@ -100,7 +173,7 @@ GRID_CORNERS = """        for (j in 0..4) {
 
 # Expose independent gradient evaluations to the scheduler while preserving
 # the sequence of four additions into each running component.
-AVX_GRID_CORNERS = "".join(f"""        var normal{j}:f32xN[4] = [zero;4];
+UNROLLED_GRID_CORNERS = "".join(f"""        var normal{j}:f32xN[4] = [zero;4];
         directionN<D>(&(origin +% offsets[{j}]), &mut normal{j});
         for (i in 0..D) {{
             value[i] += normal{j}[i] * factors[{j}];
@@ -153,21 +226,25 @@ fn directionN<const D: usize>(key:&u32xN, out:&mut f32xN[4]) {
     // binary32 rounding commutes with each power-of-two scaling.
     var word = u32xN.splat(0);
     mixN(key, &mut word);
-    var square = f32xN.splat(0.0);
+    // At most four half-integer squares. Their sum is an exact multiple
+    // of 1/4 below 65536, so the two partial sums can run independently.
+    var xy = f32xN.splat(0.0);
+    var zw = f32xN.splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32xN>(word & 255);
         let x = (octet as f32xN) - 127.5;
         out[i] = x;
-        square += x * x;
+        if (i < 2) {xy += x * x;} else {zw += x * x;}
         word = word >> 8;
     }
-    let scale = f32xN.splat(1.0) / square.sqrt();
+    let scale = f32xN.splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }
 }
 
 @CUBE
+@PLANES
 @ATTR
 fn gridN<const D: usize>(pos:&f32xN[4], seed:i32, out:&mut f32xN[4]) {
     let zero = f32xN.splat(0.0);
@@ -557,7 +634,8 @@ def source():
     for width, feature in [(4, ''), (8, 'avx2'), (16, 'avx512f')]:
         guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")'
                  if feature else '')
-        body = BODY.replace('@ATTR\n', guard + '\n' if guard else '')
+        body = BODY.replace('@PLANES\n', shared_planes(width))
+        body = body.replace('@ATTR\n', guard + '\n' if guard else '')
         body = body.replace('@AVX_PLANE\n', AVX_PLANE if width == 8 else '')
         body = body.replace('@PLANE\n', '' if width == 8 else PLANE)
         body = body.replace('@SUBSETS', subsets())
@@ -565,9 +643,9 @@ def source():
         body = body.replace('@INDEX', AVX_INDEX if width == 8 else INDEX)
         body = body.replace('@GRID_FLOOR', AVX_GRID_FLOOR if width == 8 else 'pos[i].floor()')
         body = body.replace('@CUBE\n', AVX_CUBE if width == 8 else '')
-        body = body.replace('@CUBE_CALL\n', AVX_CUBE_CALL if width == 8 else '')
-        body = body.replace('@GRID_CORNERS\n', AVX_GRID_CORNERS if width == 8 else GRID_CORNERS)
-        for prefix in ('x', 'mix', 'dot', 'direction', 'grid', 'corner', 'roots',
+        body = body.replace('@CUBE_CALL\n', AVX_CUBE_CALL if width == 8 else PLANE_CALL if width == 4 else '')
+        body = body.replace('@GRID_CORNERS\n', UNROLLED_GRID_CORNERS if width in (4, 8) else GRID_CORNERS)
+        for prefix in ('x', 'mix', 'dot', 'direction', 'grid', 'shared_planes', 'corner', 'roots',
                        'subset', 'neighbors', 'lattice', 'smooth', 'basis', 'vector'):
             body = body.replace(prefix + 'N', prefix + str(width))
         result += body

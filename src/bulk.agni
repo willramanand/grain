@@ -119,6 +119,36 @@ pub(pkg) fn fill(
 
 // Accept complete groups only. On a failed comparison, resume scalar
 // validation at that group's start to preserve the first offending axis.
+fn valid_prefix4<const D: usize>(
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    limit: f32
+): usize {
+    let bound = f32x4.splat(limit);
+    var index: usize = 0;
+    while (index + 4 <= xs.len()) {
+        let x = f32x4.load(xs, index).abs().lanes_le(bound);
+        let y = f32x4.load(ys, index).abs().lanes_le(bound);
+        if (D >= 3) {
+            let z = f32x4.load(zs, index).abs().lanes_le(bound);
+            if (D == 4) {
+                let w = f32x4.load(ws, index).abs().lanes_le(bound);
+                if (!(x & y & z & w).all()) {
+                    break;
+                }
+            } else if (!(x & y & z).all()) {
+                break;
+            }
+        } else if (!(x & y).all()) {
+            break;
+        }
+        index += 4;
+    }
+    return index;
+}
+
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn valid_prefix<const D: usize>(
@@ -159,6 +189,9 @@ pub(pkg) fn checked_points(
     zs: Slice<f32>,
     ws: Slice<f32>
 ): usize {
+    if (p.info.backend == .portable4) {
+        return valid_prefix4<4>(xs, ys, zs, ws, p.info.input_limit);
+    }
     @target::arch("x86_64") {
         if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
             return valid_prefix<4>(xs, ys, zs, ws, p.info.input_limit);
@@ -221,6 +254,14 @@ pub(pkg) fn positions(
             } else {
                 checked = valid_prefix<3>(xs, ys, zs, xs, limit);
             }
+        }
+    }
+    if (p.info.backend == .portable4) {
+        let limit = p.info.input_limit;
+        if (p.info.dimensions == 2) {
+            checked = valid_prefix4<2>(xs, ys, zs, xs, limit);
+        } else {
+            checked = valid_prefix4<3>(xs, ys, zs, xs, limit);
         }
     }
     try check_tail(p, xs, ys, zs, checked);

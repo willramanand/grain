@@ -197,12 +197,93 @@ fn gradient_packets(graph: &g::Noise, seed: i32) fails g::Error {
     return ok();
 }
 
+// A late validation failure must leave earlier packets untouched.
+fn reject_position(
+    field: &g::Field2,
+    x: Slice<f32>,
+    y: Slice<f32>,
+    expected_axis: usize
+) {
+    var guard: f32[21] = [91.0; 21];
+    match field.fill_positions(guard[1..x.len() + 1], x, y, -1) {
+        err(.domain_out_of_range { axis }) => {
+            assert(axis == expected_axis);
+        },
+        _ => {
+            assert(false);
+        },
+    }
+    for (value in guard) {
+        assert(*value == 91.0);
+    }
+}
+
+// Vary the number of complete packets and every remainder. The x and y
+// slices start at different offsets, with invalid neighbors just outside.
+fn portable_positions(graph: &g::Noise) fails g::Error {
+    let field = try graph.prepare2({ backend: .portable4 });
+    let scalar = try graph.prepare2({ backend: .scalar });
+    let seed: i32 = 2147483645;
+    let invalid = f32.from_bits(0x7fc00000);
+    let beyond = f32.from_bits(field.describe().input_limit.to_bits() + 1);
+    var x: f32[21] = [invalid; 21];
+    var y: f32[22] = [invalid; 22];
+    var expected: f32[19] = [0.0; 19];
+    for (n in 2..expected.len() + 1) {
+        var actual: f32[21] = [91.0; 21];
+        for (i in 0..n) {
+            x[i + 1] = ((i * 73 % 157) as f32) * 0.875 - 69.125;
+            y[i + 2] = ((i * 37 % 83) as f32) * 1.375 - 32.25;
+        }
+        x[1] = -0.0;
+        y[2] = f32.from_bits(1);
+        let span = try field.fill_positions(
+            actual[1..n + 1],
+            x[1..n + 1],
+            y[2..n + 2],
+            seed
+        );
+        let reference = try scalar.fill_positions(
+            expected[..n],
+            x[1..n + 1],
+            y[2..n + 2],
+            seed
+        );
+        equal(
+            actual[1..n + 1],
+            expected[..n],
+            span.expect("portable4"),
+            reference.expect("scalar")
+        );
+        assert(actual[0] == 91.0 && actual[n + 1] == 91.0);
+
+        // Reject the first invalid point, breaking ties by axis.
+        y[n + 1] = if (n % 2 == 0) { invalid } else { -beyond };
+        reject_position(&field, x[1..n + 1], y[2..n + 2], 1);
+        x[n] = invalid;
+        reject_position(&field, x[1..n + 1], y[2..n + 2], 0);
+        y[n] = invalid;
+        reject_position(&field, x[1..n + 1], y[2..n + 2], 1);
+    }
+    return ok();
+}
+
 fn checks() fails g::Error {
     try rounded();
     let f = g::Fractal { octaves: 3, gain: 0.625, lacunarity: 1.73, normalized: false };
     let base = g::simplex(17.125);
     let displacement = g::vector(3.625, .simplex_outer);
     let grid = g::vector(1.0, .gradient);
+    let settings = g::Fractal { octaves: 4, gain: 0.625, lacunarity: 1.875 };
+    let outer = g::vector(2.875, .super_outer);
+    try portable_positions(&base.warp_progressive(&grid, -2.5, settings));
+    try portable_positions(&base.warp_progressive(&outer, 4.5, settings));
+    try portable_positions(&g::continuous(23.0).warp_independent(&outer, -3.5, f));
+    try portable_positions(&g::perlin(1.75).warp(&grid, 0.5));
+    try portable_positions(&g::value(2.25).warp_progressive(&grid, 1.75, f));
+    try portable_positions(
+        &g::super_simplex(0.875).warp_independent(&grid, 0.25, settings)
+    );
     try gradient_packets(&base.warp(&grid, 3.0), -1729);
     try gradient_packets(&base.warp_independent(&grid, -2.75, f), 2147483647);
     try gradient_packets(&base.warp_progressive(&grid, 0.25, f), -1);

@@ -255,6 +255,55 @@ fn crossings(graph: &g::Noise, options: g::Options) fails g::Error {
     return ok();
 }
 
+// Exercise the lattice code grouping independently of the fractional
+// Hermite weights. Each group of sixteen also covers two AVX2 packets.
+fn gradient_corners(graph: &g::Noise, options: g::Options) fails g::Error {
+    let f2 = try graph.prepare2(options);
+    let f3 = try graph.prepare3(options);
+    let f4 = try graph.prepare4(options);
+    var q = Queries {};
+    let fractions: f32[8] = [
+        0.0,
+        0.7,
+        0.125,
+        0.33333334,
+        0.50000006,
+        0.49999997,
+        0.1,
+        f32.from_bits(0x3f7fffff)
+    ];
+    let n: usize = 64;
+    for (i in 0..n) {
+        let lane = i % 8;
+        let j = i + 1;
+        q.x[j] = fractions[lane];
+        q.y[j] = fractions[lane * 3 % 8];
+        q.z[j] = fractions[lane * 5 % 8];
+        q.w[j] = fractions[lane * 7 % 8];
+        // First group shares a cell. Next, alternate two cells with
+        // the origin in the odd lanes (base code zero for seed zero).
+        if (i >= 16 && i < 32 && lane % 2 == 0) {
+            q.x[j] -= 1.0;
+        }
+        // Endpoints agree. Only interior lanes cross into another cell.
+        if (i >= 32 && lane % 2 == 1 && lane < 7) {
+            q.y[j] -= 1.0;
+        }
+        // A third cell rules out sharing even a pair of directions.
+        if (i >= 48 && lane == 2) {
+            q.x[j] = f32.from_bits(0xbf800001);
+        }
+    }
+    // At the origin these seeds mix to 0x00000000, 0x7f80807f,
+    // 0x807fff00 and 0xff007f80. The components before normalization
+    // have magnitudes 255, 1, and both orders of the mixed pair.
+    let seeds: i32[4] = [0, 1372480792, 1506346030, -538585780];
+    for (seed in seeds) {
+        try compare_positions(&f2, &f3, &f4, &q, n, *seed);
+    }
+    return ok();
+}
+
 fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
     let f2 = try graph.prepare2(options);
     let f3 = try graph.prepare3(options);
@@ -347,19 +396,20 @@ fn suite(options: g::Options) fails g::Error {
     let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
     for (basis in bases) {
         let source = g::vector(1.0, *basis);
-        let smooth = match *basis {
-            .super_matrix => true,
-            .super_outer => true,
-            _ => false,
-        };
         // Amplify each displacement by a power of two so the original
         // coordinate masks fewer low bits when the warp is added.
         for (weight in axes) {
             let f = g::gradient(*weight).warp(&source, 4194304.0);
             try positions(&f, options);
             try grids(&f, options);
-            if (smooth) {
-                try crossings(&f, options);
+            match *basis {
+                .gradient => {
+                    try gradient_corners(&f, options);
+                },
+                .super_matrix | .super_outer => {
+                    try crossings(&f, options);
+                },
+                _ => {},
             }
         }
         let field = g::super_simplex(12.0);
