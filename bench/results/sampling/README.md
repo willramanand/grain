@@ -1,5 +1,10 @@
 # Simplex position and grid performance
 
+This intermediate build identified a slowdown on sparse rows of 15
+samples. See the [final build and measurements](../strips/README.md)
+for the follow-up. The [archived checkout](https://github.com/willramanand/grain/tree/fd8cc2a)
+contains the exact code, review and allocation evidence for this pass.
+
 **All three target workloads used less time in both sessions.** Each
 95% interval for the paired elapsed-time ratio was below 1.0. The
 baseline is [Grain at `cef3da3`](../row-batches/README.md). The new

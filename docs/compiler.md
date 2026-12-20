@@ -110,7 +110,7 @@ specializations of an AVX2 procedure.
 | plane::grid | 678 | 678 | 20 | 20 | 20 |
 | plane::octave | 324 | 324 | 28 | 28 | 4 |
 | volume::grid | 1028 | 1028 | 55 | 55 | 53 |
-| simplex::grid | 2930 | 3179 | 54 | 78 | 72 |
+| simplex::grid | 2930 | 3378 | 54 | 79 | 82 |
 | simplex::columns | — | 153 | — | 0 | 0 |
 | simplex::evaluate3 | 391 | — | 17 | — | — |
 | simplex::block3 | 20 | — | 1 | — | — |
@@ -134,7 +134,7 @@ The new loop inlines the direct evaluator. In the previous probe,
 `bulk::positions8` called `bulk::evaluate8`, which selected
 `simplex::block3` and then `simplex::evaluate3`. A missing standalone
 symbol in the table indicates that the probe found no separate body.
-The [loop analysis](../bench/results/sampling/README.md#loop-analysis)
+The [loop analysis](../bench/results/strips/README.md#loop-analysis)
 follows individual paths through the timed binary. These whole-procedure
 counts include setup, error branches and partial groups.
 
@@ -173,7 +173,8 @@ mixer bits.
   For 2D grids, an axis with at least eight positions and a scaled step
   of at least one selects direct hashing with up to 256 cached x
   coordinates shared across all rows. A single vector suffices for a
-  row of up to eight. Other grids reuse up to 64 x coordinates across
+  row of up to eight. Rows of 9–15 samples process one full group
+  and the remaining lanes in the same pass. Other grids reuse up to 64 x coordinates across
   the rows and depths of each tile of up to 64 samples per axis. Positive steps, scale and
   skew make the skewed coordinates monotone. If the opposite endpoint
   floors differ by at most two per axis, four vertices per axis suffice

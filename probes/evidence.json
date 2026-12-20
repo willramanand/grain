@@ -967,7 +967,7 @@
       "ymm_stack_reads": 0,
       "ymm_stack_stores": 0
     },
-    "schedule4::execute@26280": {
+    "schedule4::execute@26690": {
       "calls": {
         "grain_probe!crux_panic": 7,
         "grain_probe!fractal2x4": 1,
@@ -1076,7 +1076,7 @@
       "ymm_stack_reads": 0,
       "ymm_stack_stores": 0
     },
-    "schedule4::grid@25c80": {
+    "schedule4::grid@26090": {
       "calls": {
         "grain_probe!crux_panic": 7,
         "grain_probe!execute": 1,
@@ -1188,7 +1188,7 @@
       "ymm_stack_reads": 0,
       "ymm_stack_stores": 0
     },
-    "schedule4::positions@26840": {
+    "schedule4::positions@26c50": {
       "calls": {
         "grain_probe!crux_panic": 9,
         "grain_probe!execute": 2,
@@ -1316,7 +1316,7 @@
       "ymm_stack_reads": 27,
       "ymm_stack_stores": 15
     },
-    "schedule8::execute@27070": {
+    "schedule8::execute@27480": {
       "calls": {
         "grain_probe!crux_panic": 21,
         "grain_probe!run_octaves": 1
@@ -1451,7 +1451,7 @@
       "ymm_stack_reads": 32,
       "ymm_stack_stores": 34
     },
-    "schedule8::grid@22930": {
+    "schedule8::grid@22d40": {
       "calls": {
         "grain_probe!__chkstk": 1,
         "grain_probe!crux_panic": 10,
@@ -1582,7 +1582,7 @@
       "ymm_stack_reads": 4,
       "ymm_stack_stores": 5
     },
-    "schedule8::positions@23d70": {
+    "schedule8::positions@24180": {
       "calls": {
         "grain_probe!__chkstk": 1,
         "grain_probe!crux_panic": 10,
@@ -1689,7 +1689,7 @@
       "ymm_stack_reads": 12,
       "ymm_stack_stores": 18
     },
-    "schedule8::run_octaves@28030": {
+    "schedule8::run_octaves@28440": {
       "calls": {
         "grain_probe!block8": 1,
         "grain_probe!crux_panic": 5,
@@ -1955,38 +1955,38 @@
     "simplex::grid": {
       "calls": {
         "grain_probe!columns": 2,
-        "grain_probe!crux_panic": 47,
+        "grain_probe!crux_panic": 50,
         "grain_probe!memset": 1,
         "grain_probe!start2": 2,
         "grain_probe!start3": 2
       },
-      "code_bytes": 17280,
+      "code_bytes": 18311,
       "opcodes": {
         "adc": 1,
-        "add": 59,
+        "add": 60,
         "and": 7,
-        "call": 54,
+        "call": 57,
         "cmovae": 7,
         "cmovb": 2,
-        "cmp": 124,
+        "cmp": 129,
         "dec": 6,
         "imul": 6,
         "inc": 12,
-        "ja": 9,
+        "ja": 8,
         "jae": 34,
-        "jb": 17,
-        "jbe": 4,
-        "je": 50,
+        "jb": 20,
+        "jbe": 8,
+        "je": 51,
         "jg": 5,
-        "jmp": 23,
-        "jne": 21,
+        "jmp": 25,
+        "jne": 22,
         "jo": 20,
         "js": 12,
-        "lea": 141,
-        "mov": 335,
+        "lea": 148,
+        "mov": 346,
         "mul": 5,
         "neg": 2,
-        "nop": 17,
+        "nop": 18,
         "pop": 8,
         "push": 8,
         "ret": 1,
@@ -1994,68 +1994,70 @@
         "seto": 7,
         "shl": 18,
         "shr": 12,
-        "sub": 15,
-        "test": 21,
-        "vaddps": 140,
+        "shrd": 2,
+        "sub": 17,
+        "test": 22,
+        "vaddps": 156,
         "vaddss": 15,
         "vandps": 39,
-        "vblendvps": 112,
-        "vbroadcastss": 96,
-        "vcmpunordps": 1,
+        "vblendvps": 113,
+        "vbroadcastss": 103,
+        "vcmpunordps": 2,
         "vcmpunordss": 76,
         "vcvtsi2ss": 17,
-        "vcvttps2dq": 16,
+        "vcvttps2dq": 18,
         "vextractf128": 9,
         "vextracti128": 2,
         "vextractps": 16,
         "vinserti128": 1,
-        "vmaxps": 33,
+        "vmaxps": 37,
         "vmaxss": 17,
-        "vminps": 7,
+        "vminps": 8,
         "vminss": 21,
-        "vmovaps": 130,
+        "vmovaps": 129,
         "vmovd": 11,
-        "vmovdqa": 65,
-        "vmovq": 2,
-        "vmovshdup": 11,
-        "vmovss": 57,
-        "vmovups": 7,
-        "vmulps": 224,
+        "vmovdqa": 88,
+        "vmovq": 4,
+        "vmovshdup": 12,
+        "vmovss": 53,
+        "vmovups": 8,
+        "vmulps": 252,
         "vmulss": 32,
         "vorps": 39,
-        "vpaddd": 43,
-        "vpand": 51,
-        "vpandn": 20,
+        "vpaddd": 47,
+        "vpand": 53,
+        "vpandn": 21,
         "vpblendd": 4,
-        "vpbroadcastd": 74,
+        "vpbroadcastd": 80,
         "vpcmpeqd": 20,
-        "vpcmpgtd": 14,
-        "vpermd": 38,
+        "vpcmpgtd": 15,
+        "vpermd": 44,
         "vpmaxud": 4,
         "vpminud": 16,
-        "vpmulld": 62,
+        "vpmulld": 70,
         "vpor": 16,
         "vpshufb": 3,
+        "vpshufd": 2,
         "vpslld": 40,
-        "vpsrad": 5,
-        "vpsrld": 77,
+        "vpsrad": 6,
+        "vpsrld": 86,
         "vpsrlvd": 4,
-        "vpsubd": 5,
+        "vpsubd": 6,
         "vpunpckhdq": 2,
         "vpunpckldq": 2,
-        "vpxor": 113,
-        "vroundps": 16,
+        "vpxor": 127,
+        "vroundps": 18,
         "vshufpd": 11,
         "vshufps": 11,
-        "vsubps": 174,
+        "vsubps": 190,
         "vucomiss": 2,
-        "vxorps": 25,
-        "vzeroupper": 46,
+        "vxorps": 23,
+        "vzeroupper": 49,
         "xor": 20
       },
-      "static_instructions": 3179,
-      "ymm_stack_reads": 72,
-      "ymm_stack_stores": 78
+      "static_instructions": 3378,
+      "ymm_stack_reads": 82,
+      "ymm_stack_stores": 79
     },
     "simplex::positions3": {
       "calls": {
@@ -2546,7 +2548,7 @@
     "src/schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
     "src/schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
     "src/schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
-    "src/simplex.agni": "988e4785af69ed3ad5d03a54a648c92e52272ff340544bf8b69e896598f8eb5b",
+    "src/simplex.agni": "c136e46c25ab5247f080e4a396ee03f26573e7ce3d90d24bc998893b8523948d",
     "src/volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a"
   },
   "version": "agni 0.9.0"

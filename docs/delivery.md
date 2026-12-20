@@ -1,6 +1,6 @@
 # Grain implementation and verification
 
-**N6 passed on the tested Windows x64 host.** Both fast automatic sessions passed all ten primary cases, including the confidence and p95 gates. The fused B2 workload passed both separate stretch runs. This is an equivalent-work comparison on synthetic uniform grids. See the [per-case tables, raw pairs and manifests](../bench/results/sampling/README.md) and [implementation review](sampling-review.md).
+**N6 passed on the tested Windows x64 host.** Both fast automatic sessions passed all ten primary cases, including the confidence and p95 gates. The fused B2 workload passed both separate stretch runs. This is an equivalent-work comparison on synthetic uniform grids. See the [per-case tables, raw pairs and manifests](../bench/results/strips/README.md) and [implementation review](sampling-review.md).
 
 ## Milestones
 
@@ -12,13 +12,13 @@
 | N3 · Core fields | Passed | [All 2D and 3D families](../src/kernel.agni), [width and partition checks](../tests/partitions.agni), [external volume demo](../examples/showcase/src/main.agni). Limit certification to tested targets. |
 | N4 · Composition | Passed | [Shared domains and B2](../tests/plans.agni), [planner](../src/plan.agni), [allocation evidence](../probes/evidence.json). Measure larger schedules separately before expanding limits. |
 | N5 · Stable artifacts | Passed on this pin | [Format and frozen tile](recipes.md), [malformed records](../tests/recipes.agni), [replay](verification.log), [concurrency](compiler.md). Preserve the revision and previous fixtures. |
-| N6 · Qualification | Passed on the stated host and policy | [Equivalent-work audit](sampling-review.md), [quality](../bench/results/sampling/quality.json), [measurements](../bench/results/sampling/README.md). Recheck on each additional target or compiler revision. The upstream x64 build has no scalar backend. |
+| N6 · Qualification | Passed on the stated host and policy | [Equivalent-work audit](sampling-review.md), [quality](../bench/results/strips/quality.json), [measurements](../bench/results/strips/README.md). Recheck on each additional target or compiler revision. The upstream x64 build has no scalar backend. |
 
 The compiler branch was left unchanged. This package uses the Agni 0.9.0 Windows x64 release and matching standard library under `.work/pin`. The compiler and release archive hashes are in [the ledger](compiler.md). The 285-file standard library digest is `eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9`, computed by [verify.py](../tools/verify.py) from file hashes and relative paths. No development compiler build was substituted. No other platform is certified.
 
 ## Reproduction and results
 
-The [README](../README.md) contains the complete minimal example and commands. A fresh clone of `933e265` passed `python tools/verify.py --oracle` and `python probes/check.py`. The [verification log](verification.log) replaces the checkout prefix with a dot. The [allocation and code generation record](../probes/evidence.json) matched across checkouts. The seven Agni test programs ran in both dev and release, again with AVX2 and FMA masked. The unit-test collector reports zero inline tests because the suite uses standalone programs. All eight Agni packages passed the strict project policy, format check, lint including tests, and documentation checks with no reported diagnostics.
+The [README](../README.md) contains the complete minimal example and commands. A fresh clone of `bb0bdb3` passed `python tools/verify.py --oracle` and `python probes/check.py`. The [verification log](verification.log) replaces the checkout prefix with a dot. The [allocation and code generation record](../probes/evidence.json) matched across checkouts. The seven Agni test programs ran in both dev and release, again with AVX2 and FMA masked. The unit-test collector reports zero inline tests because the suite uses standalone programs. All eight Agni packages passed the strict project policy, format check, lint including tests, and documentation checks with no reported diagnostics.
 
 In the first phase the two lanes separated native implementation from comparator construction. N6 divided the kernel work between Perlin strips and simplex tables. The next iteration split general graphs from kernel and traversal changes. The row pass covered simplex ranking and AVX2 graph batching. The latest lanes covered 3D simplex positions and volumes, and sparse 2D simplex grids. A separate reviewer checked each lane. The native review used an independent NumPy oracle and the benchmark review checked upstream mappings, output hashes, disassembly, order, medians, intervals and tails.
 
@@ -27,10 +27,10 @@ In the first phase the two lanes separated native implementation from comparator
 | Strict and fast against independent binary32 arithmetic | 8,316,672 comparisons, counting repeated inputs across APIs, profiles and builds. No changed words. Maximum, RMS and p95 absolute error zero. [Dev and release rerun](verification.log), 128 oracle rows each. Detailed [dev](../tests/oracle/dev.log) and [release](../tests/oracle/release.log) logs cover all four backends. |
 | Strip and tile edges | [Bitwise scalar comparisons](../tests/coherence.agni) in both profiles, including odd boundaries, direct and packed simplex, normalized and raw sums, exact extrema and guards. The masked run also exercised portable4. |
 | Supported backends | Perlin, simplex, fBm, ridged and B2 tested with forced scalar, portable4, AVX2 and automatic selection. General 2D/3D schedules used those same four selections. [Mixed graph tests](../tests/vector_graphs.agni) also checked partial groups and transformations for widths 0 through 97, including a sweep of heights 1 through 9 on narrow grids. Points always use scalar math. |
-| Timed corpus | [Release replay](../bench/results/sampling/replay.json) matched all 6,293,091 sample words per path on four paths via full-buffer hashes. This includes the separate B2 workload. |
+| Timed corpus | [Release replay](../bench/results/strips/replay.json) matched all 6,293,091 sample words per path on four paths via full-buffer hashes. This includes the separate B2 workload. |
 | Tiles and persistence | 34,848 overlapping comparisons in 32 reordered tiles with no disagreements. Fresh scalar process matched 33,153 words, then rejected generator revision 2. |
 | Density | 16 × 16 × 512 with four octaves. Reverse slabs matched the full field including overlapping faces. At threshold zero, 41,291 samples were nonnegative, 48 were rechecked near the boundary and no strict/fast classifications changed on this input. |
-| Fused expression | One release demonstration evaluated 262,144 samples. Scalar 73.250 ms, fused 3.810 ms, materialized 5.446 ms. All outputs matched and the range was −1.6114043 to 1.8328668. These are single observations. Three materialized branch buffers used 3,145,728 bytes. The fused branch used no intermediate grids. |
+| Fused expression | One release demonstration evaluated 262,144 samples. Scalar 73.781 ms, fused 3.950 ms, materialized 4.736 ms. All outputs matched and the range was −1.6114043 to 1.8328668. These are single observations. Three materialized branch buffers used 3,145,728 bytes. The fused branch used no intermediate grids. |
 | Allocations | The control registered an allocation and reallocation. Seventeen plans across 27 grid and 4 position calls × 1,000 warm calls plus 1,000 rejected short outputs produced zero observed allocator or Windows heap events. The measurement covers these cases only. |
 | Concurrency | Scoped shared plans with independent buffers and seeds. [F2 partitions](../probes/workers.csv) with 1, 2, 4 and 32 workers matched serial output. |
 
@@ -38,7 +38,7 @@ The first outstanding numerical limitation is a **3D simplex rank-boundary jump*
 
 ## N6 qualification
 
-The [current build](../bench/results/sampling/README.md) used automatic
+The [current build](../bench/results/strips/README.md) used automatic
 AVX2 on a Core i9-13900K, Windows 11 build 26300, one worker and
 affinity fixed to logical processor 6. The two primary sessions
 comprised 600 paired measurements. B2 ran separately for 60 pairs.
@@ -46,7 +46,7 @@ The strict matched-AVX2 run is diagnostic. These results apply to the
 specified calls on one machine. They do not predict application speed,
 portable4 throughput or results on other machines.
 
-The [Grain comparisons](../bench/results/sampling/README.md#grain-comparisons)
+The [Grain comparisons](../bench/results/strips/README.md#grain-comparisons)
 use the [previous build](../bench/results/row-batches/README.md) as the
 baseline for sparse and dense simplex and arbitrary positions.
 The [first fixed-core build](../bench/results/n6/README.md) and
@@ -67,9 +67,9 @@ P2 regressed from an early 2.578× ratio to 3.168× in A. The code inspection fo
 
 | Recipes | Cold check | Release | Warm no-op | Private edit | Signature and callers | Executable bytes |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 473 | 1,140 | 501 | 950 | 950 | 273,408 |
-| 10 | 462 | 965 | 444 | 757 | 1,230 | 282,112 |
-| 100 | 540 | 1,105 | 388 | 711 | 5,247 | 390,656 |
+| 1 | 422 | 792 | 544 | 730 | 513 | 274,432 |
+| 10 | 346 | 789 | 421 | 657 | 643 | 283,136 |
+| 100 | 365 | 1,076 | 376 | 919 | 1,040 | 391,680 |
 
 ## Scope and changed paths
 
