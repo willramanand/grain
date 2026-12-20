@@ -29,12 +29,13 @@ WORKLOADS = {
 def parse_mode(value):
     if value in ("grid", "sparse"):
         return value
-    parts = value.split()
-    if len(parts) == 2 and parts[0] in ("positions", "width") and parts[1].isascii() and parts[1].isdigit():
-        count = int(parts[1])
+    name, _, number = " ".join(value.split()).rpartition(" ")
+    if name in ("positions", "width", "sparse width") and number.isascii() and number.isdigit():
+        count = int(number)
         if 1 <= count <= 1048576:
-            return f"{parts[0]} {count}"
-    raise argparse.ArgumentTypeError("expected grid, sparse, 'positions N' or 'width N' with N in 1..1048576")
+            return f"{name} {count}"
+    raise argparse.ArgumentTypeError(
+        "expected grid, sparse, 'positions N', 'width N' or 'sparse width N' with N in 1..1048576")
 
 
 def dimensions(case, mode):
@@ -43,8 +44,8 @@ def dimensions(case, mode):
         shape = CASES[case]["shape"]
     if mode.startswith("positions"):
         return [int(mode.split()[1])]
-    if mode.startswith("width"):
-        return [int(mode.split()[1]), 35] + ([11] if len(shape) == 3 else [])
+    if mode.startswith(("width ", "sparse width ")):
+        return [int(mode.split()[-1]), 35] + ([11] if len(shape) == 3 else [])
     return shape
 
 

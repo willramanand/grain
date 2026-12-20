@@ -1,47 +1,47 @@
 {
   "source": {
-    "bulk.agni": "e33f6b4b1a83b7e4512755a454106cc921e9e450d59a8eb0b1d8d8d7f245a25a",
+    "bulk.agni": "6237c5ea6cf0f2f40941778df2a2b34ddd33561b22a71684b8c8a0ac50b63b2f",
     "codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
     "cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
     "domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
     "kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
     "lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
-    "plan.agni": "b85160cd3271cf557ff26c75721a9015420db9f186bd414f5dbb9fa1daa31682",
+    "plan.agni": "71555391905138bd75c35519583aa752520dfd09f1530bd6ccd0172b9c0be918",
     "plane.agni": "43f9ea4f3ba8c8189822f3dd558a098c39ceb2827e7e4bcb2be31bc45817d115",
     "recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
     "schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
     "schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
     "schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
-    "simplex.agni": "d0be1212232c0da12bd2784b0978e580f958a6e4aa2d25b5b3f0fc9e7bb27969",
+    "simplex.agni": "988e4785af69ed3ad5d03a54a648c92e52272ff340544bf8b69e896598f8eb5b",
     "volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a"
   },
   "samples": [
     {
       "recipes": 1,
-      "cold_check_ms": 1378.5,
-      "release_ms": 2808.02,
-      "warm_ms": 3378.38,
-      "executable_bytes": 273920,
-      "private_edit_ms": 2641.56,
-      "signature_and_callers_ms": 3506.13
+      "cold_check_ms": 472.88,
+      "release_ms": 1140.22,
+      "warm_ms": 500.62,
+      "executable_bytes": 273408,
+      "private_edit_ms": 950.15,
+      "signature_and_callers_ms": 949.52
     },
     {
       "recipes": 10,
-      "cold_check_ms": 2836.24,
-      "release_ms": 3637.48,
-      "warm_ms": 1559.86,
+      "cold_check_ms": 461.92,
+      "release_ms": 965.04,
+      "warm_ms": 444.16,
       "executable_bytes": 282112,
-      "private_edit_ms": 2033.22,
-      "signature_and_callers_ms": 2362.36
+      "private_edit_ms": 757.12,
+      "signature_and_callers_ms": 1230.21
     },
     {
       "recipes": 100,
-      "cold_check_ms": 1386.92,
-      "release_ms": 7257.97,
-      "warm_ms": 3366.56,
+      "cold_check_ms": 540.46,
+      "release_ms": 1104.86,
+      "warm_ms": 388.17,
       "executable_bytes": 390656,
-      "private_edit_ms": 2222.74,
-      "signature_and_callers_ms": 2930.25
+      "private_edit_ms": 710.51,
+      "signature_and_callers_ms": 5247.46
     }
   ]
 }

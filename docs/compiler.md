@@ -98,13 +98,11 @@ has disassembled the entire procedure. Static counts include cold
 branches and depend on this compiler and build. The [current evidence](../probes/evidence.json) includes reads and stores
 of YMM registers addressed through RSP. These counts include arguments
 and locals, omit other addressing modes and cannot identify dynamic
-spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/72f7ca0/probes/evidence.json)
-had fewer calls. For a comparison with the same consumer, see the
-[qualification trace](../bench/results/row-batches/qualification-probe.json).
-The expanded consumer produced identical instruction and YMM reference
-counts in the procedures below. A symbol can include different inlined
-work between builds. The probe appends a relative address to duplicate
-symbols. Ranges cover both specializations of an AVX2 procedure.
+spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/cef3da3/probes/evidence.json)
+exercised three kinds of position fills. The current consumer adds 3D
+simplex. Both builds include a full grid traversal. The probe appends
+a relative address to duplicate symbols. Ranges cover the emitted
+specializations of an AVX2 procedure.
 
 | Procedure | Earlier instructions | Current instructions | Earlier YMM stores | Current YMM stores | Current YMM reads |
 |---|---:|---:|---:|---:|---:|
@@ -112,8 +110,13 @@ symbols. Ranges cover both specializations of an AVX2 procedure.
 | plane::grid | 678 | 678 | 20 | 20 | 20 |
 | plane::octave | 324 | 324 | 28 | 28 | 4 |
 | volume::grid | 1028 | 1028 | 55 | 55 | 53 |
-| simplex::grid | 2426 | 2930 | 45 | 54 | 73 |
-| simplex::evaluate3 | 396 | 391 | 21 | 17 | 12 |
+| simplex::grid | 2930 | 3179 | 54 | 78 | 72 |
+| simplex::columns | — | 153 | — | 0 | 0 |
+| simplex::evaluate3 | 391 | — | 17 | — | — |
+| simplex::block3 | 20 | — | 1 | — | — |
+| simplex::positions3 | — | 1124 | — | 13 | 16 |
+| bulk::positions8 | 351 | 351 | 6 | 6 | 6 |
+| bulk::evaluate8 | 268 | 258 | 11 | 11 | 5 |
 | bulk::grid8 | 395 | 395 | 8 | 8 | 8 |
 | bulk::valid_prefix | 83 | 83 | 0 | 0 | 0 |
 | cpu::block4 | 408 | 408 | 0 | 0 | 0 |
@@ -121,23 +124,19 @@ symbols. Ranges cover both specializations of an AVX2 procedure.
 | cpu::perlin3x8 | 301 | 301 | 16 | 16 | 16 |
 | schedule::execute | 1542 | 1542 | 0 | 0 | 0 |
 | schedule4::execute | 314 | 314 | 0 | 0 | 0 |
-| schedule8::execute | 910 | 795–1029 | 49 | 14–15 | 25–27 |
-| schedule8::run_octaves | — | 201–209 | — | 18 | 12 |
-| schedule8::grid | 368–398 | 458–802 | 8–35 | 34–40 | 8–32 |
-| schedule8::positions | 475–506 | 507–535 | 5–32 | 5–32 | 3–4 |
+| schedule8::execute | 795–1029 | 795–1029 | 14–15 | 14–15 | 25–27 |
+| schedule8::run_octaves | 201–209 | 201–209 | 18 | 18 | 12 |
+| schedule8::grid | 458–802 | 458–802 | 34–40 | 34–40 | 8–32 |
+| schedule8::positions | 507–535 | 507–535 | 5–32 | 5–32 | 3–4 |
 
-The simplex grid includes a separate sparse loop. The [full-group
-comparison](../bench/results/row-batches/README.md#loop-analysis)
-follows the relevant branch of the timed executable. Whole-procedure
-counts above cover the probe executable, including cold paths.
-
-The former executor emitted three sites each for `block8` and
-`perlin3x8`. Each new executor has one `run_octaves` call site.
-The helper has one site for each underlying kernel. Adding the two
-procedures excludes the grid and position callers shown separately.
-The grid caller now includes a short-row path for small plans.
-Portable4 uses XMM registers, so zero YMM accesses say nothing about
-its local memory traffic.
+The 3D simplex position fill now dispatches once after validation.
+The new loop inlines the direct evaluator. In the previous probe,
+`bulk::positions8` called `bulk::evaluate8`, which selected
+`simplex::block3` and then `simplex::evaluate3`. A missing standalone
+symbol in the table indicates that the probe found no separate body.
+The [loop analysis](../bench/results/sampling/README.md#loop-analysis)
+follows individual paths through the timed binary. These whole-procedure
+counts include setup, error branches and partial groups.
 
 No AVX-family mnemonic appeared in the inspected fill, perlin2, block4 or
 fractal2x4 bodies, and no fused multiply-add appeared in the inspected
@@ -167,13 +166,15 @@ mixer bits.
   signed z coefficient. The kernel prepares z keys, displacements and
   quintic fades in groups of eight per octave. It preserves the order
   of the y and z coordinates.
-* **Simplex.** Each row advances eight integral x indices at a time.
+* **Simplex.** Grid fills prepare eight integral x indices at a time.
   Every valid index is exactly representable in binary32. Reapplying
   step, offset and scale preserves the scalar order of operations.
   Lanes choose corners independently, including the scalar tie priority.
   For 2D grids, an axis with at least eight positions and a scaled step
-  of at least one selects direct hashing across whole rows. The choice
-  affects reuse only. Other grids use tiles of up to 64 per axis. Positive steps, scale and
+  of at least one selects direct hashing with up to 256 cached x
+  coordinates shared across all rows. A single vector suffices for a
+  row of up to eight. Other grids reuse up to 64 x coordinates across
+  the rows and depths of each tile of up to 64 samples per axis. Positive steps, scale and
   skew make the skewed coordinates monotone. If the opposite endpoint
   floors differ by at most two per axis, four vertices per axis suffice
   including the upper neighbor. Otherwise the loop hashes corners
@@ -199,6 +200,8 @@ mixer bits.
   coordinate bound before any output writes. If a group fails, scalar
   checks resume at its first point to preserve error precedence.
   A one-point request uses the scalar evaluator after validation.
+  The dedicated AVX2 3D simplex loop hashes corners directly and uses
+  the scalar simplex kernel for up to seven trailing points.
 
 ### Candidate-only conversion experiment
 
@@ -243,19 +246,20 @@ requests including debugger effects. Do not add the two series.
   unit-step packed tables. Strict clamped plans covered automatic,
   portable4 and scalar selection. A larger strict 3D graph used the
   second scratch tier. Each round also filled 289 positions for the
-  automatic clamped graph, the larger graph and 3D Perlin.
-  Three more calls exercised sparse whole-row simplex hashing at
+  automatic clamped graph, the larger graph, 3D Perlin and 3D simplex.
+  Three more calls exercised sparse simplex hashing at
   steps 97 and 83, an 8×9 clamped graph and a 7×9×3 clamped graph.
   The two narrow cases cover full and padded lanes across two full
   four-row batches and a trailing row.
 * No runtime allocation, reallocation or observed Windows heap request
-  occurred during the 30,000 warm fills or 1,000 rejected B2 short-output
+  occurred during the 31,000 warm fills or 1,000 rejected B2 short-output
   requests. The 288-float error buffer retained every sentinel. These
   measurements cover the stated calls and configuration only.
 * No caller scratch was required. Local AVX2 data arrays occupy
   1,408 bytes in a planar strip, 3,456 bytes in a fused strip and
   2,816 bytes in a depth stripe. Both planar totals include 384 bytes
-  for the current octave's row data. The scalar and portable4 schedules use
+  for the current octave's row data. Simplex column arrays use at most
+  1,024 bytes in 2D and 256 bytes in 3D. The scalar and portable4 schedules use
   432 bytes for up to eight live slots or 12,336 for larger plans.
   AVX2 uses 3,456 bytes in the small tier and 24,672 in the large tier. These sizes exclude gradient registers, spills,
   stack frames and caller data.
