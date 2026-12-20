@@ -264,6 +264,43 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
             try check_cloud(&plane, &scalar, x[..FULL], y[..FULL], 0);
         }
     }
+    // Check the first and last vectors, the vector-to-tail boundary and
+    // the scalar tail. A later failing x cannot hide an earlier invalid y.
+    let starts: usize[4] = [0, FULL - 2, FULL - 1, POINTS - 2];
+    let beyond = f32.from_bits(plane.describe().input_limit.to_bits() + 1);
+    let invalid: f32[4] = [
+        f32.from_bits(0x7fc00000),
+        -beyond,
+        f32.from_bits(0xff800000),
+        beyond
+    ];
+    var pixels: f32[POINTS] = [GUARD; POINTS];
+    for (failure in invalid) {
+        for (start in starts) {
+            let i = *start;
+            y[i] = *failure;
+            x[i + 1] = *failure;
+            match plane.fill_positions(&mut pixels, &x, &y, 0) {
+                err(.domain_out_of_range { axis: 1 }) => {},
+                _ => {
+                    assert(false);
+                },
+            }
+            x[i] = *failure;
+            match plane.fill_positions(&mut pixels, &x, &y, 0) {
+                err(.domain_out_of_range { axis: 0 }) => {},
+                _ => {
+                    assert(false);
+                },
+            }
+            for (value in pixels) {
+                assert(*value == GUARD);
+            }
+            x[i] = 0.0;
+            x[i + 1] = 0.0;
+            y[i] = 0.0;
+        }
+    }
     return ok();
 }
 

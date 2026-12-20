@@ -108,10 +108,12 @@ fn valid_prefix(
     while (index + 8 <= xs.len()) {
         let x = f32x8.load(xs, index).abs().lanes_le(bound);
         let y = f32x8.load(ys, index).abs().lanes_le(bound);
-        if (!(x & y).all()) {
-            break;
-        }
-        if (volume && !f32x8.load(zs, index).abs().lanes_le(bound).all()) {
+        if (volume) {
+            let z = f32x8.load(zs, index).abs().lanes_le(bound);
+            if (!(x & y & z).all()) {
+                break;
+            }
+        } else if (!(x & y).all()) {
             break;
         }
         index += 8;
@@ -137,9 +139,17 @@ pub(pkg) fn positions(
     if (out.is_empty()) {
         return ok(null);
     }
+    var bounds: simplex::Bounds2? = null;
     var checked: usize = 0;
     if (out.len() >= 8 && p.info.backend == .avx2 && arch::has_feature("avx2")) {
-        checked = valid_prefix(xs, ys, zs, p.info.dimensions == 3, limit);
+        if (
+            p.info.kind == .simplex && p.info.dimensions == 2 &&
+                out.len() >= simplex::MIN_TABLE_POINTS
+        ) {
+            bounds = simplex::scan2(xs, ys, limit, &mut checked);
+        } else {
+            checked = valid_prefix(xs, ys, zs, p.info.dimensions == 3, limit);
+        }
     }
     for (i in checked..out.len()) {
         try domain::check_point(xs[i], limit, 0);
@@ -163,7 +173,7 @@ pub(pkg) fn positions(
         if (p.info.kind == .simplex) {
             if (p.info.dimensions == 2) {
                 return ok(
-                    simplex::positions2(out, xs, ys, p.base.scales[0], seed)
+                    simplex::positions2(out, xs, ys, bounds, p.base.scales[0], seed)
                 );
             }
             return ok(

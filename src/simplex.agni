@@ -342,19 +342,41 @@ fn columns(cache: &mut Columns, axis: Axis, start: usize, end: usize, scale: f32
     }
 }
 
+// An axis with a single sample has no spacing within the grid.
+fn spacing(axis: Axis): f32 {
+    if (axis.count == 1) {
+        return 0.0;
+    }
+    return axis.step;
+}
+
+// Aim for at most one unskewed lattice interval per tile axis.
+// Below 16 samples per interval, favor wide strips over more table
+// setup. The exact endpoint check still guards every packed lookup.
+fn tile_side(step: f32): usize {
+    if (step <= 1.0 / 64.0 || step > 1.0 / 16.0) {
+        return 64;
+    }
+    if (step <= 1.0 / 32.0) {
+        return 32;
+    }
+    return 16;
+}
+
 @codegen::target_feature("avx2")
 fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
+    let side = tile_side(spacing(g.x).max(spacing(g.y)) * scale);
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
-    for (yy in 0..((g.y.count + 63) / 64)) {
-        let y0 = yy * 64;
-        let y1 = (y0 + 64).min(g.y.count);
-        for (xx in 0..((g.x.count + 63) / 64)) {
-            let x0 = xx * 64;
-            let x1 = (x0 + 64).min(g.x.count);
+    for (yy in 0..((g.y.count + side - 1) / side)) {
+        let y0 = yy * side;
+        let y1 = (y0 + side).min(g.y.count);
+        for (xx in 0..((g.x.count + side - 1) / side)) {
+            let x0 = xx * side;
+            let x1 = (x0 + side).min(g.x.count);
             let p = start2(g.x.at(x0) * scale, g.y.at(y0) * scale);
             let q = start2(g.x.at(x1 - 1) * scale, g.y.at(y1 - 1) * scale);
-            let cached = fits(p, q);
+            let cached = x1 - x0 >= 8 && fits(p, q);
             let bias = origin_code(p);
             var table = u32x8.splat(0);
             if (cached) {
@@ -527,18 +549,21 @@ pub(pkg) fn block3(xs: &f32x8, ys: &f32x8, zs: &f32x8, seed: i32, out: &mut f32x
 
 @codegen::target_feature("avx2")
 fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
+    let side = tile_side(
+        spacing(g.x).max(spacing(g.y)).max(spacing(g.z)) * scale
+    );
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
 
-    for (zz in 0..((g.z.count + 63) / 64)) {
-        let z0 = zz * 64;
-        let z1 = (z0 + 64).min(g.z.count);
-        for (yy in 0..((g.y.count + 63) / 64)) {
-            let y0 = yy * 64;
-            let y1 = (y0 + 64).min(g.y.count);
-            for (xx in 0..((g.x.count + 63) / 64)) {
-                let x0 = xx * 64;
-                let x1 = (x0 + 64).min(g.x.count);
+    for (zz in 0..((g.z.count + side - 1) / side)) {
+        let z0 = zz * side;
+        let z1 = (z0 + side).min(g.z.count);
+        for (yy in 0..((g.y.count + side - 1) / side)) {
+            let y0 = yy * side;
+            let y1 = (y0 + side).min(g.y.count);
+            for (xx in 0..((g.x.count + side - 1) / side)) {
+                let x0 = xx * side;
+                let x1 = (x0 + side).min(g.x.count);
                 let p = start3(
                     g.x.at(x0) * scale,
                     g.y.at(y0) * scale,
@@ -549,7 +574,7 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                     g.y.at(y1 - 1) * scale,
                     g.z.at(z1 - 1) * scale
                 );
-                let cached = fits(p, q);
+                let cached = x1 - x0 >= 8 && fits(p, q);
                 let bias = origin_code(p);
                 var table = u32x8.splat(0);
                 if (cached) {
@@ -596,33 +621,61 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     return { min: lo.reduce_min(), max: hi.reduce_max() };
 }
 
-// Short batches cannot reliably amortize the bounds pass and table setup.
+/// Bounds of all complete groups, excluding any scalar tail.
+pub(pkg) struct Bounds2 impl Copy {
+    x: Range;
+    y: Range;
+}
+
+/// Use a packed gradient table only when enough points amortize setup.
+pub(pkg) const MIN_TABLE_POINTS: usize = 2048;
+
+/// Validate and bound the same vectors. Record the first unchecked index.
+/// A failed vector is retried in point and axis order by the scalar validator.
+@codegen::target_feature("avx2")
+pub(pkg) fn scan2(
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    limit: f32,
+    checked: &mut usize
+): Bounds2? {
+    let bound = f32x8.splat(limit);
+    var lx = f32x8.splat(3.4028234e38);
+    var hx = -lx;
+    var ly = lx;
+    var hy = hx;
+    let groups = xs.len() / 8;
+    for (group in 0..groups) {
+        let x = f32x8.load(xs, group * 8);
+        let y = f32x8.load(ys, group * 8);
+        // A floating min or max alone can discard NaNs.
+        if (!(x.abs().lanes_le(bound) & y.abs().lanes_le(bound)).all()) {
+            *checked = group * 8;
+            return null;
+        }
+        include(&mut lx, &mut hx, &x);
+        include(&mut ly, &mut hy, &y);
+    }
+    *checked = groups * 8;
+    return Bounds2 {
+        x: Range { min: lx.reduce_min(), max: hx.reduce_max() },
+        y: Range { min: ly.reduce_min(), max: hy.reduce_max() }
+    };
+}
+
 // Return the packed row stride or zero to hash each corner directly.
 @codegen::target_feature("avx2")
 fn position_table2(
-    xs: Slice<f32>,
-    ys: Slice<f32>,
+    bounds: &Bounds2,
     scale: f32,
     seed: i32,
     bias: &mut u32,
     table: &mut u32x8
 ): u32 {
-    let groups = xs.len() / 8;
-    if (groups < 256) {
-        return 0;
-    }
-    var lx = f32x8.splat(3.4028234e38);
-    var hx = -lx;
-    var ly = lx;
-    var hy = hx;
-    for (group in 0..groups) {
-        include(&mut lx, &mut hx, &f32x8.load(xs, group * 8));
-        include(&mut ly, &mut hy, &f32x8.load(ys, group * 8));
-    }
-    // Scale and skew are monotone in both inputs. The bounding rectangle
-    // covers all complete groups. Include the upper neighbor on each axis.
-    let p = start2(lx.reduce_min() * scale, ly.reduce_min() * scale);
-    let q = start2(hx.reduce_max() * scale, hy.reduce_max() * scale);
+    // Scale and skew are monotone in both inputs. Include the upper
+    // neighbor of each cell in the bounds of the complete groups.
+    let p = start2(bounds.x.min * scale, bounds.y.min * scale);
+    let q = start2(bounds.x.max * scale, bounds.y.max * scale);
     let width = (q.x - p.x + 2).cast_unsigned();
     let height = (q.y - p.y + 2).cast_unsigned();
     // Each dimension has at least two vertices. Reject long axes before
@@ -660,6 +713,7 @@ pub(pkg) fn positions2(
     out: SliceMut<f32>,
     xs: Slice<f32>,
     ys: Slice<f32>,
+    bounds: Bounds2?,
     scale: f32,
     seed: i32
 ): Range {
@@ -668,7 +722,10 @@ pub(pkg) fn positions2(
     let groups = out.len() / 8;
     var bias: u32 = 0;
     var table = u32x8.splat(0);
-    let pitch = position_table2(xs, ys, scale, seed, &mut bias, &mut table);
+    var pitch: u32 = 0;
+    if let rectangle = bounds {
+        pitch = position_table2(&rectangle, scale, seed, &mut bias, &mut table);
+    }
     for (group in 0..groups) {
         let index = group * 8;
         let x = f32x8.load(xs, index) * scale;

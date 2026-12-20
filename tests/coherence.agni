@@ -166,11 +166,23 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         options
     );
 
+    // Cross internal 32- and 16-point tile boundaries on every axis.
+    // Unequal tails and negative origins check the global row stride.
+    let spacings: f32[4] = [2.0, 2.5, 4.0, 4.125];
+    for (step in spacings) {
+        let scaled = g::Grid3 {
+            x: { origin: -18, count: 35, step: *step, offset: 0.5 },
+            y: { origin: -17, count: 34, step: *step, offset: -0.75 },
+            z: { origin: -16, count: 33, step: *step, offset: 0.25 }
+        };
+        try both(&simplex, "adaptive tile boundaries", scaled, -1729, options);
+    }
+
     // Widen one axis at a time. Its skewed floor spans more than two
     // cells, while the other axes still fit. The last short block can
     // return to the compact table in the same fill.
     let narrow = g::Axis { count: 9, step: 0.0625 };
-    let wide = g::Axis { count: 73, step: 2.5 };
+    let wide = g::Axis { count: 73, step: 5.0 };
     let spread_x = g::Grid3 { x: wide, y: narrow, z: narrow };
     let spread_y = g::Grid3 { x: narrow, y: wide, z: narrow };
     let spread_z = g::Grid3 { x: narrow, y: narrow, z: wide };
