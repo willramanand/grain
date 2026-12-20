@@ -55,14 +55,14 @@ A single leaf or fractal and a two-dimensional fBm plus ridge-times-Perlin expre
 | --- | ---: |
 | Scalar or portable4 schedule, up to eight live slots | 432 |
 | Scalar or portable4 schedule, more than eight live slots | 12,336 |
-| AVX2 schedule, up to eight live slots | 864 |
+| AVX2 schedule, up to eight live slots | 3,456 |
 | AVX2 schedule, more than eight live slots | 24,672 |
 | AVX2 2D Perlin or fractal | 1,408 |
 | AVX2 2D fused | 3,456 |
 | AVX2 3D Perlin or fractal | 2,816 |
 | Other specializations, including register tables for simplex | 0 |
 
-The AVX2 grid paths retain at most 32 rows by eight lanes or 64 depths by eight lanes. Each 2D octave reserves space for 32 row keys, 32 displacements and 32 fade weights. A fused strip holds three branch sums and uses one set of row arrays at a time. The 3D path prepares 64 z keys, displacements and fade weights. A general schedule reserves one input slot plus 8 or 256 temporary slots of three vectors each. Shallower grids and position fills can use less storage than this plan-wide maximum.
+The AVX2 grid paths retain at most 32 rows by eight lanes or 64 depths by eight lanes. Each 2D octave reserves space for 32 row keys, 32 displacements and 32 fade weights. A fused strip holds three branch sums and uses one set of row arrays at a time. The 3D path prepares 64 z keys, displacements and fade weights. A general schedule reserves one input slot plus 8 or 256 temporary slots. An AVX2 schedule with up to eight live slots processes up to four eight-lane groups per instruction. Each slot holds x, y and z for each group. Larger plans process a single eight-lane group to keep the maximum bounded. Positions can finish with a separate partial group. Grids never batch across a row boundary. Shallower grids and position fills can use less storage than this plan-wide maximum.
 
 ## Frozen example
 

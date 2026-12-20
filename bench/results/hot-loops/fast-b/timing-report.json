@@ -1,0 +1,167 @@
+{
+  "contract": "grain-fn2-v1",
+  "scope": "timing arithmetic only",
+  "all_timings_within": true,
+  "cases": [
+    {
+      "case": "P2",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.5142649795339795,
+      "ci95": [
+        0.4981831120456255,
+        0.5183206596917862
+      ],
+      "p95_ratio": 0.48304760797691243,
+      "grain_median_ns_per_sample": 0.7392240531278618,
+      "fn2_median_ns_per_sample": 1.4400817535735748,
+      "grain_p95_ns_per_sample": 0.905831305535285,
+      "fn2_p95_ns_per_sample": 1.8752422961559925
+    },
+    {
+      "case": "P3",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.2635670444665562,
+      "ci95": [
+        0.26024819555546114,
+        0.26659885875957434
+      ],
+      "p95_ratio": 0.2672465483289509,
+      "grain_median_ns_per_sample": 1.160542449058845,
+      "fn2_median_ns_per_sample": 4.45095307645742,
+      "grain_p95_ns_per_sample": 1.287596406992416,
+      "fn2_p95_ns_per_sample": 4.818009493643777
+    },
+    {
+      "case": "S2",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.9417787620408994,
+      "ci95": [
+        0.9277260187978525,
+        0.9679891217240354
+      ],
+      "p95_ratio": 0.8606919570079451,
+      "grain_median_ns_per_sample": 1.691152254740397,
+      "fn2_median_ns_per_sample": 1.7752679189046225,
+      "grain_p95_ns_per_sample": 1.913309097290039,
+      "fn2_p95_ns_per_sample": 2.2229894002278647
+    },
+    {
+      "case": "S3",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.7297853115790915,
+      "ci95": [
+        0.7179048767087775,
+        0.7415094532714732
+      ],
+      "p95_ratio": 0.7110236985733797,
+      "grain_median_ns_per_sample": 3.0036319385875356,
+      "fn2_median_ns_per_sample": 4.111555850867068,
+      "grain_p95_ns_per_sample": 3.213662812204072,
+      "fn2_p95_ns_per_sample": 4.519768917199337
+    },
+    {
+      "case": "F2",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.34280545943384233,
+      "ci95": [
+        0.3343736363690105,
+        0.34527545879836397
+      ],
+      "p95_ratio": 0.34248209407645713,
+      "grain_median_ns_per_sample": 1.996582273453001,
+      "fn2_median_ns_per_sample": 5.908248538062686,
+      "grain_p95_ns_per_sample": 3.212677486359127,
+      "fn2_p95_ns_per_sample": 9.380570669022818
+    },
+    {
+      "case": "F3",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.1892058237899971,
+      "ci95": [
+        0.18306292955851522,
+        0.19210634892657075
+      ],
+      "p95_ratio": 0.16388329945036867,
+      "grain_median_ns_per_sample": 3.727199917747861,
+      "fn2_median_ns_per_sample": 20.11050269717262,
+      "grain_p95_ns_per_sample": 4.297846839541481,
+      "fn2_p95_ns_per_sample": 26.225044613792782
+    },
+    {
+      "case": "R3",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.20943900529554643,
+      "ci95": [
+        0.20814769845625564,
+        0.21342211170611017
+      ],
+      "p95_ratio": 0.21727967591530994,
+      "grain_median_ns_per_sample": 3.6178259201991705,
+      "fn2_median_ns_per_sample": 17.414804152500484,
+      "grain_p95_ns_per_sample": 5.355024926456404,
+      "fn2_p95_ns_per_sample": 24.64577003761574
+    },
+    {
+      "case": "T2",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.25,
+      "median_paired_ratio": 0.41474183042057905,
+      "ci95": [
+        0.40934095901241396,
+        0.4209279812607056
+      ],
+      "p95_ratio": 0.4097497193004417,
+      "grain_median_ns_per_sample": 3.7705504712232227,
+      "fn2_median_ns_per_sample": 9.130237609998694,
+      "grain_p95_ns_per_sample": 3.957374923094133,
+      "fn2_p95_ns_per_sample": 9.65802961341984
+    },
+    {
+      "case": "H2",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.25,
+      "median_paired_ratio": 0.5065247704138592,
+      "ci95": [
+        0.4950559365655596,
+        0.5130765081903474
+      ],
+      "p95_ratio": 0.49247728248184447,
+      "grain_median_ns_per_sample": 4.845271044927797,
+      "fn2_median_ns_per_sample": 9.751372799251843,
+      "grain_p95_ns_per_sample": 5.11036782177788,
+      "fn2_p95_ns_per_sample": 10.376860016819714
+    },
+    {
+      "case": "C3",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.21045876692515117,
+      "ci95": [
+        0.20881668511262041,
+        0.21487236012110927
+      ],
+      "p95_ratio": 0.21700373791733,
+      "grain_median_ns_per_sample": 3.862639679305855,
+      "fn2_median_ns_per_sample": 18.245078777444775,
+      "grain_p95_ns_per_sample": 4.121723394284303,
+      "fn2_p95_ns_per_sample": 18.993789848239942
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Comparing Grain and FastNoise2
 
-[Vector results](../results/vector/README.md) · [N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
+[Simplex and graph measurements](../results/hot-loops/README.md) · [Vector results](../results/vector/README.md) · [N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
 [Independent comparison audit](../../docs/benchmark-review.md) ·
 [Workload definitions](../Grain-Benchmark-Kit/contract.json)
 
@@ -198,3 +198,10 @@ time. The [buffer test](../compare_buffers.py) retains the two
 which build starts first. The one-buffer loop always precedes rotation
 inside a process. Those timings include a barrier and omit setup.
 Neither comparison contributes to the FastNoise2 score.
+
+To reproduce the [focused simplex and graph runs](../results/hot-loops/README.md#reproduction)
+use the previous vector build at `72f7ca0` as the baseline. The optional
+`--modes` argument overrides the default modes for every selected case.
+Choose `grid`, `sparse`, `"positions N"` or `"width N"`. Each count must
+be between 1 and 1,048,576 inclusive. Omit the filter to use the
+original workload selection.

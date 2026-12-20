@@ -46,7 +46,7 @@ Each shifted copy scales inputs by −0.75 and adds (i + 0.375, −1, 0.125)
 for i starting at zero, ignoring z in 2D. Add each shifted sample to the
 running sum, clamp to [−0.75, 0.5], then map [−1, 1] to [0, 3.5]. The
 expression retains 8 or 9 live slots, requiring 432 or 12,336 local bytes
-on scalar and portable4, or 864 or 24,672 on AVX2. Both schedules run
+on scalar and portable4, or 3,456 or 24,672 on AVX2. Both schedules run
 on every tested backend. The timing driver's G2 and G3 use different
 mixed recipes and have separate validation receipts.
 

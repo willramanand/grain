@@ -26,6 +26,17 @@ WORKLOADS = {
 }
 
 
+def parse_mode(value):
+    if value in ("grid", "sparse"):
+        return value
+    parts = value.split()
+    if len(parts) == 2 and parts[0] in ("positions", "width") and parts[1].isascii() and parts[1].isdigit():
+        count = int(parts[1])
+        if 1 <= count <= 1048576:
+            return f"{parts[0]} {count}"
+    raise argparse.ArgumentTypeError("expected grid, sparse, 'positions N' or 'width N' with N in 1..1048576")
+
+
 def dimensions(case, mode):
     shape = {"G2": [512, 512], "G3": [64, 64, 64]}.get(case)
     if not shape:
@@ -105,7 +116,11 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--cpu", type=int, required=True)
     parser.add_argument("--cases", nargs="+", choices=WORKLOADS, default=list(WORKLOADS))
+    parser.add_argument("--modes", nargs="+", type=parse_mode,
+                        help="override default modes for all selected cases")
     args = parser.parse_args()
+    if len(set(args.cases)) != len(args.cases) or (args.modes and len(set(args.modes)) != len(args.modes)):
+        parser.error("duplicate cases or modes would overwrite observations")
     if args.output.exists():
         parser.error("choose a new output file")
     baseline = args.before.resolve()
@@ -121,7 +136,7 @@ def main():
     results["host"]["power_affinity"] = results["host"]["power_affinity"].replace(
         "OS scheduling", f"Windows logical CPU {args.cpu}")
     for case in args.cases:
-        for mode in WORKLOADS[case]:
+        for mode in args.modes or WORKLOADS[case]:
             data = measure(baseline / EXE, ROOT / EXE, case, mode, args.cpu)
             results["workloads"][f"{case} {mode}"] = data
             print(case, mode, round(data["median_after_over_before"], 3), flush=True)

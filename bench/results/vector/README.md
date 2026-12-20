@@ -1,5 +1,7 @@
 # Vector schedules and grid performance
 
+This report describes the [previous vector build](https://github.com/willramanand/grain/tree/72f7ca01f7842d8f622e0d7908b840d319bcc8b8). Use that checkout for its source, compiler probes and verification logs.
+
 **All ten primary cases met their limits in both fast sessions.**
 The separate B2 stretch also passed twice. All ten cases passed again
 with reversed workload order. The largest upper time ratio for the

@@ -1,5 +1,7 @@
 # Independent review of vector schedules and sampling
 
+This report describes the [previous vector build](https://github.com/willramanand/grain/tree/72f7ca01f7842d8f622e0d7908b840d319bcc8b8). Use that checkout for its source, compiler probes and verification logs.
+
 ## Comparison scope
 
 I checked the [candidate](../bench/candidate/src/main.agni) at `9a43ccc` against the [contract](../bench/Grain-Benchmark-Kit/contract.json), [reference](../bench/reference/main.cpp) and [original workload audit](benchmark-review.md#eligibility). Both sides use the x-fastest unit grids, fractional origins, three seed order and extrema reduction. Each runner prepares once and reuses a buffer. Grain reserves 15 extra floats to select a 64-byte aligned start. The timed and validated slices both exclude that padding. The [driver](../bench/timing.py) checks the reference output address modulo 64 against Grain's.

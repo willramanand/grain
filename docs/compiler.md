@@ -98,36 +98,44 @@ has disassembled the entire procedure. Static counts include cold
 branches and depend on this compiler and build. The [current evidence](../probes/evidence.json) includes reads and stores
 of YMM registers addressed through RSP. These counts include arguments
 and locals, omit other addressing modes and cannot identify dynamic
-spill traffic. A dash means the older probe did not report this symbol.
-The [older build](https://github.com/willramanand/grain/blob/ea60738/probes/evidence.json)
-used a smaller consumer. A symbol can include different inlined work
-between builds. For example, the planar grid now also handles a single
-remaining column vertically.
+spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/72f7ca0/probes/evidence.json)
+used the same probe source. A symbol can include different inlined
+work between builds. The probe appends a relative address to duplicate
+symbols. Ranges cover both specializations of an AVX2 procedure.
 
 | Procedure | Earlier instructions | Current instructions | Earlier YMM stores | Current YMM stores | Current YMM reads |
 |---|---:|---:|---:|---:|---:|
 | bulk::fill | 701 | 701 | 0 | 0 | 0 |
-| plane::grid | 405 | 678 | 6 | 20 | 20 |
-| plane::branch | 85 | 85 | 0 | 0 | 0 |
-| plane::octave | 379 | 324 | 29 | 28 | 4 |
-| volume::grid | 1010 | 1028 | 58 | 55 | 53 |
-| simplex::grid | 2683 | 2426 | 46 | 45 | 57 |
-| simplex::evaluate3 | 393 | 396 | 13 | 21 | 16 |
-| bulk::grid8 | 420 | 395 | 12 | 8 | 8 |
-| bulk::valid_prefix | – | 83 | – | 0 | 0 |
+| plane::grid | 678 | 678 | 20 | 20 | 20 |
+| plane::octave | 324 | 324 | 28 | 28 | 4 |
+| volume::grid | 1028 | 1028 | 55 | 55 | 53 |
+| simplex::grid | 2426 | 2930 | 45 | 54 | 73 |
+| simplex::evaluate3 | 396 | 391 | 21 | 17 | 12 |
+| bulk::grid8 | 395 | 395 | 8 | 8 | 8 |
+| bulk::valid_prefix | 83 | 83 | 0 | 0 | 0 |
 | cpu::block4 | 408 | 408 | 0 | 0 | 0 |
-| cpu::block8 | 152 | 132 | 0 | 0 | 0 |
-| cpu::perlin3x8 | – | 301 | – | 16 | 16 |
-| schedule::execute | – | 1542 | – | 0 | 0 |
-| schedule4::execute | – | 314 | – | 0 | 0 |
-| schedule8::execute | – | 910 | – | 49 | 58 |
+| cpu::block8 | 132 | 132 | 0 | 0 | 0 |
+| cpu::perlin3x8 | 301 | 301 | 16 | 16 | 16 |
+| schedule::execute | 1542 | 1542 | 0 | 0 | 0 |
+| schedule4::execute | 314 | 314 | 0 | 0 | 0 |
+| schedule8::execute | 910 | 795–1029 | 49 | 14–15 | 25–27 |
+| schedule8::run_octaves | — | 201–209 | — | 18 | 12 |
+| schedule8::grid | 368–398 | 450–549 | 8–35 | 18–36 | 6–20 |
+| schedule8::positions | 475–506 | 507–535 | 5–32 | 5–32 | 3–4 |
 
-The shallow volume loop and octave kernel have fewer static instructions
-and stores. Both `plane::grid` and `simplex::evaluate3` have more stores.
-The AVX2 schedule retains stack traffic and dispatches once per operation
-in each group. Portable4 uses XMM registers, so zero YMM accesses say
-nothing about its local memory traffic. The probe appends an address
-to duplicate symbols. Both portable4 execute bodies have the same counts.
+The simplex grid now includes a separate sparse loop. The [full-group
+comparison](../bench/results/hot-loops/README.md#loop-analysis) follows
+only the relevant branch of the timed executable. Whole-procedure
+counts above cover the probe executable, including cold paths.
+
+The former executor emitted three sites each for `block8` and
+`perlin3x8`. Each new executor has one `run_octaves` call site.
+The helper has one site for each underlying kernel. Counting both
+procedures gives 32–33 static YMM stores and 37–39 reads through RSP
+per specialization, compared to 49 and 58. This excludes the grid
+and position callers shown separately. The grid caller can now have
+more stores. Portable4 uses XMM registers, so zero YMM accesses say
+nothing about its local memory traffic.
 
 No AVX-family mnemonic appeared in the inspected fill, perlin2, block4 or
 fractal2x4 bodies, and no fused multiply-add appeared in the inspected
@@ -161,7 +169,9 @@ mixer bits.
   Every valid index is exactly representable in binary32. Reapplying
   step, offset and scale preserves the scalar order of operations.
   Lanes choose corners independently, including the scalar tie priority.
-  A tile covers at most 64 samples per axis. Positive steps, scale and
+  For 2D grids, an axis with at least eight positions and a scaled step
+  of at least one selects direct hashing across whole rows. The choice
+  affects reuse only. Other grids use tiles of up to 64 per axis. Positive steps, scale and
   skew make the skewed coordinates monotone. If the opposite endpoint
   floors differ by at most two per axis, four vertices per axis suffice
   including the upper neighbor. Otherwise the loop hashes corners
@@ -171,7 +181,12 @@ mixer bits.
   AVX2 comparison subtracts the binary32 words of the two fractions.
   Their values lie in [0, 1], with positive zero on cancellation, so
   word order is monotone and the difference fits in a signed 32-bit
-  lane. Its sign chooses y first, leaving ties to x.
+  lane. Its sign chooses y first, leaving ties to x. The 3D path
+  compares the three signed words directly with priority x, y, z.
+  Under the documented arithmetic, subtracting negative zero from
+  itself yields positive zero. Positive subnormals and a rounded
+  fraction of exactly one retain their order. The 3D row view bounds
+  full groups and a possible partial store to the current tile.
 * **Tails.** The two strip paths duplicate the last valid index in
   otherwise unused lanes. This leaves extrema unchanged. Partial stores
   write only valid elements. AVX2 simplex and shallow volumes use the
@@ -236,7 +251,7 @@ requests including debugger effects. Do not add the two series.
   2,816 bytes in a depth stripe. Both planar totals include 384 bytes
   for the current octave's row data. The scalar and portable4 schedules use
   432 bytes for up to eight live slots or 12,336 for larger plans.
-  AVX2 doubles these sizes to 864 or 24,672 bytes. These sizes exclude gradient registers, spills,
+  AVX2 uses 3,456 bytes in the small tier and 24,672 in the large tier. These sizes exclude gradient registers, spills,
   stack frames and caller data.
 
 ## Concurrent execution

@@ -29,7 +29,7 @@ program tests/vector_graphs.agni ... ok
 program result: ok. 7 passed; 0 failed; 0 filtered out
 tiles 32, overlapping comparisons 34848, disagreements 0
 density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
-B2 262144 samples, range -1.6114043..1.8328668, scalar 187608300 ns, fused 8231100 ns, materialized 15497600 ns
+B2 262144 samples, range -1.6114043..1.8328668, scalar 214401400 ns, fused 11486800 ns, materialized 19329800 ns
 B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
 replayed 33153 samples exactly, rejected generator revision 2
 dev oracle passed, 128 rows
@@ -55,7 +55,7 @@ program tests/vector_graphs.agni ... ok
 program result: ok. 7 passed; 0 failed; 0 filtered out
 tiles 32, overlapping comparisons 34848, disagreements 0
 density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
-B2 262144 samples, range -1.6114043..1.8328668, scalar 67347600 ns, fused 4201700 ns, materialized 5074400 ns
+B2 262144 samples, range -1.6114043..1.8328668, scalar 73649900 ns, fused 3793000 ns, materialized 4828900 ns
 B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
 replayed 33153 samples exactly, rejected generator revision 2
 release oracle passed, 128 rows

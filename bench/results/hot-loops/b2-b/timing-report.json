@@ -1,0 +1,18 @@
+{
+  "scope": "B2 stretch only, Grain / direct C++",
+  "scored": false,
+  "cases": [
+    {
+      "case": "B2",
+      "pairs": 30,
+      "median_paired_ratio": 0.3782657649100866,
+      "ci95": [
+        0.3736849790805023,
+        0.3841400224372756
+      ],
+      "p95_ratio": 0.3811516485543363,
+      "first_ns_per_sample": 6.871802012125651,
+      "second_ns_per_sample": 18.21444829305013
+    }
+  ]
+}
