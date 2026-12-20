@@ -112,9 +112,17 @@ rawB2 auto strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 rawB2 auto fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G2 scalar strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G2 scalar fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G2 portable4 strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G2 portable4 fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G2 avx2 strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G2 avx2 fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G2 auto strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G2 auto fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G3 scalar strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G3 scalar fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G3 portable4 strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G3 portable4 fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G3 avx2 strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
+G3 avx2 fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G3 auto strict n=32487 changed_bits_samples=0 max=0 rms=0 p95=0
 G3 auto fast n=32487 changed_bits_samples=0 max=0 rms=0 p95=0

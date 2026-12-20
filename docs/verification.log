@@ -15,7 +15,8 @@ program tests/partitions.agni ... ok
 program tests/plans.agni ... ok
 program tests/recipes.agni ... ok
 program tests/tiles.agni ... ok
-program result: ok. 6 passed; 0 failed; 0 filtered out
+program tests/vector_graphs.agni ... ok
+program result: ok. 7 passed; 0 failed; 0 filtered out
 masked Built .\.agni\build\dev\tests\grain-tests.exe (cache hit)
 test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
 program tests/bounds.agni ... ok
@@ -24,13 +25,14 @@ program tests/partitions.agni ... ok
 program tests/plans.agni ... ok
 program tests/recipes.agni ... ok
 program tests/tiles.agni ... ok
-program result: ok. 6 passed; 0 failed; 0 filtered out
+program tests/vector_graphs.agni ... ok
+program result: ok. 7 passed; 0 failed; 0 filtered out
 tiles 32, overlapping comparisons 34848, disagreements 0
 density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
-B2 262144 samples, range -1.6114043..1.8328668, scalar 195327400 ns, fused 6550800 ns, materialized 13309800 ns
+B2 262144 samples, range -1.6114043..1.8328668, scalar 187608300 ns, fused 8231100 ns, materialized 15497600 ns
 B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
 replayed 33153 samples exactly, rejected generator revision 2
-dev oracle passed, 120 rows
+dev oracle passed, 128 rows
 release Built .\.agni\build\release\tests\grain-tests.exe
 test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
 program tests/bounds.agni ... ok
@@ -39,7 +41,8 @@ program tests/partitions.agni ... ok
 program tests/plans.agni ... ok
 program tests/recipes.agni ... ok
 program tests/tiles.agni ... ok
-program result: ok. 6 passed; 0 failed; 0 filtered out
+program tests/vector_graphs.agni ... ok
+program result: ok. 7 passed; 0 failed; 0 filtered out
 masked Built .\.agni\build\release\tests\grain-tests.exe (cache hit)
 test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
 program tests/bounds.agni ... ok
@@ -48,12 +51,13 @@ program tests/partitions.agni ... ok
 program tests/plans.agni ... ok
 program tests/recipes.agni ... ok
 program tests/tiles.agni ... ok
-program result: ok. 6 passed; 0 failed; 0 filtered out
+program tests/vector_graphs.agni ... ok
+program result: ok. 7 passed; 0 failed; 0 filtered out
 tiles 32, overlapping comparisons 34848, disagreements 0
 density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
-B2 262144 samples, range -1.6114043..1.8328668, scalar 64653000 ns, fused 2114300 ns, materialized 2891100 ns
+B2 262144 samples, range -1.6114043..1.8328668, scalar 67347600 ns, fused 4201700 ns, materialized 5074400 ns
 B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
 replayed 33153 samples exactly, rejected generator revision 2
-release oracle passed, 120 rows
+release oracle passed, 128 rows
 
 Verification passed

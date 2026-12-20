@@ -1,6 +1,6 @@
 # Comparing Grain and FastNoise2
 
-[N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
+[Vector results](../results/vector/README.md) · [N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
 [Independent comparison audit](../../docs/benchmark-review.md) ·
 [Workload definitions](../Grain-Benchmark-Kit/contract.json)
 
@@ -21,9 +21,9 @@ AVX2, so it requires both. The Agni app is built separately.
 
 Run from the repository root in a fresh work directory. Use the
 candidate sources at the revision in the desired session's manifest to
-repeat its workloads. Subsequent benchmark tooling changes, including
-the standalone stretch summary and additional probes, leave those
-candidate and reference entry points unchanged.
+repeat its workloads. The latest Grain runner also accepts explicit
+position, width and sparse diagnostics. It aligns the exact output slice
+to 64 bytes and leaves preceding and trailing padding outside the slice.
 
 ```powershell
 pwsh -File tools/pin.ps1
@@ -169,3 +169,32 @@ Each of four requested paths must match all 33 receipts. It writes
 working files byte for byte, so line-ending changes can alter hashes.
 An output match alone does not transfer timing measurements to a new
 binary. Use a new results directory for each build.
+
+## Grain revisions and memory diagnostics
+
+For [the vector comparison](../results/vector/README.md), build the
+current candidate and diagnostics first as described above. Compile the
+older library against the same runner, using a separate checkout.
+Use a fresh output name for each diagnostic. Both scripts pin the driver
+before launching the child processes. Select a valid CPU for the host.
+
+```powershell
+git clone --no-local . .work/vector-base
+git -C .work/vector-base switch --detach ea60738
+Copy-Item bench/candidate/src/main.agni .work/vector-base/bench/candidate/src/main.agni
+foreach ($package in @("candidate", "diagnostics")) {
+    & $agni build --locked --offline --release --manifest-path .work/vector-base/bench/$package
+}
+python bench/compare_paths.py .work/vector-base .work/paths.json --cpu 6
+python bench/compare_buffers.py .work/vector-base .work/buffers.json --cpu 6
+```
+
+[Path timing](../compare_paths.py) runs one fast automatic comparison
+per shape and operation. The script rejects mismatched runner sources,
+unaligned destinations and unequal full-buffer receipts. It records
+Windows cycle deltas around each timed batch as well as internal elapsed
+time. The [buffer test](../compare_buffers.py) retains the two
+`buffers2` rows from each complete diagnostic run. Six rounds alternate
+which build starts first. The one-buffer loop always precedes rotation
+inside a process. Those timings include a barrier and omit setup.
+Neither comparison contributes to the FastNoise2 score.

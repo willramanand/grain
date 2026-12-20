@@ -2,7 +2,7 @@
 
 Grain evaluates procedural noise in native Agni. Prepare a field once, inspect a point, then fill a caller-owned tile, volume or set of positions. The package under [src](src) has no external runtime or benchmark dependency.
 
-**Tested on Agni 0.9.0, Windows x64.** On a Core i9-13900K with both runners pinned to logical CPU 6, all ten fast uniform-grid cases met their FastNoise2 timing limits in both sessions. The fused B2 stretch passed separately. The two libraries produce different fields. See the [performance report](bench/results/n6-rows/README.md), [tested matrix](docs/delivery.md) and [numerical limits](docs/numerics-v1.md).
+**Tested on Agni 0.9.0, Windows x64.** On a Core i9-13900K with both runners pinned to logical CPU 6, all ten fast uniform-grid cases met their FastNoise2 timing limits in both sessions. The fused B2 stretch passed separately. The two libraries produce different fields. See the [performance report](bench/results/vector/README.md), [tested matrix](docs/delivery.md) and [numerical limits](docs/numerics-v1.md).
 
 ## Run a first tile
 
@@ -74,7 +74,7 @@ let field = try terrain.prepare2({ profile: .fast });
 - `sample` accepts field coordinates and a signed 32-bit seed. `sample_index` accepts a grid and local indices. `fill_grid` writes x first, then y, then z. Derive neighboring tiles from signed global indices. The grid evaluator adds each local index to its integer origin before applying the step and offset.
 - Each `Axis` has a required `count` and defaults to origin zero, step one and offset zero. The inclusive index limit is ±1,048,576. Positive finite steps and all transformed coordinates must pass the [precision and range checks](docs/numerics-v1.md). Input offsets may be fractional.
 - `fill_positions` takes the output first, then read-only x, y and optional z slices, then the seed. Every slice must have the same length. All input validation precedes writes. Empty fills return an absent `Range`. Other successful fills return `min` and `max`.
-- Both profiles currently use the same arithmetic. `.scalar`, `.portable4` and `.avx2` force a bulk backend. Unsupported requests return an error. The general schedule supports scalar execution. The point method always uses scalar math. A caller may share a plan across workers with separate outputs.
+- Both profiles currently use the same arithmetic. `.scalar`, `.portable4` and `.avx2` force a bulk backend. Unsupported requests return an error. General graphs support all three bulk backends. The point method always uses scalar math. A caller may share a plan across workers with separate outputs.
 - There is no implicit seed or mutable global field. Persist the numerical recipe with `encode2` or `encode3` and save the seed and grid separately. See [wire format and plan limits](docs/recipes.md).
 
 ## Verify or inspect

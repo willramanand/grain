@@ -1,6 +1,6 @@
 # Grain implementation and verification
 
-**N6 passed on the tested Windows x64 host.** Both fast automatic sessions passed all ten primary cases, including the confidence and p95 gates. The fused B2 workload passed both separate stretch runs. This is an equivalent-work comparison on synthetic uniform grids. See the [per-case tables, raw pairs and manifests](../bench/results/n6-rows/README.md) and [independent review](n6-review.md).
+**N6 passed on the tested Windows x64 host.** Both fast automatic sessions passed all ten primary cases, including the confidence and p95 gates. The fused B2 workload passed both separate stretch runs. This is an equivalent-work comparison on synthetic uniform grids. See the [per-case tables, raw pairs and manifests](../bench/results/vector/README.md) and [independent review](vector-review.md).
 
 ## Milestones
 
@@ -12,35 +12,48 @@
 | N3 · Core fields | Passed | [All 2D and 3D families](../src/kernel.agni), [width and partition checks](../tests/partitions.agni), [external volume demo](../examples/showcase/src/main.agni). Limit certification to tested targets. |
 | N4 · Composition | Passed | [Shared domains and B2](../tests/plans.agni), [planner](../src/plan.agni), [allocation evidence](../probes/evidence.json). Measure larger schedules separately before expanding limits. |
 | N5 · Stable artifacts | Passed on this pin | [Format and frozen tile](recipes.md), [malformed records](../tests/recipes.agni), [replay](verification.log), [concurrency](compiler.md). Preserve the revision and previous fixtures. |
-| N6 · Qualification | Passed on the stated host and policy | [Equivalent-work audit](n6-review.md), [quality](../bench/results/n6-rows/quality.json), [measurements](../bench/results/n6-rows/README.md). Recheck on each additional target or compiler revision. The upstream x64 build has no scalar backend. |
+| N6 · Qualification | Passed on the stated host and policy | [Equivalent-work audit](vector-review.md), [quality](../bench/results/vector/quality.json), [measurements](../bench/results/vector/README.md). Recheck on each additional target or compiler revision. The upstream x64 build has no scalar backend. |
 
 The compiler branch was left unchanged. This package uses the Agni 0.9.0 Windows x64 release and matching standard library under `.work/pin`. The compiler and release archive hashes are in [the ledger](compiler.md). The 285-file standard library digest is `eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9`, computed by [verify.py](../tools/verify.py) from file hashes and relative paths. No development compiler build was substituted. No other platform is certified.
 
 ## Reproduction and results
 
-The [README](../README.md) contains the complete minimal example and commands. I used a fresh local clone of `ae193d0` for `python tools/verify.py --oracle` and `python probes/check.py`. The [verification log](verification.log) replaces only the checkout prefix with a dot. The independently rerun probe JSON matched [the recorded evidence](../probes/evidence.json). The six Agni test programs ran in both dev and release, again with AVX2 and FMA masked. The unit-test collector reports zero inline tests because the suite uses standalone programs. All eight Agni packages passed the strict project policy, format check, lint including tests, and documentation checks with no reported diagnostics.
+The [README](../README.md) contains the complete minimal example and commands. I used a fresh local clone of `9a43ccc` for `python tools/verify.py --oracle` and `python probes/check.py`. The [verification log](verification.log) replaces only the checkout prefix with a dot. The independently rerun probe JSON matched [the recorded evidence](../probes/evidence.json). The seven Agni test programs ran in both dev and release, again with AVX2 and FMA masked. The unit-test collector reports zero inline tests because the suite uses standalone programs. All eight Agni packages passed the strict project policy, format check, lint including tests, and documentation checks with no reported diagnostics.
 
-In the first phase the two lanes separated native implementation from comparator construction. N6 divided the kernel work between Perlin strips and simplex tables. A separate reviewer checked each lane. The native review used an independent NumPy oracle and the benchmark review checked upstream mappings, output hashes, disassembly, order, medians, intervals and tails.
+In the first phase the two lanes separated native implementation from comparator construction. N6 divided the kernel work between Perlin strips and simplex tables. The follow-up split general graphs from kernel and traversal changes. A separate reviewer checked each lane. The native review used an independent NumPy oracle and the benchmark review checked upstream mappings, output hashes, disassembly, order, medians, intervals and tails.
 
 | Check | Result on Agni 0.9.0, Windows x64 |
 | --- | --- |
-| Strict and fast against independent binary32 arithmetic | 7,796,880 comparisons, counting repeated inputs across APIs, profiles and builds. No changed words. Maximum, RMS and p95 absolute error zero. [Dev and release rerun](verification.log), 120 oracle rows each. The original detailed [dev](../tests/oracle/dev.log) and [release](../tests/oracle/release.log) logs are historical. |
-| Strip and tile edges | [3,778,864 sample checks](../tests/coherence.agni) per native run, including odd boundaries, direct and packed simplex, normalized and raw sums, exact extrema and guards. The masked run also exercised portable4. |
-| Supported backends | Perlin, simplex, fBm, ridged and B2 tested with forced scalar, portable4, AVX2 and automatic selection. General 2D/3D schedules tested with scalar and automatic selection. Points always use scalar math. |
-| Timed corpus | [N6 release replay](../bench/results/n6-rows/replay.json) matched all 6,293,091 sample words per path on four paths via full-buffer hashes. This includes the separate B2 workload. |
+| Strict and fast against independent binary32 arithmetic | 8,316,672 comparisons, counting repeated inputs across APIs, profiles and builds. No changed words. Maximum, RMS and p95 absolute error zero. [Dev and release rerun](verification.log), 128 oracle rows each. Detailed [dev](../tests/oracle/dev.log) and [release](../tests/oracle/release.log) logs cover all four backends. |
+| Strip and tile edges | [3,838,840 sample checks](../tests/coherence.agni) per native run, including odd boundaries, direct and packed simplex, normalized and raw sums, exact extrema and guards. The masked run also exercised portable4. |
+| Supported backends | Perlin, simplex, fBm, ridged and B2 tested with forced scalar, portable4, AVX2 and automatic selection. General 2D/3D schedules used those same four selections. [Mixed graph tests](../tests/vector_graphs.agni) also checked partial groups and transformations. Points always use scalar math. |
+| Timed corpus | [Vector release replay](../bench/results/vector/replay.json) matched all 6,293,091 sample words per path on four paths via full-buffer hashes. This includes the separate B2 workload. |
 | Tiles and persistence | 34,848 overlapping comparisons in 32 reordered tiles with no disagreements. Fresh scalar process matched 33,153 words, then rejected generator revision 2. |
 | Density | 16 × 16 × 512 with four octaves. Reverse slabs matched the full field including overlapping faces. At threshold zero, 41,291 samples were nonnegative, 48 were rechecked near the boundary and no strict/fast classifications changed on this input. |
-| Fused expression | One release demonstration evaluated 262,144 samples. Scalar 64.653 ms, fused 2.114 ms, materialized 2.891 ms. All outputs matched and the range was −1.6114043 to 1.8328668. These are single observations. Three materialized branch buffers used 3,145,728 bytes. The fused branch used no intermediate grids. |
-| Allocations | The control registered an allocation and reallocation. Thirteen plans across 21 grid and plan combinations × 1,000 warm calls plus 1,000 rejected short outputs produced zero observed allocator or Windows heap events. The measurement covers these cases only. |
+| Fused expression | One release demonstration evaluated 262,144 samples. Scalar 67.348 ms, fused 4.202 ms, materialized 5.074 ms. All outputs matched and the range was −1.6114043 to 1.8328668. These are single observations. Three materialized branch buffers used 3,145,728 bytes. The fused branch used no intermediate grids. |
+| Allocations | The control registered an allocation and reallocation. Sixteen plans across 24 grid and 3 position calls × 1,000 warm calls plus 1,000 rejected short outputs produced zero observed allocator or Windows heap events. The measurement covers these cases only. |
 | Concurrency | Scoped shared plans with independent buffers and seeds. [F2 partitions](../probes/workers.csv) with 1, 2, 4 and 32 workers matched serial output. |
 
 The first outstanding numerical limitation is a **3D simplex rank-boundary jump** of about 0.006394 between two adjacent inputs. [Exact input and output words](numerics-v1.md) and [upstream observations](../bench/results/rank-edge-fast.txt) are recorded. This variant is unsuitable for uses that require mathematical continuity. Same-coordinate checks passed. No existing-world compatibility is asserted.
 
 ## N6 qualification
 
-The [row build](../bench/results/n6-rows/README.md) used automatic AVX2 selection on a Core i9-13900K, Windows 11 build 26300, one worker and affinity fixed to logical processor 6. The 600 primary pairs in sessions A and B met all limits. A third 300-pair run in reverse workload order also passed. B2 was scored separately in 60 more pairs. The strict matched-AVX2 run is a diagnostic. The [first fixed-core build](../bench/results/n6/README.md) had an uncertain H2 interval in its second session. The revised planar kernel vectorizes row preparation without changing the octave arithmetic. The 3D Perlin path reuses gradient faces. Simplex packs gradients only when the skewed lattice extent fits. Direct hashing remains available for sparse requests.
+The [vector build](../bench/results/vector/README.md) used automatic
+AVX2 on a Core i9-13900K, Windows 11 build 26300, one worker and
+affinity fixed to logical processor 6. The two primary sessions comprised
+600 paired measurements. A 300-pair repeat with the case order reversed
+also met all ten timing gates. B2 ran separately for 60 pairs. The
+strict matched-AVX2 run is diagnostic. These tests measure the
+specified calls on one machine. They do not predict application speed,
+portable4 throughput or results on other machines.
 
-These results describe the tested fast uniform-grid calls. They do not establish speed for point queries, arbitrary positions, portable4, general schedules or other hosts. The reference and Grain produce different fields. There is no measured application speedup.
+The [Grain comparisons](../bench/results/vector/README.md#grain-compared-with-the-previous-n6-build)
+cover additional shapes, arbitrary positions and general graphs against
+the [previous row build](../bench/results/n6-rows/README.md).
+The [first fixed-core build](../bench/results/n6/README.md) had an
+uncertain H2 interval in its second session. The row build resolved
+that case by vectorizing row preparation. This revision also evaluates
+a single remaining column vertically for eligible 2D strips.
 
 ## Original performance measurements
 
@@ -50,15 +63,15 @@ The complete [session tables](../bench/results/README.md) cover P2, P3, S2, S3, 
 
 P2 regressed from an early 2.578× ratio to 3.168× in A. The code inspection found repeated conversion guards, stack traffic and a field-kind branch in each vector group. Hardware backend dispatch happens at the fill boundary. A [short separate experiment](../probes/dispatch.json) selected seven kernel shapes at the fill boundary using constant generic loops. The runner grew from 329,728 to 360,448 bytes. Trial-to-baseline median time ranged from 0.950 to 0.995 across the eleven cases. The experiment used short unscored runs, without the full warmup or confidence protocol. I kept the smaller implementation. Neither experiment established a cause for the regression. The [N6 implementation](compiler.md) subsequently changed the traversal and conversion strategy.
 
-## N6 build costs
+## Vector build costs
 
 [Build measurements](build-costs.json) used [temporary library and consumer copies](../tools/build_costs.py) containing only the Agni sources, package metadata and the basic example. Each distinct feature size had a separate call site. Run `python tools/build_costs.py` to repeat. Times are individual wall-clock observations in ms. Debug compilation preceded the first release build. System caches were left intact and other verification activity could affect these times. Variations should not be interpreted as a scaling curve.
 
 | Recipes | Cold check | Release | Warm no-op | Private edit | Signature and callers | Executable bytes |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 574 | 1201 | 788 | 1262 | 922 | 245,248 |
-| 10 | 544 | 1180 | 655 | 1185 | 862 | 253,952 |
-| 100 | 653 | 1662 | 679 | 1099 | 1774 | 363,008 |
+| 1 | 589 | 1,212 | 511 | 261,632 | 972 | 806 |
+| 10 | 507 | 2,944 | 498 | 270,336 | 993 | 968 |
+| 100 | 631 | 1,853 | 774 | 378,880 | 1,312 | 2,131 |
 
 ## Scope and changed paths
 

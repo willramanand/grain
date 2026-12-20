@@ -1,5 +1,7 @@
 # N6 performance qualification
 
+This report covers [the earlier N6 checkout](https://github.com/willramanand/grain/tree/ea60738b01ed3fb2627b71e57893dc710de695aa). Use that revision for the associated source, verification logs and allocation evidence.
+
 **All ten primary workloads met the timing and tail limits in both fast sessions on the tested host.** All ten also passed a third run with the case order reversed. The closest upper confidence bound in A and B was 1.0067× for S2 against its 1.10× limit. This interval includes equality, so the comparison does not establish a speed advantage on every workload.
 
 H2, the 17×17 tile that prevented [the first build](../n6/README.md) from qualifying, had upper bounds of 0.611× and 0.436× against 1.25×. The separate fused B2 stretch had upper bounds of 0.394× and 0.271× against 1.00×. These comparisons cover the specified uniform grids and only the stated execution policy.

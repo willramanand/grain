@@ -95,30 +95,46 @@ CDB reads each selected procedure's address and byte length from the
 release PDB. The [driver](../probes/check.py) uses line records to distinguish
 the modules that each define a function named `grid`. It checks that it
 has disassembled the entire procedure. Static counts include cold
-branches and depend on this compiler and build. Stack stores here count
-YMM writes addressed through RSP. They include call arguments and omit
-other addressing modes, so they only indicate register pressure.
+branches and depend on this compiler and build. The [current evidence](../probes/evidence.json) includes reads and stores
+of YMM registers addressed through RSP. These counts include arguments
+and locals, omit other addressing modes and cannot identify dynamic
+spill traffic. A dash means the older probe did not report this symbol.
+The [older build](https://github.com/willramanand/grain/blob/ea60738/probes/evidence.json)
+used a smaller consumer. A symbol can include different inlined work
+between builds. For example, the planar grid now also handles a single
+remaining column vertically.
 
-| Procedure | Instructions | YMM stack stores | Observation |
-|---|---:|---:|---|
-| bulk::fill | 701 | 0 | One feature detection call site, outside the sample loops |
-| plane::grid | 405 | 6 | Fused branch calls two fractal loops and one mask octave |
-| plane::branch | 85 | 0 | One octave call site in a bounded loop |
-| plane::octave | 379 | 29 | 8 vpermd, 13 vpmulld, 5 vcvttps2dq including row setup |
-| volume::grid | 1,010 | 58 | Inlined accumulation, 17 vpmulld and 1 vcvttps2dq |
-| simplex::grid | 2,683 | 46 | 3 vpshufb, 16 vpermd and 4 vpsrlvd across the procedure |
-| simplex::evaluate3 | 393 | 13 | 11 vpmulld, 3 vcvttps2dq and no calls |
-| bulk::grid8 | 420 | 12 | Shallow fallback calls evaluate8 for groups and sample for tails |
-| kernel::perlin2 | 229 | 0 | Scalar leaf with checked conversions |
-| cpu::block4 | 408 | 0 | 20 pmuludq, 22 mulps |
-| cpu::block8 | 152 | 0 | 10 vpmulld, 22 vmulps, 2 vcvttps2dq and no calls |
+| Procedure | Earlier instructions | Current instructions | Earlier YMM stores | Current YMM stores | Current YMM reads |
+|---|---:|---:|---:|---:|---:|
+| bulk::fill | 701 | 701 | 0 | 0 | 0 |
+| plane::grid | 405 | 678 | 6 | 20 | 20 |
+| plane::branch | 85 | 85 | 0 | 0 | 0 |
+| plane::octave | 379 | 324 | 29 | 28 | 4 |
+| volume::grid | 1010 | 1028 | 58 | 55 | 53 |
+| simplex::grid | 2683 | 2426 | 46 | 45 | 57 |
+| simplex::evaluate3 | 393 | 396 | 13 | 21 | 16 |
+| bulk::grid8 | 420 | 395 | 12 | 8 | 8 |
+| bulk::valid_prefix | – | 83 | – | 0 | 0 |
+| cpu::block4 | 408 | 408 | 0 | 0 | 0 |
+| cpu::block8 | 152 | 132 | 0 | 0 | 0 |
+| cpu::perlin3x8 | – | 301 | – | 16 | 16 |
+| schedule::execute | – | 1542 | – | 0 | 0 |
+| schedule4::execute | – | 314 | – | 0 | 0 |
+| schedule8::execute | – | 910 | – | 49 | 58 |
+
+The shallow volume loop and octave kernel have fewer static instructions
+and stores. Both `plane::grid` and `simplex::evaluate3` have more stores.
+The AVX2 schedule retains stack traffic and dispatches once per operation
+in each group. Portable4 uses XMM registers, so zero YMM accesses say
+nothing about its local memory traffic. The probe appends an address
+to duplicate symbols. Both portable4 execute bodies have the same counts.
 
 No AVX-family mnemonic appeared in the inspected fill, perlin2, block4 or
 fractal2x4 bodies, and no fused multiply-add appeared in the inspected
 procedures. This is a sample of the image. Static instruction counts alone
 do not measure execution time.
 
-The new AVX2 path uses the pin's `_mm256_cvttps_epi32` after mathematical
+The AVX2 path uses the pin's `_mm256_cvttps_epi32` after mathematical
 floor. Each converted lane is finite, already integral and below 2²⁴ in
 magnitude by [the coordinate bounds](numerics-v1.md). Signed truncation
 therefore agrees with the scalar conversion. This removes the former
@@ -138,7 +154,9 @@ mixer bits.
 * **3D Perlin and fractals.** At depths of eight or more the analogous
   loop runs along z. Two faces hold the eight corner gradients until the
   z floor changes. The dot products can use their constant x/y part and
-  signed z coefficient. The y and z coordinates stay in canonical order.
+  signed z coefficient. The kernel prepares z keys, displacements and
+  quintic fades in groups of eight per octave. It preserves the order
+  of the y and z coordinates.
 * **Simplex.** Each row advances eight integral x indices at a time.
   Every valid index is exactly representable in binary32. Reapplying
   step, offset and scale preserves the scalar order of operations.
@@ -149,12 +167,21 @@ mixer bits.
   including the upper neighbor. Otherwise the loop hashes corners
   directly. The packed 2D path uses three byte shuffles (vpshufb)
   to select gradient indices. The packed 3D path selects four-bit
-  gradient codes with four vpermd and vpsrlvd pairs. Three of the
-  permutations read the table from the stack in this build.
+  gradient codes by permutation and variable right shift. The 2D
+  AVX2 comparison subtracts the binary32 words of the two fractions.
+  Their values lie in [0, 1], with positive zero on cancellation, so
+  word order is monotone and the difference fits in a signed 32-bit
+  lane. Its sign chooses y first, leaving ties to x.
 * **Tails.** The two strip paths duplicate the last valid index in
   otherwise unused lanes. This leaves extrema unchanged. Partial stores
-  write only valid elements. Simplex and the shallow fallback use scalar
-  tails. Every path uses the original layer count and seed order.
+  write only valid elements. AVX2 simplex and shallow volumes use the
+  same rule. A nonfused planar strip with one column left and at least
+  eight rows can process that column down the y axis. Every path uses
+  the original layer count and seed order.
+* **Arbitrary positions.** AVX2 checks complete groups against the
+  coordinate bound before any output writes. If a group fails, scalar
+  checks resume at its first point to preserve error precedence.
+  A one-point request uses the scalar evaluator after validation.
 
 ### Candidate-only conversion experiment
 
@@ -184,8 +211,8 @@ events are an independent check and can report nested or duplicated
 requests including debugger effects. Do not add the two series.
 
 * The control requested 16,384 bytes and reallocated to 32,772 bytes.
-* Recipe creation requested 3,808 bytes over 16 runtime allocations.
-  Thirteen preparations requested 11,648 bytes in total, including
+* Recipe creation requested 12,096 bytes over 35 runtime allocations.
+  Sixteen preparations requested 18,304 bytes in total, including
   1,040 bytes per B2 plan. No preparation reallocation was observed.
   These are cumulative request sizes. Peak and retained memory are unmeasured.
 * The probe reused preallocated arrays of 289 and 816 floats. It made
@@ -196,18 +223,20 @@ requests including debugger effects. Do not add the two series.
   Each volume plan ran at both 16×3×17 and 17×3×2 to cover depth
   stripes and the shallow fallback. Simplex also ran with x step 16
   at 17×17 and 17×3×2 to exercise direct corner hashing alongside the
-  unit-step packed tables. All used fast automatic selection except
-  the strict scalar clamped schedule.
+  unit-step packed tables. Strict clamped plans covered automatic,
+  portable4 and scalar selection. A larger strict 3D graph used the
+  second scratch tier. Each round also filled 289 positions for the
+  automatic clamped graph, the larger graph and 3D Perlin.
 * No runtime allocation, reallocation or observed Windows heap request
-  occurred during the 21,000 warm fills or 1,000 rejected B2 short-output
+  occurred during the 27,000 warm fills or 1,000 rejected B2 short-output
   requests. The 288-float error buffer retained every sentinel. These
   measurements cover the stated calls and configuration only.
 * No caller scratch was required. Local AVX2 data arrays occupy
   1,408 bytes in a planar strip, 3,456 bytes in a fused strip and
-  2,304 bytes in a depth stripe. Both planar totals include 384 bytes
-  for the current octave's row data. The scalar schedule uses a local
-  array of 432 bytes for up to eight live slots or 12,336 bytes for
-  a larger plan. These sizes exclude gradient registers, spills,
+  2,816 bytes in a depth stripe. Both planar totals include 384 bytes
+  for the current octave's row data. The scalar and portable4 schedules use
+  432 bytes for up to eight live slots or 12,336 for larger plans.
+  AVX2 doubles these sizes to 864 or 24,672 bytes. These sizes exclude gradient registers, spills,
   stack frames and caller data.
 
 ## Concurrent execution
@@ -216,7 +245,7 @@ Three scoped workers reused one prepared plan for 32 rounds each, with
 two matching seed streams and one different stream. Each round shuffled
 17 rows using a deterministic permutation, included an empty partition
 and compared every output bit with the point method. This ran for both
-six-octave fBm and the scalar clamped schedule.
+six-octave fBm and the automatically dispatched clamped schedule.
 
 The separate [partition diagnostic](../probes/workers/src/main.agni)
 uses one prepared raw F2 field, seed 1337, a 512×512 region and the

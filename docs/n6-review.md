@@ -1,5 +1,7 @@
 # Independent review of the coherent grid benchmarks
 
+This report covers [the earlier N6 checkout](https://github.com/willramanand/grain/tree/ea60738b01ed3fb2627b71e57893dc710de695aa). Use that revision for the associated source, verification logs and allocation evidence.
+
 ## Scope and controls
 
 The original [benchmark review](benchmark-review.md) explains the workload mapping, reference pins, prior measurements and octave checks. The new comparison changes both the Grain implementation and process placement. Comparing old and new ratios alone cannot isolate a code speedup.

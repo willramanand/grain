@@ -45,9 +45,10 @@ They combine an original Perlin field and seven or eight shifted copies.
 Each shifted copy scales inputs by −0.75 and adds (i + 0.375, −1, 0.125)
 for i starting at zero, ignoring z in 2D. Add each shifted sample to the
 running sum, clamp to [−0.75, 0.5], then map [−1, 1] to [0, 3.5]. The
-expression retains 8 or 9 live slots, requiring 432 or 12,336 local bytes.
-Both schedules offer scalar and automatic selection only. The driver
-excludes these two graphs from forced vector runs.
+expression retains 8 or 9 live slots, requiring 432 or 12,336 local bytes
+on scalar and portable4, or 864 or 24,672 on AVX2. Both schedules run
+on every tested backend. The timing driver's G2 and G3 use different
+mixed recipes and have separate validation receipts.
 
 Strict and both schedule profiles require identical binary32 words.
 Fast allows 0.00002 + 0.00002 × |expected| for leaves and fractals and
@@ -74,7 +75,7 @@ just because a comparison failed.
 ## Limits
 
 The Windows x64 run used Agni 0.9.0, Python 3.13.14 and NumPy 2.5.0.
-Across the two builds, 240 rows covered 7,796,880 sample comparisons
+Across the two builds, 256 rows covered 8,316,672 sample comparisons
 with zero differing words. The same inputs appear in multiple rows.
 Results cover these inputs and builds only. Matching words across backends
 do not establish continuity. In particular, for the reflected S3 variant

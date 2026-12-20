@@ -1,0 +1,214 @@
+{
+  "cpu": 6,
+  "runner": "272dd3ad31b5c8d96a4fa4c74d13dbddc5b80958f1ea33325df833944359bfec",
+  "executables": {
+    "before": "523d50bf3f7d5bd2e3a9d1c63b122bd7ddd4d50608f497485750605d416a9b42",
+    "after": "6168c7ed674706a37f7ab7dcdb6357dcbd9a9b719ba72c7941698634834b1d61"
+  },
+  "pairs": [
+    {
+      "before": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "26807900"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "33759000"
+        }
+      ],
+      "after": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "22868700"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "26230400"
+        }
+      ]
+    },
+    {
+      "after": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "17330300"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "18868300"
+        }
+      ],
+      "before": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "17591600"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "25810300"
+        }
+      ]
+    },
+    {
+      "before": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "23630800"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "21937800"
+        }
+      ],
+      "after": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "17994300"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "18915300"
+        }
+      ]
+    },
+    {
+      "after": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "18469600"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "41971100"
+        }
+      ],
+      "before": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "25922000"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "19541200"
+        }
+      ]
+    },
+    {
+      "before": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "19063800"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "27550700"
+        }
+      ],
+      "after": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "19458200"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "25539000"
+        }
+      ]
+    },
+    {
+      "after": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "22287200"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "17784900"
+        }
+      ],
+      "before": [
+        {
+          "kind": "buffers2",
+          "parameter": "1",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "23658600"
+        },
+        {
+          "kind": "buffers2",
+          "parameter": "64",
+          "samples_per_call": "262144",
+          "calls": "128",
+          "elapsed_ns": "20799900"
+        }
+      ]
+    }
+  ]
+}
