@@ -141,7 +141,7 @@ def codegen(cdb):
         "block2", "block3", "corner2", "corner3", "evaluate2", "evaluate3",
         "table2", "table3", "encode3", "start2", "start3", "execute",
         "tiles", "prepare", "valid_prefix", "positions", "positions8",
-        "perlin3x8", "fractal3x8", "plane8",
+        "perlin3x8", "fractal3x8", "plane8", "run_octaves", "sparse_plane",
     }
     report = {}
     for addr, length, name in re.findall(
@@ -168,8 +168,13 @@ def codegen(cdb):
                 raise RuntimeError(f"Unexpected fused operation {op} in {name}")
             if name.split("@")[0] in baseline and op.startswith("v"):
                 raise RuntimeError(f"Unexpected vector extension {op} in {name}")
-    if not any(op.startswith("v") for op in report["schedule8::execute"]["opcodes"]):
-        raise RuntimeError("Missing vector instructions in the AVX2 schedule")
+    for procedure in ("schedule8::execute", "schedule8::run_octaves"):
+        variants = [stats for name, stats in report.items() if name.split("@")[0] == procedure]
+        if len(variants) != 2:
+            raise RuntimeError(f"Missing AVX2 schedule specialization for {procedure}")
+        for variant in variants:
+            if not any(op.startswith("v") for op in variant["opcodes"]):
+                raise RuntimeError(f"Missing vector instructions in {procedure}")
     return report
 
 

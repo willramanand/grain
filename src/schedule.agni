@@ -125,9 +125,9 @@ fn emit(
 pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
     if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
         if (p.info.live_slots <= 8) {
-            return schedule8::grid<9>(p, out, g, seed);
+            return schedule8::grid<9, 4>(p, out, g, seed);
         }
-        return schedule8::grid<257>(p, out, g, seed);
+        return schedule8::grid<257, 1>(p, out, g, seed);
     }
     if (p.info.backend == .portable4) {
         if (p.info.live_slots <= 8) {
@@ -182,9 +182,9 @@ pub(pkg) fn positions(
 ): Range {
     if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
         if (p.info.live_slots <= 8) {
-            return schedule8::positions<9>(p, out, xs, ys, zs, seed);
+            return schedule8::positions<9, 4>(p, out, xs, ys, zs, seed);
         }
-        return schedule8::positions<257>(p, out, xs, ys, zs, seed);
+        return schedule8::positions<257, 1>(p, out, xs, ys, zs, seed);
     }
     if (p.info.backend == .portable4) {
         if (p.info.live_slots <= 8) {

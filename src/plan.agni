@@ -328,7 +328,9 @@ pub fn Description.scratch_bytes(self: &Description): usize {
         // hold four points and use the same storage as portable4.
         let slots: usize = if (self.live_slots <= 8) { 9 } else { 257 };
         let width: usize = if (self.backend == .avx2) { 8 } else { 4 };
-        return slots * width * 3 * 4;
+        // Match the group capacities in schedule::grid and schedule::positions.
+        let groups: usize = if (self.backend == .avx2 && self.live_slots <= 8) { 4 } else { 1 };
+        return groups * slots * width * 3 * 4;
     }
     if (self.backend == .avx2 && self.kind != .simplex) {
         if (self.dimensions == 3) {

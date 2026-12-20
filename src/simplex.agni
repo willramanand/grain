@@ -16,6 +16,14 @@ import kernel;
 pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     let scale = p.base.scales[0];
     if (p.info.dimensions == 2) {
+        // Widely spaced samples quickly exceed the four-vertex table.
+        // This only selects a traversal. Both compute the same corners.
+        if (
+            (grid.x.count >= 8 && grid.x.step * scale >= 1.0) ||
+                (grid.y.count >= 8 && grid.y.step * scale >= 1.0)
+        ) {
+            return sparse_plane(out, grid, scale, seed);
+        }
         return plane(out, grid, scale, seed);
     }
     return volume(out, grid, scale, seed);
@@ -218,6 +226,44 @@ pub(pkg) fn block2(xs: &f32x8, ys: &f32x8, seed: i32, out: &mut f32x8) {
     evaluate2(false, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, out);
 }
 
+// Hash corners directly across an entire row. A single traversal
+// avoids tile endpoint checks and a table branch in every group.
+@codegen::target_feature("avx2")
+fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    let first = lanes + (g.x.origin as f32); // Checked exact grid origin.
+    let groups = g.x.count / 8;
+    let end = groups * 8;
+    var index: usize = 0;
+    for (row in 0..g.y.count) {
+        let y = f32x8.splat(g.y.at(row) * scale);
+        var indices = first;
+        for (_group in 0..groups) {
+            let x = (indices * g.x.step + g.x.offset) * scale;
+            indices += 8.0;
+            var values = f32x8.splat(0.0);
+            block2(&x, &y, seed, &mut values);
+            values.store(out[..], index);
+            include(&mut lo, &mut hi, &values);
+            index += 8;
+        }
+        if (end < g.x.count) {
+            let last = (g.x.origin + (g.x.count as i64) - 1) as f32; // Checked exact global index.
+            let x = (indices.min(f32x8.splat(last)) * g.x.step + g.x.offset) * scale;
+            var values = f32x8.splat(0.0);
+            block2(&x, &y, seed, &mut values);
+            include(&mut lo, &mut hi, &values);
+            for (lane in 0..(g.x.count - end)) {
+                out[index + lane] = values[lane];
+            }
+            index += g.x.count - end;
+        }
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
 @codegen::target_feature("avx2")
 fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
@@ -366,10 +412,15 @@ fn evaluate3(
     let z_prime = u32x8.splat(sz);
     let end = base +% x_prime +% y_prime +% z_prime;
 
+    // Subtracting each floor gives a fraction in [0, 1] with +0 on
+    // exact cancellation. The signed binary32 words preserve this order.
     // First advance the largest coordinate. Ties prefer x, then y, then z.
-    let first_x = u.lanes_ge(v) & u.lanes_ge(w);
-    let first_y = v.lanes_gt(u) & v.lanes_ge(w);
-    let first_z = w.lanes_gt(u) & w.lanes_gt(v);
+    let ui = memory::bitcast<i32x8>(u);
+    let vi = memory::bitcast<i32x8>(v);
+    let wi = memory::bitcast<i32x8>(w);
+    let first_x = ui.lanes_ge(vi) & ui.lanes_ge(wi);
+    let first_y = vi.lanes_gt(ui) & vi.lanes_ge(wi);
+    let first_z = wi.lanes_gt(ui) & wi.lanes_gt(vi);
     let first = first_x.select(x_prime, first_y.select(y_prime, z_prime));
     let bx = u - first_x.select(one, zero);
     let by = v - first_y.select(one, zero);
@@ -378,9 +429,9 @@ fn evaluate3(
     corner3(cached, table, &(base +% first), &bx, &by, &bz, &mut b);
 
     // The smallest coordinate is the last to advance.
-    let last_x = u.lanes_lt(v) & u.lanes_lt(w);
-    let last_y = v.lanes_le(u) & v.lanes_lt(w);
-    let last_z = w.lanes_le(u) & w.lanes_le(v);
+    let last_x = ui.lanes_lt(vi) & ui.lanes_lt(wi);
+    let last_y = vi.lanes_le(ui) & vi.lanes_lt(wi);
+    let last_z = wi.lanes_le(ui) & wi.lanes_le(vi);
     let last = last_x.select(x_prime, last_y.select(y_prime, z_prime));
     let cx = u - last_x.select(zero, one);
     let cy = v - last_y.select(zero, one);
@@ -430,6 +481,9 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 if (cached) {
                     table3(p, seed, &mut table);
                 }
+                let width = x1 - x0;
+                let groups = width / 8;
+                let tail = width % 8;
                 for (depth in z0..z1) {
                     let zs = g.z.at(depth) * scale;
                     let z = f32x8.splat(zs);
@@ -437,9 +491,9 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                         let ys = g.y.at(row_index) * scale;
                         let y = f32x8.splat(ys);
                         var indices = first;
-                        var start = x0;
-                        var index = start + g.x.count * (row_index + g.y.count * depth);
-                        while (start + 8 <= x1) {
+                        let offset = x0 + g.x.count * (row_index + g.y.count * depth);
+                        var row = out[offset..offset + width];
+                        for (group in 0..groups) {
                             let x = (indices * g.x.step + g.x.offset) * scale;
                             indices += 8.0;
 
@@ -449,19 +503,17 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                             } else {
                                 block3(&x, &y, &z, seed, &mut values);
                             }
-                            values.store(out[..], index);
+                            values.store(row[..], group * 8);
                             include(&mut lo, &mut hi, &values);
-                            index += 8;
-                            start += 8;
                         }
-                        if (start < x1) {
+                        if (tail > 0) {
                             let last = (g.x.origin + (x1 as i64) - 1) as f32; // Checked exact global index.
                             let x = (indices.min(f32x8.splat(last)) * g.x.step + g.x.offset) * scale;
                             var values = f32x8.splat(0.0);
                             block3(&x, &y, &z, seed, &mut values);
                             include(&mut lo, &mut hi, &values);
-                            for (lane in 0..(x1 - start)) {
-                                out[index + lane] = values[lane];
+                            for (lane in 0..tail) {
+                                row[width - tail + lane] = values[lane];
                             }
                         }
                     }

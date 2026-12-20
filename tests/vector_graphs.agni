@@ -5,8 +5,9 @@ import std::arch;
 import std::math;
 
 const GUARD: f32 = -98765.0;
-const MAX: usize = 33 * 3 * 3;
-const WIDTHS: usize[14] = [0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33];
+// Exercise every width through three complete 32-point batches plus a tail.
+const MAX_WIDTH: usize = 97;
+const MAX: usize = MAX_WIDTH * 3 * 3;
 
 fn mixed(): g::Noise {
     let base = g::perlin(2.75);
@@ -51,12 +52,16 @@ fn check_plan(info: g::Description, options: g::Options, large: bool) {
     assert(info.lanes == lanes);
     assert((info.live_slots > 8) == large);
     let slots: usize = if (large) { 257 } else { 9 };
-    assert(info.scratch_bytes() == slots * lanes.max(4) * 12);
+    let groups: usize = if (backend == .avx2 && !large) { 4 } else { 1 };
+    assert(info.scratch_bytes() == groups * slots * lanes.max(4) * 12);
 }
 
 fn check(data: Slice<f32>, span: g::Range?, expected: Slice<f32>) {
     let count = expected.len();
-    assert(data[0] == GUARD && data[count + 1] == GUARD);
+    assert(data[0] == GUARD);
+    for (i in count + 1..data.len()) {
+        assert(data[i] == GUARD);
+    }
     if (count == 0) {
         assert(span == null);
         return;
@@ -84,9 +89,8 @@ fn grids(noise: &g::Noise, options: g::Options, large: bool): void fails g::Erro
     check_plan(volume.describe(), options, large);
     let scalar2 = try noise.prepare2({ backend: .scalar });
     let scalar3 = try noise.prepare3({ backend: .scalar });
-    let widths = WIDTHS;
-    for (width in widths) {
-        let x = g::Axis { origin: -18, count: *width, step: 0.7, offset: 0.25 };
+    for (width in 0..MAX_WIDTH + 1) {
+        let x = g::Axis { origin: -18, count: width, step: 0.7, offset: 0.25 };
         let y = g::Axis { origin: -1, count: 3, step: 3.5, offset: -0.125 };
         let z = g::Axis { origin: -7, count: 3, step: 0.3, offset: 0.75 };
         let tile = g::Grid2 { x: x, y: y };
@@ -127,10 +131,10 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
     let scalar2 = try noise.prepare2({ backend: .scalar });
     let scalar3 = try noise.prepare3({ backend: .scalar });
     let limit = plane.describe().input_limit.min(volume.describe().input_limit);
-    var x: f32[34] = [0.0; 34];
-    var y: f32[34] = [0.0; 34];
-    var z: f32[34] = [0.0; 34];
-    for (i in 1..34) {
+    var x: f32[MAX_WIDTH + 1] = [0.0; MAX_WIDTH + 1];
+    var y: f32[MAX_WIDTH + 1] = [0.0; MAX_WIDTH + 1];
+    var z: f32[MAX_WIDTH + 1] = [0.0; MAX_WIDTH + 1];
+    for (i in 1..MAX_WIDTH + 1) {
         x[i] = ((i * 11 % 31) as f32) * 17.75 - 16.25;
         y[i] = 13.0 - ((i * 23 % 29) as f32) * 9.125;
         z[i] = ((i * 19 % 23) as f32) * 0.875 - 7.875;
@@ -141,12 +145,16 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
     x[8] = limit;
     y[9] = -limit;
     z[17] = limit;
-    let widths = WIDTHS;
-    for (width in widths) {
-        let end = *width + 1;
-        var expected: f32[33] = [0.0; 33];
-        var pixels: f32[35] = [GUARD; 35];
-        var voxels: f32[35] = [GUARD; 35];
+    z[32] = -limit;
+    x[33] = limit;
+    y[64] = limit;
+    x[65] = -limit;
+    z[97] = limit;
+    for (width in 0..MAX_WIDTH + 1) {
+        let end = width + 1;
+        var expected: f32[MAX_WIDTH] = [0.0; MAX_WIDTH];
+        var pixels: f32[MAX_WIDTH + 2] = [GUARD; MAX_WIDTH + 2];
+        var voxels: f32[MAX_WIDTH + 2] = [GUARD; MAX_WIDTH + 2];
         let bounds2 = try plane.fill_positions(
             pixels[1..end],
             x[1..end],
@@ -156,7 +164,7 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
         for (i in 1..end) {
             expected[i - 1] = try scalar2.sample(x[i], y[i], -1729);
         }
-        check(&pixels, bounds2, expected[0..*width]);
+        check(&pixels, bounds2, expected[0..width]);
         let bounds3 = try volume.fill_positions(
             voxels[1..end],
             x[1..end],
@@ -167,7 +175,7 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
         for (i in 1..end) {
             expected[i - 1] = try scalar3.sample(x[i], y[i], z[i], 2147483647);
         }
-        check(&voxels, bounds3, expected[0..*width]);
+        check(&voxels, bounds3, expected[0..width]);
     }
     return ok();
 }
@@ -177,11 +185,11 @@ fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
     let volume = try noise.prepare3(options);
     let bad = f32.from_bits(0x7fc00000);
     let beyond = f32.from_bits(plane.describe().input_limit.to_bits() + 1);
-    for (i in 0..17) {
-        var x: f32[17] = [0.5; 17];
-        var y: f32[17] = [0.25; 17];
-        var z: f32[17] = [-0.5; 17];
-        var out: f32[17] = [GUARD; 17];
+    for (i in 0..MAX_WIDTH) {
+        var x: f32[MAX_WIDTH] = [0.5; MAX_WIDTH];
+        var y: f32[MAX_WIDTH] = [0.25; MAX_WIDTH];
+        var z: f32[MAX_WIDTH] = [-0.5; MAX_WIDTH];
+        var out: f32[MAX_WIDTH] = [GUARD; MAX_WIDTH];
         y[i] = -beyond;
         match plane.fill_positions(&mut out, &x, &y, 0) {
             err(.domain_out_of_range { axis: 1 }) => {},
@@ -199,7 +207,7 @@ fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
         }
         // The first invalid point determines the axis, even when a later
         // lane in the same block has a failing earlier component.
-        if (i + 1 < 17) {
+        if (i + 1 < MAX_WIDTH) {
             x[i + 1] = f32.from_bits(0x7f800000);
         }
         match volume.fill_positions(&mut out, &x, &y, &z, 0) {

@@ -174,6 +174,54 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
     try both(&simplex, "x spread", spread_x, -1, options);
     try both(&simplex, "y spread", spread_y, 0, options);
     try compare3(&simplex, "z spread", spread_z, 1337, options);
+
+    // Force direct hashing across multiple whole tiles and partial edges.
+    // Adjacent x values advance by more than one lattice unit.
+    let sparse = g::Grid2 {
+        x: { origin: -68, count: 137, step: 97.0, offset: 0.75 },
+        y: { origin: -36, count: 73, step: 83.0, offset: 0.5 }
+    };
+    try compare2(&simplex, "sparse tiles", sparse, -1729, options);
+    try compare2(&simplex, "sparse tiles", sparse, 2147483647, options);
+
+    // Sweep both axes around a unit lattice step, including partial groups.
+    let pitches: f32[4] = [
+        0.5,
+        f32.from_bits(0x427fffff),
+        64.0,
+        f32.from_bits(0x42800001)
+    ];
+    let heights: usize[4] = [1, 7, 8, 9];
+    for (sx in pitches) {
+        for (sy in pitches) {
+            for (height in heights) {
+                for (n in 1..18) {
+                    let domain = g::Grid2 {
+                        x: { origin: -32, count: n as usize, step: *sx, offset: -0.123 },
+                        y: { origin: -5, count: *height, step: *sy, offset: 0.375 }
+                    };
+                    try compare2(&simplex, "axis threshold", domain, -1, options);
+                }
+            }
+        }
+    }
+
+    // Put the documented 3D rank boundary in lane four of a packed
+    // group. Compare both sides of the one-ULP jump and cycle the axes
+    // so every pair participates in rank ties.
+    let unit = g::simplex(1.0);
+    let tie = f32.from_bits(0xbe2cacad);
+    let adjacent: f32[2] = [tie, f32.from_bits(0xbe2cacae)];
+    let fixed = g::Axis { count: 1, offset: tie };
+    let low = g::Axis { count: 1, offset: f32.from_bits(0xbf2babac) };
+    for (offset in adjacent) {
+        let row = g::Axis { origin: -4, count: 17, step: 0.015625, offset: *offset };
+        let other = g::Axis { count: 1, offset: *offset };
+        let across = g::Axis { origin: -4, count: 17, step: 0.015625, offset: low.offset };
+        try compare3(&unit, "xy rank", { x: row, y: fixed, z: low }, 0, options);
+        try compare3(&unit, "xz rank", { x: row, y: low, z: fixed }, 0, options);
+        try compare3(&unit, "yz rank", { x: across, y: other, z: fixed }, 0, options);
+    }
     return ok();
 }
 

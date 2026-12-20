@@ -1,86 +1,166 @@
 module schedule8;
 
 import domain::{Grid3, Range};
-import plan::Plan;
+import plan::{Plan, Step};
 import std::math;
+import std::arch::x86_64 as hw;
 import cpu;
 import simplex;
 
+// B is the maximum number of eight-lane groups per instruction.
+// Use four for small plans and one for the 257-slot fallback. Only
+// the active groups are read, evaluated or written.
 // Slot zero holds coordinates. Only transforms produce another xyz
 // triple. All other steps read and write just x for scalar fields.
-struct Slot {
-    x: f32x8;
-    y: f32x8;
-    z: f32x8;
+struct Slot<const B: usize> {
+    x: f32x8[B];
+    y: f32x8[B];
+    z: f32x8[B];
+}
+
+// Keep a single octave loop shared by the three Perlin-family arms.
+// Inlining into the match on this compiler duplicates both kernels.
+@codegen::noinline
+@codegen::target_feature("avx2")
+fn run_octaves<const B: usize>(
+    step: &Step,
+    volume: bool,
+    work: SliceMut<Slot<B>>,
+    count: usize,
+    seed: i32
+) {
+    let a = step.node.a;
+    let dest = step.slot;
+    for (g in 0..count) {
+        var value = f32x8.splat(0.0);
+        if (volume) {
+            cpu::fractal3x8(
+                &step.octaves,
+                &work[a].x[g],
+                &work[a].y[g],
+                &work[a].z[g],
+                seed,
+                &mut value
+            );
+        } else {
+            cpu::fractal2x8(
+                &step.octaves,
+                &work[a].x[g],
+                &work[a].y[g],
+                seed,
+                &mut value
+            );
+        }
+        work[dest].x[g] = value + 0.0;
+    }
 }
 
 // Operands must be read before the destination is overwritten. Last-use
 // allocation allows either input to share the destination slot.
+// Finite operands permit hardware min/max. Add positive zero to each
+// field result to canonicalize ties, preserving transformed coordinates.
 @codegen::target_feature("avx2")
-fn execute(p: &Plan, work: SliceMut<Slot>, seed: i32): usize {
+fn execute<const B: usize>(
+    p: &Plan,
+    work: SliceMut<Slot<B>>,
+    count: usize,
+    seed: i32
+): usize {
     let volume = p.info.dimensions == 3;
     var dest: usize = 0;
     for (step in p.steps.as_slice()) {
-        let n = step.node;
-        let a = work[n.a];
+        let n = &step.node;
+        let a = n.a;
         dest = step.slot;
-        var value = f32x8.splat(0.0);
         match n.op {
             .perlin | .fbm | .ridged => {
-                if (volume) {
-                    cpu::fractal3x8(
-                        &step.octaves,
-                        &a.x,
-                        &a.y,
-                        &a.z,
-                        seed,
-                        &mut value
-                    );
-                } else {
-                    cpu::fractal2x8(&step.octaves, &a.x, &a.y, seed, &mut value);
-                }
+                run_octaves<B>(step, volume, work, count, seed);
             },
             .simplex => {
-                let s = step.octaves.scales[0];
-                let x = a.x * s;
-                let y = a.y * s;
-                if (volume) {
-                    simplex::block3(&x, &y, &(a.z * s), seed, &mut value);
-                } else {
-                    simplex::block2(&x, &y, seed, &mut value);
+                for (g in 0..count) {
+                    var value = f32x8.splat(0.0);
+                    let s = step.octaves.scales[0];
+                    let x = work[a].x[g] * s;
+                    let y = work[a].y[g] * s;
+                    if (volume) {
+                        simplex::block3(
+                            &x,
+                            &y,
+                            &(work[a].z[g] * s),
+                            seed,
+                            &mut value
+                        );
+                    } else {
+                        simplex::block2(&x, &y, seed, &mut value);
+                    }
+                    work[dest].x[g] = value + 0.0;
                 }
             },
             .transform => {
-                work[dest] = {
-                    x: a.x * n.p + n.q,
-                    y: a.y * n.p + n.r,
-                    z: a.z * n.p + n.s
-                };
-                continue;
+                for (g in 0..count) {
+                    let x = work[a].x[g] * n.p + n.q;
+                    let y = work[a].y[g] * n.p + n.r;
+                    let z = work[a].z[g] * n.p + n.s;
+                    work[dest].x[g] = x;
+                    work[dest].y[g] = y;
+                    work[dest].z[g] = z;
+                }
             },
             .constant => {
-                value = f32x8.splat(n.p);
+                for (g in 0..count) {
+                    let value = f32x8.splat(n.p);
+                    work[dest].x[g] = value + 0.0;
+                }
             },
             .add => {
-                value = a.x + work[n.b].x;
+                for (g in 0..count) {
+                    let value = work[a].x[g] + work[n.b].x[g];
+                    work[dest].x[g] = value + 0.0;
+                }
             },
             .multiply => {
-                value = a.x * work[n.b].x;
+                for (g in 0..count) {
+                    let value = work[a].x[g] * work[n.b].x[g];
+                    work[dest].x[g] = value + 0.0;
+                }
             },
             .minimum => {
-                value = a.x.min(work[n.b].x);
+                for (g in 0..count) {
+                    let value = hw::_mm256_min_ps(
+                        hw::M256.from_repr(work[a].x[g]),
+                        hw::M256.from_repr(work[n.b].x[g])
+                    ).repr();
+                    work[dest].x[g] = value + 0.0;
+                }
             },
             .maximum => {
-                value = a.x.max(work[n.b].x);
+                for (g in 0..count) {
+                    let value = hw::_mm256_max_ps(
+                        hw::M256.from_repr(work[a].x[g]),
+                        hw::M256.from_repr(work[n.b].x[g])
+                    ).repr();
+                    work[dest].x[g] = value + 0.0;
+                }
             },
             .clamp => {
-                value = a.x.max(f32x8.splat(n.p)).min(f32x8.splat(n.q));
+                for (g in 0..count) {
+                    let value = hw::_mm256_min_ps(
+                        hw::_mm256_max_ps(
+                            hw::M256.from_repr(work[a].x[g]),
+                            hw::M256.from_repr(f32x8.splat(n.p))
+                        ),
+                        hw::M256.from_repr(f32x8.splat(n.q))
+                    ).repr();
+                    work[dest].x[g] = value + 0.0;
+                }
             },
             .remap => {
-                value = (a.x - n.p) / (n.q - n.p) * (n.s - n.r) + n.r;
+                for (g in 0..count) {
+                    let value = (work[a].x[g] - n.p) / (n.q - n.p) * (n.s - n.r) + n.r;
+                    work[dest].x[g] = value + 0.0;
+                }
             },
         }
-        work[dest].x = value + 0.0;
     }
     return dest;
 }
@@ -88,41 +168,55 @@ fn execute(p: &Plan, work: SliceMut<Slot>, seed: i32): usize {
 /// Evaluate validated grid rows, repeating the last valid coordinate
 /// in unused lanes so that partial groups preserve extrema.
 @codegen::target_feature("avx2")
-pub(pkg) fn grid<const N: usize>(
-    p: &Plan,
-    out: SliceMut<f32>,
-    g: Grid3,
-    seed: i32
-): Range {
+pub(pkg) fn grid<
+    const N: usize,
+    const B: usize
+>(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     let zero = f32x8.splat(0.0);
-    var work: Slot[N] = [Slot { x: zero, y: zero, z: zero }; N];
+    var work: Slot<B>[N] = [
+        Slot<B> { x: [zero; B], y: [zero; B], z: [zero; B] }; N
+    ];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
     var index: usize = 0;
     for (k in 0..g.z.count) {
-        work[0].z = f32x8.splat(g.z.at(k));
+        let z = f32x8.splat(g.z.at(k));
         for (j in 0..g.y.count) {
-            work[0].y = f32x8.splat(g.y.at(j));
+            let y = f32x8.splat(g.y.at(j));
             var start: usize = 0;
             while (start < g.x.count) {
-                let count = (g.x.count - start).min(8);
-                let first = (g.x.origin + (start as i64)) as f32; // Checked exact global index.
-                let last = (count - 1) as f32; // Checked lane index.
-                work[0].x = (lanes.min(f32x8.splat(last)) + first) * g.x.step + g.x.offset;
-                let dest = execute(p, &mut work, seed);
-                let n = work[dest].x;
-                lo = n.lanes_lt(lo).select(n, lo);
-                hi = n.lanes_gt(hi).select(n, hi);
-                if (count == 8) {
-                    n.store(out[..], index);
-                } else {
-                    for (lane in 0..count) {
-                        out[index + lane] = n[lane];
-                    }
+                let length = (g.x.count - start).min(8 * B);
+                let count = (length + 7) / 8;
+                for (t in 0..count) {
+                    let first = (g.x.origin + ((start + 8 * t) as i64)) as f32; // Checked exact global index.
+                    let last = (length - 1 - 8 * t) as f32; // Checked remaining offset, at most 31.
+                    work[0].x[t] = (lanes.min(f32x8.splat(last)) + first) * g.x.step + g.x.offset;
+                    work[0].y[t] = y;
+                    work[0].z[t] = z;
                 }
-                start += count;
-                index += count;
+                let dest = execute<B>(p, &mut work, count, seed);
+                for (t in 0..count) {
+                    let n = work[dest].x[t];
+                    lo = hw::_mm256_min_ps(
+                        hw::M256.from_repr(n),
+                        hw::M256.from_repr(lo)
+                    ).repr();
+                    hi = hw::_mm256_max_ps(
+                        hw::M256.from_repr(n),
+                        hw::M256.from_repr(hi)
+                    ).repr();
+                    let width = (length - 8 * t).min(8);
+                    if (width == 8) {
+                        n.store(out[..], index);
+                    } else {
+                        for (lane in 0..width) {
+                            out[index + lane] = n[lane];
+                        }
+                    }
+                    index += width;
+                }
+                start += length;
             }
         }
     }
@@ -131,7 +225,10 @@ pub(pkg) fn grid<const N: usize>(
 
 /// Evaluate preflighted positions, loading only complete groups directly.
 @codegen::target_feature("avx2")
-pub(pkg) fn positions<const N: usize>(
+pub(pkg) fn positions<
+    const N: usize,
+    const B: usize
+>(
     p: &Plan,
     out: SliceMut<f32>,
     xs: Slice<f32>,
@@ -140,34 +237,46 @@ pub(pkg) fn positions<const N: usize>(
     seed: i32
 ): Range {
     let zero = f32x8.splat(0.0);
-    var work: Slot[N] = [Slot { x: zero, y: zero, z: zero }; N];
+    var work: Slot<B>[N] = [
+        Slot<B> { x: [zero; B], y: [zero; B], z: [zero; B] }; N
+    ];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
     var index: usize = 0;
     while (index + 8 <= out.len()) {
-        work[0] = {
-            x: f32x8.load(xs, index),
-            y: f32x8.load(ys, index),
-            z: f32x8.load(zs, index)
-        };
-        let dest = execute(p, &mut work, seed);
-        let n = work[dest].x;
-        n.store(out[..], index);
-        lo = n.lanes_lt(lo).select(n, lo);
-        hi = n.lanes_gt(hi).select(n, hi);
-        index += 8;
+        let count = ((out.len() - index) / 8).min(B);
+        for (t in 0..count) {
+            let i = index + t * 8;
+            work[0].x[t] = f32x8.load(xs, i);
+            work[0].y[t] = f32x8.load(ys, i);
+            work[0].z[t] = f32x8.load(zs, i);
+        }
+        let dest = execute<B>(p, &mut work, count, seed);
+        for (t in 0..count) {
+            let n = work[dest].x[t];
+            n.store(out[..], index);
+            index += 8;
+            lo = hw::_mm256_min_ps(
+                hw::M256.from_repr(n),
+                hw::M256.from_repr(lo)
+            ).repr();
+            hi = hw::_mm256_max_ps(
+                hw::M256.from_repr(n),
+                hw::M256.from_repr(hi)
+            ).repr();
+        }
     }
     var span = Range { min: lo.reduce_min(), max: hi.reduce_max() };
     if (index < out.len()) {
         for (lane in 0..8) {
             let i = (index + lane).min(out.len() - 1);
-            work[0].x[lane] = xs[i];
-            work[0].y[lane] = ys[i];
-            work[0].z[lane] = zs[i];
+            work[0].x[0][lane] = xs[i];
+            work[0].y[0][lane] = ys[i];
+            work[0].z[0][lane] = zs[i];
         }
-        let dest = execute(p, &mut work, seed);
+        let dest = execute<B>(p, &mut work, 1, seed);
         for (i in index..out.len()) {
-            let value = work[dest].x[i - index];
+            let value = work[dest].x[0][i - index];
             out[i] = value;
             span.include(value);
         }
