@@ -2,7 +2,6 @@ module plane;
 
 import std::math;
 import cpu;
-
 import kernel;
 import domain::{Range, Grid3, Axis};
 import plan::Plan;
@@ -19,6 +18,35 @@ fn corner(code: &u32x8, dx: &f32x8, intercept: &mut f32x8, slope: &mut f32x8) {
     *intercept = *dx * gx;
 }
 
+// Compute each octave's row coordinates in eight-lane groups. The final
+// group repeats the last valid index so every conversion remains in range.
+struct Rows {
+    key: u32[HEIGHT];
+    fraction: f32[HEIGHT];
+    fade: f32[HEIGHT];
+}
+
+@codegen::target_feature("avx2")
+fn prepare(y: &Axis, scale: f32, rows: &mut Rows) {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let end = (y.origin + (y.count as i64) - 1) as f32; // Checked global index.
+    var index = lanes + (y.origin as f32); // Checked exact global index.
+    var start: usize = 0;
+    while (start < y.count) {
+        let q = (index.min(f32x8.splat(end)) * y.step + y.offset) * scale;
+        let j = q.floor();
+        var iy = u32x8.splat(0);
+        cpu::lattice8(&j, &mut iy);
+        let v = q - j;
+        let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+        (iy *% kernel::Y_PRIME).store(rows.key[..], start);
+        v.store(rows.fraction[..], start);
+        t.store(rows.fade[..], start);
+        index += 8.0;
+        start += 8;
+    }
+}
+
 struct Layer {
     scale: f32;
     seed: i32;
@@ -28,6 +56,8 @@ struct Layer {
 
 @codegen::target_feature("avx2")
 fn octave(xs: &f32x8, y: &Axis, layer: Layer, sum: &mut Strip) {
+    var rows = Rows { key: [0; HEIGHT], fraction: [0.0; HEIGHT], fade: [0.0; HEIGHT] };
+    prepare(y, layer.scale, &mut rows);
     let x = *xs * layer.scale;
     let i = x.floor();
     let u = x - i;
@@ -43,23 +73,22 @@ fn octave(xs: &f32x8, y: &Axis, layer: Layer, sum: &mut Strip) {
     var cy = f32x8.splat(0.0);
     var dx = f32x8.splat(0.0);
     var dy = f32x8.splat(0.0);
-    // Outside the validated lattice extent, so the first row always loads all corners.
-    var previous: f32 = -16777216.0;
+    // Y_PRIME is odd. Multiplication modulo 2^32 preserves equality
+    // of lattice indices, so identical keys can reuse all four gradients.
+    var previous: u32 = 0;
     for (r in 0..y.count) {
-        let q = y.at(r) * layer.scale;
-        let j = q.floor();
-        if (j != previous) {
-            let iy = (j as i32).cast_unsigned(); // Checked integral lattice coordinate.
-            let lower = code +% (iy *% kernel::Y_PRIME);
+        let current = rows.key[r];
+        if (r == 0 || previous != current) {
+            let lower = code +% current;
             let upper = lower +% kernel::Y_PRIME;
             corner(&lower, &u, &mut ax, &mut ay);
             corner(&(lower +% kernel::X_PRIME), &(u - 1.0), &mut bx, &mut by);
             corner(&upper, &u, &mut cx, &mut cy);
             corner(&(upper +% kernel::X_PRIME), &(u - 1.0), &mut dx, &mut dy);
-            previous = j;
+            previous = current;
         }
-        let v = q - j;
-        let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+        let v = rows.fraction[r];
+        let t = rows.fade[r];
         let a = ax + ay * v;
         let b = bx + by * v;
         let c = cx + cy * (v - 1.0);

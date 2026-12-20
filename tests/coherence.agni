@@ -49,9 +49,9 @@ fn check_storage(info: g::Description) {
     } else if (info.dimensions == 3) {
         assert(bytes == 2304);
     } else if (info.kind == .fused) {
-        assert(bytes == 3072);
+        assert(bytes == 3456);
     } else {
-        assert(bytes == 1024);
+        assert(bytes == 1408);
     }
 }
 
@@ -177,7 +177,39 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
     return ok();
 }
 
+fn last_column(options: g::Options): void fails Failure {
+    // Exercise a single trailing column with partial eight-row groups
+    // at the first strip and again after a full 32-row strip.
+    let widths: usize[3] = [1, 9, 17];
+    let heights: usize[10] = [7, 8, 9, 31, 32, 33, 39, 40, 41, 65];
+    let leaf = g::perlin(64.0);
+    let hills = g::fbm(256.0, { octaves: 6 });
+    let ridge = g::ridged(64.0, { octaves: 5, gain: 0.375, lacunarity: 1.75 });
+    let raw = g::fbm(128.0, { octaves: 4, normalized: false });
+    let fused = terrain(true);
+    for (width in widths) {
+        for (height in heights) {
+            let last_origin = 1048577 - (*height as i64); // Checked heights never exceed 65.
+            let tile = g::Grid2 {
+                x: { origin: -1048576, count: *width, offset: -0.25 },
+                y: { origin: last_origin, count: *height, offset: 0.25 }
+            };
+            try compare2(&leaf, "last column leaf", tile, -1, options);
+            try compare2(&hills, "last column normalized", tile, 2147483647, options);
+            try compare2(&fused, "last column fused", tile, 1337, options);
+            let fractional = g::Grid2 {
+                x: { origin: -13, count: *width, step: 0.7, offset: 0.125 },
+                y: { origin: -1048576, count: *height, step: 0.3, offset: -0.75 }
+            };
+            try compare2(&ridge, "last column ridged", fractional, -1729, options);
+            try compare2(&raw, "last column raw", fractional, 0, options);
+        }
+    }
+    return ok();
+}
+
 fn exercise(options: g::Options): void fails Failure {
+    try last_column(options);
     try simplex_boundaries(options);
     let leaf = g::perlin(64.0);
     let simplex = g::simplex(64.0);

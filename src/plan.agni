@@ -333,10 +333,10 @@ pub fn Description.scratch_bytes(self: &Description): usize {
         if (self.dimensions == 3) {
             return 64 * (8 + 1) * 4;
         }
-        if (self.kind == .fused) {
-            return 3 * 32 * 8 * 4;
-        }
-        return 32 * 8 * 4;
+        // Each row stores the y key, displacement and fade plus one
+        // eight-lane sum per branch. Fused branches share the row setup space.
+        let branches: usize = if (self.kind == .fused) { 3 } else { 1 };
+        return 32 * (3 + branches * 8) * 4;
     }
     if (self.live_slots == 0) {
         return 0;
