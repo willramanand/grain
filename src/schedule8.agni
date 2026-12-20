@@ -165,6 +165,33 @@ fn execute<const B: usize>(
     return dest;
 }
 
+@codegen::inline
+@codegen::target_feature("avx2")
+fn store(
+    out: SliceMut<f32>,
+    index: usize,
+    width: usize,
+    n: &f32x8,
+    lo: &mut f32x8,
+    hi: &mut f32x8
+) {
+    *lo = hw::_mm256_min_ps(
+        hw::M256.from_repr(*n),
+        hw::M256.from_repr(*lo)
+    ).repr();
+    *hi = hw::_mm256_max_ps(
+        hw::M256.from_repr(*n),
+        hw::M256.from_repr(*hi)
+    ).repr();
+    if (width == 8) {
+        (*n).store(out[..], index);
+    } else {
+        for (lane in 0..width) {
+            out[index + lane] = (*n)[lane];
+        }
+    }
+}
+
 /// Evaluate validated grid rows, repeating the last valid coordinate
 /// in unused lanes so that partial groups preserve extrema.
 @codegen::target_feature("avx2")
@@ -180,6 +207,39 @@ pub(pkg) fn grid<
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
     var index: usize = 0;
+    // When each row fits one vector, share dispatch across adjacent
+    // rows. Padded x lanes repeat the final valid coordinate.
+    if (B > 1 && g.x.count <= 8) {
+        let first = g.x.origin as f32; // Checked exact global index.
+        let last = (g.x.count - 1) as f32; // Validated nonempty row.
+        let x = (lanes.min(f32x8.splat(last)) + first) * g.x.step + g.x.offset;
+        for (k in 0..g.z.count) {
+            let z = f32x8.splat(g.z.at(k));
+            var row: usize = 0;
+            while (row < g.y.count) {
+                let count = (g.y.count - row).min(B);
+                for (t in 0..count) {
+                    work[0].x[t] = x;
+                    work[0].y[t] = f32x8.splat(g.y.at(row + t));
+                    work[0].z[t] = z;
+                }
+                let dest = execute<B>(p, &mut work, count, seed);
+                for (t in 0..count) {
+                    store(
+                        out[..],
+                        index,
+                        g.x.count,
+                        &work[dest].x[t],
+                        &mut lo,
+                        &mut hi
+                    );
+                    index += g.x.count;
+                }
+                row += count;
+            }
+        }
+        return { min: lo.reduce_min(), max: hi.reduce_max() };
+    }
     for (k in 0..g.z.count) {
         let z = f32x8.splat(g.z.at(k));
         for (j in 0..g.y.count) {
@@ -198,22 +258,8 @@ pub(pkg) fn grid<
                 let dest = execute<B>(p, &mut work, count, seed);
                 for (t in 0..count) {
                     let n = work[dest].x[t];
-                    lo = hw::_mm256_min_ps(
-                        hw::M256.from_repr(n),
-                        hw::M256.from_repr(lo)
-                    ).repr();
-                    hi = hw::_mm256_max_ps(
-                        hw::M256.from_repr(n),
-                        hw::M256.from_repr(hi)
-                    ).repr();
                     let width = (length - 8 * t).min(8);
-                    if (width == 8) {
-                        n.store(out[..], index);
-                    } else {
-                        for (lane in 0..width) {
-                            out[index + lane] = n[lane];
-                        }
-                    }
+                    store(out[..], index, width, &n, &mut lo, &mut hi);
                     index += width;
                 }
                 start += length;

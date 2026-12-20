@@ -89,38 +89,45 @@ fn grids(noise: &g::Noise, options: g::Options, large: bool): void fails g::Erro
     check_plan(volume.describe(), options, large);
     let scalar2 = try noise.prepare2({ backend: .scalar });
     let scalar3 = try noise.prepare3({ backend: .scalar });
-    for (width in 0..MAX_WIDTH + 1) {
-        let x = g::Axis { origin: -18, count: width, step: 0.7, offset: 0.25 };
-        let y = g::Axis { origin: -1, count: 3, step: 3.5, offset: -0.125 };
-        let z = g::Axis { origin: -7, count: 3, step: 0.3, offset: 0.75 };
-        let tile = g::Grid2 { x: x, y: y };
-        let box = g::Grid3 { x: x, y: y, z: z };
-        let area = x.count * y.count;
-        let count = area * z.count;
-        var expected: f32[MAX] = [0.0; MAX];
-        var pixels: f32[MAX + 2] = [GUARD; MAX + 2];
-        var voxels: f32[MAX + 2] = [GUARD; MAX + 2];
-        let bounds2 = try plane.fill_grid(pixels[1..area + 1], tile, 2147483647);
-        for (i in 0..area) {
-            expected[i] = try scalar2.sample_index(
-                tile,
-                i % x.count,
-                i / x.count,
-                2147483647
-            );
+    // Sweep short rows through two four-row batches and a tail.
+    // Width nine checks the transition back to horizontal grouping.
+    let tall: usize = 9;
+    for (height in 1..tall + 1) {
+        let limit: usize = if (height == 3) { MAX_WIDTH } else { 9 };
+        let depth: usize = if (height == tall) { tall } else { 3 };
+        for (width in 0..limit + 1) {
+            let x = g::Axis { origin: -18, count: width, step: 0.7, offset: 0.25 };
+            let y = g::Axis { origin: -1, count: height, step: 3.5, offset: -0.125 };
+            let z = g::Axis { origin: -7, count: depth, step: 0.3, offset: 0.75 };
+            let tile = g::Grid2 { x: x, y: y };
+            let box = g::Grid3 { x: x, y: y, z: z };
+            let area = x.count * y.count;
+            let count = area * z.count;
+            var expected: f32[MAX] = [0.0; MAX];
+            var pixels: f32[MAX + 2] = [GUARD; MAX + 2];
+            var voxels: f32[MAX + 2] = [GUARD; MAX + 2];
+            let bounds2 = try plane.fill_grid(pixels[1..area + 1], tile, 2147483647);
+            for (i in 0..area) {
+                expected[i] = try scalar2.sample_index(
+                    tile,
+                    i % x.count,
+                    i / x.count,
+                    2147483647
+                );
+            }
+            check(&pixels, bounds2, expected[0..area]);
+            let bounds3 = try volume.fill_grid(voxels[1..count + 1], box, -1729);
+            for (i in 0..count) {
+                expected[i] = try scalar3.sample_index(
+                    box,
+                    i % x.count,
+                    i / x.count % y.count,
+                    i / area,
+                    -1729
+                );
+            }
+            check(&voxels, bounds3, expected[0..count]);
         }
-        check(&pixels, bounds2, expected[0..area]);
-        let bounds3 = try volume.fill_grid(voxels[1..count + 1], box, -1729);
-        for (i in 0..count) {
-            expected[i] = try scalar3.sample_index(
-                box,
-                i % x.count,
-                i / x.count % y.count,
-                i / area,
-                -1729
-            );
-        }
-        check(&voxels, bounds3, expected[0..count]);
     }
     return ok();
 }
