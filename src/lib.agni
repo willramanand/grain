@@ -3,6 +3,8 @@ module lib;
 import std::math;
 import std::slice;
 import kernel;
+import cpu;
+import std::arch;
 import domain;
 pub import domain::{Axis, Backend, Options, Profile, Grid2, Grid3, Range, Error};
 
@@ -15,20 +17,33 @@ pub fn perlin(feature_size: f32): Noise {
 pub struct Field2 {
     scale: f32;
     limit: f32;
+    options: Options;
 }
 
-pub fn Noise.prepare2(self: &Noise, options: Options): Field2 fails Error {
+pub fn Noise.prepare2(self: &Noise, var options: Options): Field2 fails Error {
     if (!self.size.is_finite() || self.size <= 0.0) {
         return err(.invalid_parameter { node: 0 });
     }
-    if (options.backend != .auto && options.backend != .scalar) {
+    if (options.backend == .auto) {
+        options.backend = .portable4;
+        if (arch::has_feature("avx2")) {
+            options.backend = .avx2;
+        }
+    }
+    if (options.backend == .avx2 && !arch::has_feature("avx2")) {
         return err(.unsupported_backend { requested: options.backend });
     }
     let scale: f32 = 1.0 / self.size;
     if (!scale.is_finite()) {
         return err(.invalid_parameter { node: 0 });
     }
-    return ok(Field2 { scale: scale, limit: (8388608.0 / scale).min(16777216.0) });
+    return ok(
+        Field2 {
+            options: options,
+            scale: scale,
+            limit: (4194304.0 / scale).min(16777216.0)
+        }
+    );
 }
 
 pub fn Field2.sample(self: &Field2, x: f32, y: f32, seed: i32): f32 fails Error {
@@ -48,6 +63,12 @@ pub fn Field2.fill_grid(
     if (out.is_empty()) {
         return ok(null);
     }
+    if (self.options.backend == .portable4) {
+        return ok(grid4(self, out, grid, seed));
+    }
+    if (self.options.backend == .avx2 && arch::has_feature("avx2")) {
+        return ok(grid8(self, out, grid, seed));
+    }
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
     for (y in 0..grid.y.count) {
@@ -60,4 +81,71 @@ pub fn Field2.fill_grid(
         }
     }
     return ok(span);
+}
+
+pub fn Field2.describe(self: &Field2): Options => self.options;
+
+fn grid4(f: &Field2, out: SliceMut<f32>, grid: Grid2, seed: i32): Range {
+    let lanes: f32x4 = [0.0, 1.0, 2.0, 3.0];
+    var lo = f32x4.splat(3.4028234e38);
+    var hi = -lo;
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    var index: usize = 0;
+    for (y in 0..grid.y.count) {
+        let v = grid.y.at(y) * f.scale;
+        let ys = f32x4.splat(v);
+        var x: usize = 0;
+        while (x + 4 <= grid.x.count) {
+            let g = (grid.x.origin + (x as i64)) as f32; // Checked axis bounds guarantee exact integer conversion.
+            let xs = ((lanes + g) * grid.x.step + grid.x.offset) * f.scale;
+            let values = cpu::block4(xs, ys, seed);
+            values.store(out[..], index);
+            lo = values.lanes_lt(lo).select(values, lo);
+            hi = values.lanes_gt(hi).select(values, hi);
+            x += 4;
+            index += 4;
+        }
+        for (tail in x..grid.x.count) {
+            let value = kernel::perlin2(grid.x.at(tail) * f.scale, v, seed);
+            out[index] = value;
+            span.include(value);
+            index += 1;
+        }
+    }
+    span.include(lo.reduce_min().min(span.min));
+    span.include(hi.reduce_max().max(span.max));
+    return span;
+}
+@codegen::target_feature("avx2")
+fn grid8(f: &Field2, out: SliceMut<f32>, grid: Grid2, seed: i32): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    var index: usize = 0;
+    for (y in 0..grid.y.count) {
+        let v = grid.y.at(y) * f.scale;
+        let ys = f32x8.splat(v);
+        var x: usize = 0;
+        while (x + 8 <= grid.x.count) {
+            let g = (grid.x.origin + (x as i64)) as f32; // Checked axis bounds guarantee exact integer conversion.
+            let xs = ((lanes + g) * grid.x.step + grid.x.offset) * f.scale;
+            var values = f32x8.splat(0.0);
+            cpu::block8(&xs, &ys, seed, &mut values);
+            values.store(out[..], index);
+            lo = values.lanes_lt(lo).select(values, lo);
+            hi = values.lanes_gt(hi).select(values, hi);
+            x += 8;
+            index += 8;
+        }
+        for (tail in x..grid.x.count) {
+            let value = kernel::perlin2(grid.x.at(tail) * f.scale, v, seed);
+            out[index] = value;
+            span.include(value);
+            index += 1;
+        }
+    }
+    span.include(lo.reduce_min().min(span.min));
+    span.include(hi.reduce_max().max(span.max));
+    return span;
 }

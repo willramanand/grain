@@ -1,0 +1,97 @@
+module cpu;
+
+import kernel;
+import std::math;
+import std::memory;
+
+fn mix4(code: u32x4): u32x4 {
+    let h = (code ^ (code >> 16)) *% 0x7FEB352D;
+    let k = (h ^ (h >> 15)) *% 0x846CA68B;
+    return k ^ (k >> 16);
+}
+
+fn index_bits4(v: f32x4): u32x4 {
+    let i = v as i32x4; // Checked domain and integral floors.
+    return memory::bitcast<u32x4>(i);
+}
+
+fn dot2x4(code: u32x4, x: f32x4, y: f32x4): f32x4 {
+    let h = mix4(code);
+    let zero = u32x4.splat(0);
+    let swap = (h & 4).lanes_ne(zero);
+    let a = f32x4.splat(kernel::LONG);
+    let b = f32x4.splat(kernel::SHORT);
+    let gx = swap.select(b, a);
+    let gy = swap.select(a, b);
+    return x * (h & 1).lanes_ne(
+        zero
+    ).select(-gx, gx) + y * (h & 2).lanes_ne(zero).select(-gy, gy);
+}
+
+fn fade4(t: f32x4): f32x4 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+
+fn blend4(a: f32x4, b: f32x4, t: f32x4): f32x4 => a + t * (b - a);
+
+pub(pkg) fn block4(x: f32x4, y: f32x4, seed: i32): f32x4 {
+    let i = x.floor();
+    let j = y.floor();
+    let u = x - i;
+    let v = y - j;
+    let s = fade4(u);
+    let base = seed.cast_unsigned() +% (index_bits4(i) *% kernel::X_PRIME) +% (index_bits4(
+        j
+    ) *% kernel::Y_PRIME);
+    let north = base +% kernel::Y_PRIME;
+    let a = blend4(
+        dot2x4(base, u, v),
+        dot2x4(base +% kernel::X_PRIME, u - 1.0, v),
+        s
+    );
+    let b = blend4(
+        dot2x4(north, u, v - 1.0),
+        dot2x4(north +% kernel::X_PRIME, u - 1.0, v - 1.0),
+        s
+    );
+    return blend4(a, b, fade4(v)) * kernel::GAIN2 + 0.0;
+}
+
+// Keep wide values behind references at every AVX2 call boundary.
+@codegen::target_feature("avx2")
+fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
+    let first = (*code ^ (*code >> 16)) *% 0x7FEB352D;
+    let k = (first ^ (first >> 15)) *% 0x846CA68B;
+    let h = k ^ (k >> 16);
+    let zero = u32x8.splat(0);
+    let swap = (h & 4).lanes_ne(zero);
+    let a = f32x8.splat(kernel::LONG);
+    let b = f32x8.splat(kernel::SHORT);
+    let gx = swap.select(b, a);
+    let gy = swap.select(a, b);
+    let signed_x = (h & 1).lanes_ne(zero).select(-gx, gx);
+    let signed_y = (h & 2).lanes_ne(zero).select(-gy, gy);
+    *out = *x * signed_x + *y * signed_y;
+}
+
+@codegen::target_feature("avx2")
+pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
+    let i = x.floor();
+    let j = y.floor();
+    let u = *x - i;
+    let v = *y - j;
+    let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+    let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+    let ix = memory::bitcast<u32x8>(i as i32x8); // Checked integral floor.
+    let iy = memory::bitcast<u32x8>(j as i32x8); // Checked integral floor.
+    let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
+    let base = row +% (iy *% kernel::Y_PRIME);
+    let north = base +% kernel::Y_PRIME;
+    var left = f32x8.splat(0.0);
+    var right = f32x8.splat(0.0);
+    dot2x8(&base, &u, &v, &mut left);
+    dot2x8(&(base +% kernel::X_PRIME), &(u - 1.0), &v, &mut right);
+    let a = left + s * (right - left);
+    dot2x8(&north, &u, &(v - 1.0), &mut left);
+    dot2x8(&(north +% kernel::X_PRIME), &(u - 1.0), &(v - 1.0), &mut right);
+    let b = left + s * (right - left);
+    *out = (a + t * (b - a)) * kernel::GAIN2 + 0.0;
+}

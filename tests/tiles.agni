@@ -79,5 +79,17 @@ fn main(): i32 {
             return problem.exit_code();
         },
     }
+    match stitch(.portable4, 1.0, 0.0) {
+        ok() => {},
+        err(e) => {
+            return e.exit_code();
+        },
+    }
+    match stitch(.auto, 0.625, -0.25) {
+        ok() => {},
+        err(e) => {
+            return e.exit_code();
+        },
+    }
     return 0;
 }
