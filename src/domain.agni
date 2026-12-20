@@ -23,6 +23,10 @@ pub enum Error impl Copy {
     unsupported_backend { pub requested: Backend },
     invalid_axis { pub axis: usize },
     domain_out_of_range { pub axis: usize },
+    invalid_graph { pub node: usize, pub input: usize },
+    resource_limit { pub node: usize },
+    invalid_encoding { pub offset: usize },
+    unsupported_revision { pub revision: u32 },
     size_overflow,
     length { pub axis: usize, pub expected: usize, pub actual: usize },
 }
@@ -115,6 +119,10 @@ pub fn Error.exit_code(self: &Error): i32 {
         .unsupported_backend { requested: _ } => 2,
         .invalid_axis { axis: _ } => 3,
         .domain_out_of_range { axis: _ } => 4,
+        .invalid_graph { node: _, input: _ } => 7,
+        .resource_limit { node: _ } => 8,
+        .invalid_encoding { offset: _ } => 9,
+        .unsupported_revision { revision: _ } => 10,
         .size_overflow => 5,
         .length { axis: _, expected: _, actual: _ } => 6,
     };

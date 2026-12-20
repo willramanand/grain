@@ -8,8 +8,18 @@ import domain::{Grid3, Range, Error};
 import plan::Plan;
 import kernel;
 import cpu;
+import schedule;
 
 pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
+    if (p.info.kind == .schedule) {
+        return schedule::sample(p, x, y, z, seed);
+    }
+    if (p.info.kind == .fused) {
+        let a = kernel::fractal2(&p.base, x, y, seed);
+        let b = kernel::fractal2(&p.ridge, x, y, seed);
+        let c = kernel::perlin2(x * p.mask, y * p.mask, seed);
+        return a + b * c + 0.0;
+    }
     let s = p.base.scales[0];
     if (p.info.dimensions == 2) {
         if (p.info.kind == .perlin) {
@@ -38,6 +48,9 @@ pub(pkg) fn fill(
     try grid.validate(out.len(), p.info.input_limit);
     if (out.is_empty()) {
         return ok(null);
+    }
+    if (p.info.kind == .schedule) {
+        return ok(schedule::grid(p, out, grid, seed));
     }
     if (p.info.backend == .portable4) {
         return ok(grid4(p, out, grid, seed));
@@ -84,6 +97,9 @@ pub(pkg) fn positions(
             try domain::check_point(zs[i], limit, 2);
         }
     }
+    if (p.info.kind == .schedule) {
+        return ok(schedule::positions(p, out, xs, ys, zs, seed));
+    }
     if (p.info.backend == .portable4) {
         return ok(positions4(p, out, xs, ys, zs, seed));
     }
@@ -104,6 +120,12 @@ fn evaluate4(p: &Plan, x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     let u = x * scale;
     let v = y * scale;
     if (p.info.dimensions == 2) {
+        if (p.info.kind == .fused) {
+            let first = cpu::fractal2x4(&p.base, x, y, seed);
+            let second = cpu::fractal2x4(&p.ridge, x, y, seed);
+            let third = cpu::block4(x * p.mask, y * p.mask, seed);
+            return first + second * third + 0.0;
+        }
         if (p.info.kind == .simplex) {
             return cpu::simplex2x4(u, v, seed);
         }
@@ -206,6 +228,16 @@ fn evaluate8(
     let u = x * scale;
     let v = y * scale;
     if (p.info.dimensions == 2) {
+        if (p.info.kind == .fused) {
+            var first = f32x8.splat(0.0);
+            var second = f32x8.splat(0.0);
+            var third = f32x8.splat(0.0);
+            cpu::fractal2x8(&p.base, &x, &y, seed, &mut first);
+            cpu::fractal2x8(&p.ridge, &x, &y, seed, &mut second);
+            cpu::block8(&(x * p.mask), &(y * p.mask), seed, &mut third);
+            *out = first + second * third + 0.0;
+            return;
+        }
         if (p.info.kind == .simplex) {
             cpu::simplex2x8(&u, &v, seed, out);
             return;

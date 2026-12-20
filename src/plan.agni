@@ -1,6 +1,9 @@
 module plan;
 
 import std::math;
+import std::slice;
+import std::collection::ArrayList;
+import recipe;
 import std::arch;
 import std::ops;
 import kernel::Octaves;
@@ -21,17 +24,22 @@ pub struct Description impl Copy {
     pub profile: Profile;
     pub backend: Backend;
     pub lanes: usize;
+    pub requires_avx2: bool;
     pub kind: Kind;
     pub workspace_bytes: usize = 0;
     pub workspace_alignment: usize = 1;
     pub input_limit: f32;
     pub evaluations: usize;
+    pub output_bound: f32;
     pub live_slots: usize = 0;
 }
 
 pub(pkg) struct Plan {
     pub(pkg) info: Description;
     pub(pkg) base: Octaves;
+    pub(pkg) ridge: Octaves;
+    pub(pkg) mask: f32;
+    pub(pkg) steps: ArrayList<Step>;
 }
 
 fn prepare_octaves(n: Node, id: usize): Octaves fails Error {
@@ -88,32 +96,204 @@ fn resolve(requested: Backend, vector: bool): Backend fails Error {
     return ok(requested);
 }
 
+const UNIT: Octaves = Octaves {
+    count: 1,
+    scales: [1.0; 16],
+    amplitudes: [1.0; 16],
+    divisor: 1.0,
+    ridged: false
+};
+
+pub(pkg) struct Step impl Copy {
+    pub(pkg) node: Node;
+    pub(pkg) slot: usize;
+    pub(pkg) octaves: Octaves;
+}
+
+fn validate_links(nodes: Slice<Node>): usize[257] fails Error {
+    if (nodes.is_empty() || nodes.len() > 256) {
+        return err(.resource_limit { node: nodes.len() });
+    }
+    var depth: usize[257] = [0; 257];
+    var last: usize[257] = [0; 257];
+    for (i in 0..nodes.len()) {
+        let n = nodes[i];
+        let id = i + 1;
+        let domain = recipe::is_leaf(n.op) || n.op == .transform;
+        if (
+            n.a >= id || (n.a == 0 && !domain && n.op != .constant) ||
+                (n.a != 0 &&
+                    (n.op == .constant || domain != (nodes[n.a - 1].op == .transform)))
+        ) {
+            return err(.invalid_graph { node: id, input: n.a });
+        }
+        if (
+            n.b >= id || recipe::binary(n.op) != (n.b != 0) ||
+                (n.b != 0 && nodes[n.b - 1].op == .transform)
+        ) {
+            return err(.invalid_graph { node: id, input: n.b });
+        }
+        last[n.a] = id;
+        last[n.b] = id;
+        depth[id] = depth[n.a].max(depth[n.b]) + 1;
+        if (depth[id] > 32) {
+            return err(.resource_limit { node: id });
+        }
+    }
+    if (nodes[nodes.len() - 1].op == .transform) {
+        return err(.invalid_graph { node: nodes.len(), input: 0 });
+    }
+    for (i in 1..nodes.len()) {
+        if (last[i] == 0 && nodes[i - 1].op != .transform) {
+            return err(.invalid_graph { node: i, input: 0 });
+        }
+    }
+    return ok(last);
+}
+
+fn absolute_bound(n: Node, a: f32, b: f32, id: usize): f32 fails Error {
+    if (!(n.p.is_finite() && n.q.is_finite() && n.r.is_finite() && n.s.is_finite())) {
+        return err(.invalid_parameter { node: id });
+    }
+    if (n.op == .clamp && n.p > n.q) {
+        return err(.invalid_parameter { node: id });
+    }
+    if (
+        n.op == .remap &&
+            (n.p == n.q || !(n.q - n.p).is_finite() || !(n.s - n.r).is_finite())
+    ) {
+        return err(.invalid_parameter { node: id });
+    }
+    let upper: f32 = match n.op {
+        .constant => n.p.abs(),
+        .transform => 0.0,
+        .add => a + b,
+        .multiply => a * b,
+        .minimum | .maximum => a.max(b),
+        .clamp => n.p.abs().max(n.q.abs()),
+        .remap => (a + n.p.abs()) / (n.q - n.p).abs() * (n.s - n.r).abs() + n.r.abs(),
+        _ => 256.0,
+    };
+    if (!upper.is_finite() || upper > 1.0e35) {
+        return err(.invalid_parameter { node: id });
+    }
+    return ok(upper);
+}
+
+fn is_fused(nodes: Slice<Node>): bool {
+    return nodes.len() == 5 && nodes[0].op == .fbm && nodes[1].op == .ridged &&
+        nodes[2].op == .perlin && nodes[3].op == .multiply && nodes[3].a == 2 && nodes[3].b == 3 &&
+        nodes[4].op == .add && nodes[4].a == 1 && nodes[4].b == 4;
+}
+
+// Push each leaf's safe lattice extent back through its domain chain.
+fn input_limit(steps: Slice<Step>, nodes: Slice<Node>): f32 fails Error {
+    var limits: f32[257] = [16777216.0; 257];
+    for (reverse in 0..nodes.len()) {
+        let id = nodes.len() - reverse;
+        let n = nodes[id - 1];
+        if (recipe::is_leaf(n.op)) {
+            let o = steps[id - 1].octaves;
+            let end = (o.count - 1) as usize; // Checked octave count in 1..16.
+            limits[n.a] = limits[n.a].min(4194304.0 / o.scales[end]);
+        }
+        if (n.op == .transform) {
+            let offset = n.q.abs().max(n.r.abs()).max(n.s.abs());
+            let room = limits[id] - offset;
+            if (room < 0.0) {
+                return err(.invalid_parameter { node: id });
+            }
+            if (n.p != 0.0) {
+                limits[n.a] = limits[n.a].min((room * 0.999999) / n.p.abs());
+            }
+        }
+    }
+    return ok(limits[0]);
+}
+
 pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fails Error {
-    let n = noise.nodes[0];
-    let o = try prepare_octaves(n, 1);
-    let last = (o.count - 1) as usize; // Checked count in 1..16.
-    let limit = (4194304.0 / o.scales[last]).min(16777216.0);
-    var kind = Kind.fractal;
-    if (n.op == .perlin) {
-        kind = .perlin;
+    let nodes = noise.nodes.as_slice();
+    let last = try validate_links(nodes);
+    var steps = ArrayList<Step>.with_capacity(nodes.len());
+    var slots: usize[257] = [0; 257];
+    var free: usize[257] = [0; 257];
+    var bounds: f32[257] = [0.0; 257];
+    var available: usize = 0;
+    var live: usize = 0;
+    var work: usize = 0;
+    for (i in 0..nodes.len()) {
+        var n = nodes[i];
+        let id = i + 1;
+        bounds[id] = try absolute_bound(n, bounds[n.a], bounds[n.b], id);
+        var o = UNIT;
+        if (recipe::is_leaf(n.op)) {
+            o = try prepare_octaves(n, id);
+            work += o.count as usize; // Checked positive octave count.
+            if (work > 4096) {
+                return err(.resource_limit { node: id });
+            }
+        }
+        if (n.a != 0 && last[n.a] == id) {
+            free[available] = slots[n.a];
+            available += 1;
+        }
+        if (n.b != 0 && n.a != n.b && last[n.b] == id) {
+            free[available] = slots[n.b];
+            available += 1;
+        }
+        if (available > 0) {
+            available -= 1;
+            slots[id] = free[available];
+        } else {
+            live += 1;
+            slots[id] = live;
+        }
+        n.a = slots[n.a];
+        n.b = slots[n.b];
+        steps.push(Step { node: n, slot: slots[id], octaves: o });
     }
-    if (n.op == .simplex) {
-        kind = .simplex;
+    let limit = try input_limit(steps.as_slice(), nodes);
+    var kind = Kind.schedule;
+    var ridge = UNIT;
+    var mask: f32 = 1.0;
+    if (nodes.len() == 1 && recipe::is_leaf(nodes[0].op)) {
+        kind = .fractal;
+        if (nodes[0].op == .perlin) {
+            kind = .perlin;
+        }
+        if (nodes[0].op == .simplex) {
+            kind = .simplex;
+        }
     }
-    let backend = try resolve(options.backend, true);
+    if (dimensions == 2 && is_fused(nodes)) {
+        kind = .fused;
+        ridge = steps[1].octaves;
+        mask = steps[2].octaves.scales[0];
+    }
+    let backend = try resolve(options.backend, kind != .schedule);
     let lanes: usize = match backend {
         .portable4 => 4,
         .avx2 => 8,
         _ => 1,
     };
+    let base = steps[0].octaves;
+    if (kind != .schedule) {
+        live = 0;
+        steps = ArrayList<Step>.new();
+    }
     let info = Description {
         dimensions: dimensions,
         profile: options.profile,
         backend: backend,
         lanes: lanes,
+        requires_avx2: backend == .avx2,
         kind: kind,
         input_limit: limit,
-        evaluations: last + 1
+        evaluations: work,
+        live_slots: live,
+        output_bound: bounds[nodes.len()]
     };
-    return ok(Plan { info: info, base: o });
+    return ok(
+        Plan { info: info, base: base, ridge: ridge, mask: mask, steps: move steps }
+    );
 }

@@ -1,0 +1,159 @@
+module schedule;
+
+import std::math;
+import kernel;
+import plan::Plan;
+import domain::{Range, Grid3};
+import recipe::Node;
+
+struct Cell {
+    x: f32;
+    y: f32;
+    z: f32;
+}
+const ZERO: Cell = Cell { x: 0.0, y: 0.0, z: 0.0 };
+type Block = Cell[4];
+type Scratch = Block[257];
+
+fn scalar(value: f32): Cell {
+    return { x: value + 0.0, y: 0.0, z: 0.0 };
+}
+
+fn combine(n: Node, a: Cell, b: f32): Cell {
+    return match n.op {
+        .constant => scalar(n.p),
+        .add => scalar(a.x + b),
+        .multiply => scalar(a.x * b),
+        .minimum => scalar(a.x.min(b)),
+        .maximum => scalar(a.x.max(b)),
+        .clamp => scalar(a.x.max(n.p).min(n.q)),
+        .remap => scalar((a.x - n.p) / (n.q - n.p) * (n.s - n.r) + n.r),
+        .transform => Cell {
+            x: a.x * n.p + n.q,
+            y: a.y * n.p + n.r,
+            z: a.z * n.p + n.s
+        },
+        _ => {
+            assert(false, "unexpected leaf");
+            return ZERO;
+        },
+    };
+}
+
+// Dispatch over a small group. Copy operands before overwriting a dead slot.
+fn execute(p: &Plan, work: &mut Scratch, count: usize, seed: i32): usize {
+    let volume = p.info.dimensions == 3;
+    var result: usize = 0;
+    for (step in p.steps.as_slice()) {
+        let n = step.node;
+        let s = step.octaves.scales[0];
+        result = step.slot;
+        match n.op {
+            .perlin | .fbm | .ridged => {
+                for (i in 0..count) {
+                    let a = work[n.a][i];
+                    if (volume) {
+                        work[result][i] = scalar(
+                            kernel::fractal3(&step.octaves, a.x, a.y, a.z, seed)
+                        );
+                    } else {
+                        work[result][i] = scalar(
+                            kernel::fractal2(&step.octaves, a.x, a.y, seed)
+                        );
+                    }
+                }
+            },
+            .simplex => {
+                for (i in 0..count) {
+                    let a = work[n.a][i];
+                    if (volume) {
+                        work[result][i] = scalar(
+                            kernel::simplex3(a.x * s, a.y * s, a.z * s, seed)
+                        );
+                    } else {
+                        work[result][i] = scalar(
+                            kernel::simplex2(a.x * s, a.y * s, seed)
+                        );
+                    }
+                }
+            },
+            _ => {
+                for (i in 0..count) {
+                    let a = work[n.a][i];
+                    let b = work[n.b][i].x;
+                    work[result][i] = combine(n, a, b);
+                }
+            },
+        }
+    }
+    return result;
+}
+
+pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
+    var work: Scratch = [[ZERO; 4]; 257];
+    work[0][0] = { x: x, y: y, z: z };
+    let result = execute(p, &mut work, 1, seed);
+    return work[result][0].x;
+}
+
+fn emit(
+    p: &Plan,
+    out: SliceMut<f32>,
+    work: &mut Scratch,
+    seed: i32,
+    span: &mut Range
+) {
+    let result = execute(p, work, out.len(), seed);
+    for (i in 0..out.len()) {
+        let value = work[result][i].x;
+        out[i] = value;
+        span.include(value);
+    }
+}
+
+pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
+    var work: Scratch = [[ZERO; 4]; 257];
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    var index: usize = 0;
+    for (k in 0..g.z.count) {
+        for (j in 0..g.y.count) {
+            var x: usize = 0;
+            while (x < g.x.count) {
+                let count = (g.x.count - x).min(4);
+                for (i in 0..count) {
+                    work[0][i] = {
+                        x: g.x.at(x + i),
+                        y: g.y.at(j),
+                        z: g.z.at(k)
+                    };
+                }
+                emit(p, out[index..index + count], &mut work, seed, &mut span);
+                index += count;
+                x += count;
+            }
+        }
+    }
+    return span;
+}
+
+pub(pkg) fn positions(
+    p: &Plan,
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    seed: i32
+): Range {
+    var work: Scratch = [[ZERO; 4]; 257];
+    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
+    var index: usize = 0;
+    while (index < out.len()) {
+        let count = (out.len() - index).min(4);
+        for (i in 0..count) {
+            work[0][i] = { x: xs[index + i], y: ys[index + i], z: zs[index + i] };
+        }
+        emit(p, out[index..index + count], &mut work, seed, &mut span);
+        index += count;
+    }
+    return span;
+}

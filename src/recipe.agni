@@ -1,6 +1,7 @@
 module recipe;
 
 import std::ops;
+import std::math;
 import std::collection::ArrayList;
 
 pub struct Fractal impl Copy {
@@ -58,4 +59,82 @@ pub fn fbm(feature_size: f32, settings: Fractal): Graph {
 }
 pub fn ridged(feature_size: f32, settings: Fractal): Graph {
     return single({ op: .ridged, p: feature_size, fractal: settings });
+}
+
+pub(pkg) fn constant(value: f32): Graph {
+    return single({ op: .constant, p: value });
+}
+
+pub(pkg) fn is_leaf(op: Op): bool => op == .perlin || op == .simplex || op == .fbm || op == .ridged;
+pub(pkg) fn binary(op: Op): bool => op == .add || op == .multiply || op == .minimum ||
+    op == .maximum;
+
+fn same(a: Node, b: Node): bool {
+    return a.op == b.op && a.a == b.a && a.b == b.b && a.p.to_bits() == b.p.to_bits() &&
+        a.q.to_bits() == b.q.to_bits() && a.r.to_bits() == b.r.to_bits() &&
+        a.s.to_bits() == b.s.to_bits() && a.fractal.octaves == b.fractal.octaves &&
+        a.fractal.gain.to_bits() == b.fractal.gain.to_bits() &&
+        a.fractal.lacunarity.to_bits() == b.fractal.lacunarity.to_bits() &&
+        a.fractal.normalized == b.fractal.normalized;
+}
+
+fn intern(nodes: &mut ArrayList<Node>, n: Node): usize {
+    for (i in 0..nodes.len()) {
+        if (same(nodes[i], n)) {
+            return i + 1;
+        }
+    }
+    // Preserve one overflow record so preparation can report the limit.
+    if (nodes.len() <= 256) {
+        nodes.push(n);
+    }
+    return nodes.len();
+}
+
+fn append_graph(nodes: &mut ArrayList<Node>, source: &Graph, domain: usize): usize {
+    if (source.nodes.len() > 256) {
+        while (nodes.len() <= 256) {
+            nodes.push(source.nodes[nodes.len()]);
+        }
+        return 257;
+    }
+    var ids: usize[257] = [0; 257];
+    for (i in 0..source.nodes.len()) {
+        var n = source.nodes[i];
+        if (n.a == 0 && (is_leaf(n.op) || n.op == .transform)) {
+            n.a = domain;
+        } else {
+            n.a = ids[n.a];
+        }
+        n.b = ids[n.b];
+        ids[i + 1] = intern(nodes, n);
+        if (ids[i + 1] > 256) {
+            return 257;
+        }
+    }
+    return ids[source.nodes.len()];
+}
+
+pub(pkg) fn join(lhs: &Graph, rhs: &Graph, op: Op): Graph {
+    var nodes = ArrayList<Node>.with_capacity(lhs.nodes.len() + rhs.nodes.len() + 1);
+    let a = append_graph(&mut nodes, lhs, 0);
+    let b = append_graph(&mut nodes, rhs, 0);
+    if (nodes.len() <= 256) {
+        nodes.push(Node { op: op, a: a, b: b });
+    }
+    return { nodes: move nodes };
+}
+
+pub(pkg) fn unary(source: &Graph, var n: Node): Graph {
+    var nodes = ArrayList<Node>.with_capacity(source.nodes.len() + 1);
+    if (n.op == .transform) {
+        nodes.push(n);
+        append_graph(&mut nodes, source, 1);
+    } else {
+        n.a = append_graph(&mut nodes, source, 0);
+        if (nodes.len() <= 256) {
+            nodes.push(n);
+        }
+    }
+    return { nodes: move nodes };
 }

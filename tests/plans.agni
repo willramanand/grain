@@ -1,0 +1,78 @@
+module plans;
+
+import grain as g;
+import std::math;
+
+fn compare(backend: g::Backend): void fails g::Error {
+    let a = g::fbm(256.0, { octaves: 6 });
+    let b = g::ridged(64.0, { octaves: 5 });
+    let c = g::perlin(128.0);
+    let product = b.mul(&c);
+    let terrain = a.add(&product);
+    let field = try terrain.prepare2({ backend: backend });
+    assert(field.describe().kind == .fused && field.describe().evaluations == 12);
+    let f = try a.prepare2({});
+    let r = try b.prepare2({});
+    let m = try c.prepare2({});
+    var out: f32[99] = [0.0; 99];
+    let grid = g::Grid2 { x: { origin: -15, count: 33 }, y: { count: 3 } };
+    try field.fill_grid(&mut out, grid, 2147483647);
+    for (j in 0..3) {
+        for (i in 0..33) {
+            let x = (i as f32) - 15.0;
+            let y = j as f32;
+            let av = try f.sample(x, y, 2147483647);
+            let bv = try r.sample(x, y, 2147483647);
+            let cv = try m.sample(x, y, 2147483647);
+            assert((av + bv * cv).to_bits() == out[j * 33 + i].to_bits());
+        }
+    }
+    return ok();
+}
+
+fn graph(): void fails g::Error {
+    let leaf = g::perlin(8.0);
+    let shifted = leaf.transform({ scale: 2.0, x: 3.5, y: -1.0 });
+    let sum = leaf.add(&shifted);
+    let doubled = sum.add(&sum);
+    let low = g::constant(-0.5);
+    let high = g::constant(0.75);
+    let bounded = doubled.max(&low).min(&high).clamp(-0.4, 0.6).remap(-1.0, 1.0, 0.0, 4.0);
+    let field = try bounded.prepare2({});
+    let info = field.describe();
+    assert(info.kind == .schedule && info.evaluations == 2 && info.live_slots <= 3);
+    let base = try leaf.prepare2({});
+    var out: f32[9] = [0.0; 9];
+    try field.fill_grid(&mut out, { x: { count: 9 }, y: { count: 1 } }, -1);
+    for (i in 0..out.len()) {
+        let x = i as f32;
+        let a = try base.sample(x, 0.0, -1);
+        let b = try base.sample(x * 2.0 + 3.5, -1.0, -1);
+        let expected = (((a + b) * 2.0).max(-0.4).min(0.6) + 1.0) * 2.0;
+        assert(out[i].to_bits() == expected.to_bits());
+    }
+    let bad = leaf.remap(1.0, 1.0, 0.0, 1.0);
+    match bad.prepare2({}) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 1);
+        },
+    }
+    return ok();
+}
+
+fn checks(): void fails g::Error {
+    try compare(.scalar);
+    try compare(.portable4);
+    try compare(.auto);
+    return graph();
+}
+
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}
