@@ -1,5 +1,6 @@
 module simplex;
 
+import std::ops;
 import cpu;
 import std::memory;
 import std::arch::x86_64 as hw;
@@ -133,10 +134,31 @@ fn table3(p: Cell, seed: i32, out: &mut u32x8) {
     *out = bits;
 }
 
+// IDs in 0..63 address eight four-bit entries per vector word.
+// Selection uses bits 0..2 for the word and 3..5 for the shift.
+// Only the low bits of each result are consumed.
+@codegen::inline
+@codegen::target_feature("avx2")
+fn nibble(table: &u32x8, code: &u32x8, out: &mut u32x8) {
+    let column = hw::_mm256_permutevar8x32_epi32(
+        memory::bitcast<hw::M256i>(*table),
+        memory::bitcast<hw::M256i>(*code)
+    );
+    *out = memory::bitcast<u32x8>(
+        hw::_mm256_srlv_epi32(column, memory::bitcast<hw::M256i>((*code >> 3) << 2))
+    );
+}
+
+enum Gradients2 impl ops::Eq {
+    direct,
+    bytes,
+    nibbles
+}
+
 @codegen::inline
 @codegen::target_feature("avx2")
 fn corner2(
-    cached: bool,
+    method: Gradients2,
     table: &u32x8,
     code: &u32x8,
     dx: &f32x8,
@@ -150,11 +172,17 @@ fn corner2(
     let square = r * r;
 
     var ramp = f32x8.splat(0.0);
-    if (cached) {
-        let h = hw::_mm256_shuffle_epi8(
-            memory::bitcast<hw::M256i>(*table),
-            memory::bitcast<hw::M256i>(*code)
-        );
+    if (method != .direct) {
+        let h = if (method == .nibbles) {
+            var id = u32x8.splat(0);
+            nibble(table, code, &mut id);
+            memory::bitcast<hw::M256i>(id)
+        } else {
+            hw::_mm256_shuffle_epi8(
+                memory::bitcast<hw::M256i>(*table),
+                memory::bitcast<hw::M256i>(*code)
+            )
+        };
         let a = kernel::LONG;
         let b = kernel::SHORT;
         let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
@@ -172,7 +200,8 @@ fn corner2(
 @codegen::inline
 @codegen::target_feature("avx2")
 fn evaluate2(
-    cached: bool,
+    method: Gradients2,
+    pitch: u32,
     table: &u32x8,
     bias: u32,
     xs: &f32x8,
@@ -191,17 +220,17 @@ fn evaluate2(
     var iy = u32x8.splat(0);
     cpu::lattice8(&j, &mut iy);
     var sx: u32 = 1;
-    var sy: u32 = 4;
+    var sy = pitch;
     var base = u32x8.splat(0);
-    if (cached) {
-        base = ix +% (iy << 2) -% bias;
+    if (method != .direct) {
+        base = ix +% (iy *% sy) -% bias;
     } else {
         sx = kernel::X_PRIME;
         sy = kernel::Y_PRIME;
         base = bias +% (ix *% sx) +% (iy *% sy);
     }
     var a = f32x8.splat(0.0);
-    corner2(cached, table, &base, &u, &v, &mut a);
+    corner2(method, table, &base, &u, &v, &mut a);
 
     // Both fractions are in [0, 1], with +0 from exact cancellation.
     // Their binary32 words have the same order and differ by less than
@@ -214,16 +243,16 @@ fn evaluate2(
     let dx = memory::bitcast<f32x8>((y_first ^ 0xFFFFFFFF) & one.to_bits());
     let offset = (y_first & (sx ^ sy)) ^ sx;
     var b = f32x8.splat(0.0);
-    corner2(cached, table, &(base +% offset), &(u - dx), &(v - dy), &mut b);
+    corner2(method, table, &(base +% offset), &(u - dx), &(v - dy), &mut b);
     var c = f32x8.splat(0.0);
-    corner2(cached, table, &(base +% sx +% sy), &(u - 1.0), &(v - 1.0), &mut c);
+    corner2(method, table, &(base +% sx +% sy), &(u - 1.0), &(v - 1.0), &mut c);
     *out = (a + b + c) * 100.0 + 0.0;
 }
 
 /// Evaluate eight bounded simplex positions in lattice units.
 @codegen::target_feature("avx2")
 pub(pkg) fn block2(xs: &f32x8, ys: &f32x8, seed: i32, out: &mut f32x8) {
-    evaluate2(false, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, out);
+    evaluate2(.direct, 0, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, out);
 }
 
 // Sparse rows hash each corner directly. Reuse one strip of scaled x
@@ -343,7 +372,15 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 for (group in 0..groups) {
                     var values = f32x8.splat(0.0);
                     if (cached) {
-                        evaluate2(true, &table, bias, &cache[group], &y, &mut values);
+                        evaluate2(
+                            .bytes,
+                            4,
+                            &table,
+                            bias,
+                            &cache[group],
+                            &y,
+                            &mut values
+                        );
                     } else {
                         block2(&cache[group], &y, seed, &mut values);
                     }
@@ -385,16 +422,8 @@ fn corner3(
 
     var ramp = f32x8.splat(0.0);
     if (cached) {
-        let column = hw::_mm256_permutevar8x32_epi32(
-            memory::bitcast<hw::M256i>(*table),
-            memory::bitcast<hw::M256i>(*code)
-        );
-        let h = memory::bitcast<u32x8>(
-            hw::_mm256_srlv_epi32(
-                column,
-                memory::bitcast<hw::M256i>((*code >> 3) << 2)
-            )
-        );
+        var h = u32x8.splat(0);
+        nibble(table, code, &mut h);
         let a = (h & 4).lanes_ne(u32x8.splat(0)).select(y, x);
         let b = (h & 8).lanes_ne(u32x8.splat(0)).select(z, y);
         let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
@@ -449,8 +478,6 @@ fn evaluate3(
     }
     let one = f32x8.splat(1.0);
     let zero = f32x8.splat(0.0);
-    var a = f32x8.splat(0.0);
-    corner3(cached, table, &base, &u, &v, &w, &mut a);
     let x_prime = u32x8.splat(sx);
     let y_prime = u32x8.splat(sy);
     let z_prime = u32x8.splat(sz);
@@ -462,13 +489,18 @@ fn evaluate3(
     let ui = memory::bitcast<i32x8>(u);
     let vi = memory::bitcast<i32x8>(v);
     let wi = memory::bitcast<i32x8>(w);
-    let first_x = ui.lanes_ge(vi) & ui.lanes_ge(wi);
+    // After testing y for each extreme, select between x and z with
+    // the same comparison in opposite directions. Ties put x first.
+    let x_before_z = ui.lanes_ge(wi);
+    let first_x = ui.lanes_ge(vi) & x_before_z;
     let first_y = vi.lanes_gt(ui) & vi.lanes_ge(wi);
     let first_z = wi.lanes_gt(ui) & wi.lanes_gt(vi);
-    let first = first_x.select(x_prime, first_y.select(y_prime, z_prime));
     let bx = u - first_x.select(one, zero);
     let by = v - first_y.select(one, zero);
     let bz = w - first_z.select(one, zero);
+    var a = f32x8.splat(0.0);
+    corner3(cached, table, &base, &u, &v, &w, &mut a);
+    let first = first_y.select(y_prime, x_before_z.select(x_prime, z_prime));
     var b = f32x8.splat(0.0);
     corner3(cached, table, &(base +% first), &bx, &by, &bz, &mut b);
 
@@ -476,10 +508,10 @@ fn evaluate3(
     let last_x = ui.lanes_lt(vi) & ui.lanes_lt(wi);
     let last_y = vi.lanes_le(ui) & vi.lanes_lt(wi);
     let last_z = wi.lanes_le(ui) & wi.lanes_le(vi);
-    let last = last_x.select(x_prime, last_y.select(y_prime, z_prime));
     let cx = u - last_x.select(zero, one);
     let cy = v - last_y.select(zero, one);
     let cz = w - last_z.select(zero, one);
+    let last = last_y.select(y_prime, x_before_z.select(z_prime, x_prime));
     var c = f32x8.splat(0.0);
     corner3(cached, table, &(end -% last), &cx, &cy, &cz, &mut c);
     var d = f32x8.splat(0.0);
@@ -562,6 +594,101 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
         }
     }
     return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+// Short batches cannot reliably amortize the bounds pass and table setup.
+// Return the packed row stride or zero to hash each corner directly.
+@codegen::target_feature("avx2")
+fn position_table2(
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    scale: f32,
+    seed: i32,
+    bias: &mut u32,
+    table: &mut u32x8
+): u32 {
+    let groups = xs.len() / 8;
+    if (groups < 256) {
+        return 0;
+    }
+    var lx = f32x8.splat(3.4028234e38);
+    var hx = -lx;
+    var ly = lx;
+    var hy = hx;
+    for (group in 0..groups) {
+        include(&mut lx, &mut hx, &f32x8.load(xs, group * 8));
+        include(&mut ly, &mut hy, &f32x8.load(ys, group * 8));
+    }
+    // Scale and skew are monotone in both inputs. The bounding rectangle
+    // covers all complete groups. Include the upper neighbor on each axis.
+    let p = start2(lx.reduce_min() * scale, ly.reduce_min() * scale);
+    let q = start2(hx.reduce_max() * scale, hy.reduce_max() * scale);
+    let width = (q.x - p.x + 2).cast_unsigned();
+    let height = (q.y - p.y + 2).cast_unsigned();
+    // Each dimension has at least two vertices. Reject long axes before
+    // multiplying, so the area test cannot overflow.
+    if (width > 32 || height > 32 || width * height > 64) {
+        return 0;
+    }
+    // Subtract this origin in wrapping arithmetic, including at zero.
+    *bias = p.x.cast_unsigned() +% (p.y.cast_unsigned() *% width);
+    let base = seed.cast_unsigned() +% (p.x.cast_unsigned() *% kernel::X_PRIME) +% (p.y.cast_unsigned() *% kernel::Y_PRIME);
+    var codes: u32[64] = [0; 64];
+    var n: usize = 0;
+    for (row in 0..height) {
+        let start = base +% (row *% kernel::Y_PRIME);
+        for (column in 0..width) {
+            codes[n] = start +% (column *% kernel::X_PRIME);
+            n += 1;
+        }
+    }
+    // Pack eight consecutive indices at a time. Unused keys stay zero
+    // and cannot be addressed by a validated input.
+    var bits = u32x8.splat(0);
+    for (group in 0..(codes.len() / 8)) {
+        var h = u32x8.splat(0);
+        cpu::mix8(&u32x8.load(&codes, group * 8), &mut h);
+        bits = (bits >> 4) | ((h & 7) << 28);
+    }
+    *table = bits;
+    return width;
+}
+
+/// Evaluate validated 2D positions in input order. Hash the scalar tail directly.
+@codegen::target_feature("avx2")
+pub(pkg) fn positions2(
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    scale: f32,
+    seed: i32
+): Range {
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    let groups = out.len() / 8;
+    var bias: u32 = 0;
+    var table = u32x8.splat(0);
+    let pitch = position_table2(xs, ys, scale, seed, &mut bias, &mut table);
+    for (group in 0..groups) {
+        let index = group * 8;
+        let x = f32x8.load(xs, index) * scale;
+        let y = f32x8.load(ys, index) * scale;
+        var values = f32x8.splat(0.0);
+        if (pitch > 0) {
+            evaluate2(.nibbles, pitch, &table, bias, &x, &y, &mut values);
+        } else {
+            block2(&x, &y, seed, &mut values);
+        }
+        values.store(out[..], index);
+        include(&mut lo, &mut hi, &values);
+    }
+    var span = Range { min: lo.reduce_min(), max: hi.reduce_max() };
+    for (i in (groups * 8)..out.len()) {
+        let value = kernel::simplex2(xs[i] * scale, ys[i] * scale, seed);
+        out[i] = value;
+        span.include(value);
+    }
+    return span;
 }
 
 /// Evaluate preflighted 3D positions in order, with direct corner hashes.

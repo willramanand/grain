@@ -236,6 +236,9 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
     let tie = f32.from_bits(0xbe2cacad);
     let adjacent: f32[2] = [tie, f32.from_bits(0xbe2cacae)];
     let fixed = g::Axis { count: 1, offset: tie };
+    // The same first slice with a distant second one forces direct
+    // hashing. Both paths must pick the same lattice key at each tie.
+    let split = g::Axis { count: 2, step: 4.0, offset: tie };
     let low = g::Axis { count: 1, offset: f32.from_bits(0xbf2babac) };
     for (offset in adjacent) {
         let row = g::Axis { origin: -4, count: 17, step: 0.015625, offset: *offset };
@@ -244,6 +247,15 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         try compare3(&unit, "xy rank", { x: row, y: fixed, z: low }, 0, options);
         try compare3(&unit, "xz rank", { x: row, y: low, z: fixed }, 0, options);
         try compare3(&unit, "yz rank", { x: across, y: other, z: fixed }, 0, options);
+        try compare3(&unit, "direct xy rank", { x: row, y: split, z: low }, 0, options);
+        try compare3(&unit, "direct xz rank", { x: row, y: low, z: split }, 0, options);
+        try compare3(
+            &unit,
+            "direct yz rank",
+            { x: across, y: other, z: split },
+            0,
+            options
+        );
     }
     return ok();
 }

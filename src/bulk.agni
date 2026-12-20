@@ -160,7 +160,12 @@ pub(pkg) fn positions(
         return ok(positions4(p, out, xs, ys, zs, seed));
     }
     if (p.info.backend == .avx2 && arch::has_feature("avx2")) {
-        if (p.info.kind == .simplex && p.info.dimensions == 3) {
+        if (p.info.kind == .simplex) {
+            if (p.info.dimensions == 2) {
+                return ok(
+                    simplex::positions2(out, xs, ys, p.base.scales[0], seed)
+                );
+            }
             return ok(
                 simplex::positions3(out, xs, ys, zs, p.base.scales[0], seed)
             );
@@ -296,10 +301,6 @@ fn evaluate8(
             cpu::fractal2x8(&p.ridge, &x, &y, seed, &mut second);
             cpu::block8(&(x * p.mask), &(y * p.mask), seed, &mut third);
             *out = first + second * third + 0.0;
-            return;
-        }
-        if (p.info.kind == .simplex) {
-            simplex::block2(&u, &v, seed, out);
             return;
         }
         if (p.info.kind == .perlin) {

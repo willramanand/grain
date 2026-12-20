@@ -164,6 +164,17 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
         y[41 + lane] = ty[lane];
         z[41 + lane] = tz[lane];
     }
+    // Compare exact 2D ties with adjacent binary32 values on both sides.
+    // The width sweep runs these inputs through the tail and a full group.
+    for (lane in 0..8) {
+        let center: f32 = if (lane < 4) { 0.25 } else { -0.25 };
+        x[49 + lane] = center;
+        y[49 + lane] = match lane % 4 {
+            0 => f32.from_bits(center.to_bits() - 1),
+            1 => f32.from_bits(center.to_bits() + 1),
+            _ => center,
+        };
+    }
     z[32] = -limit;
     x[33] = limit;
     y[64] = limit;
@@ -199,6 +210,63 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
     return ok();
 }
 
+const FULL: usize = 2048;
+const POINTS: usize = FULL + 7;
+
+fn check_cloud(
+    plane: &g::Field2,
+    scalar: &g::Field2,
+    x: Slice<f32>,
+    y: Slice<f32>,
+    seed: i32
+): void fails g::Error {
+    var expected: f32[POINTS] = [0.0; POINTS];
+    var pixels: f32[POINTS + 2] = [GUARD; POINTS + 2];
+    let span = try plane.fill_positions(pixels[1..x.len() + 1], x, y, seed);
+    for (i in 0..x.len()) {
+        expected[i] = try scalar.sample(x[i], y[i], seed);
+    }
+    check(&pixels, span, expected[..x.len()]);
+    return ok();
+}
+
+fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
+    let noise = g::simplex(size);
+    let plane = try noise.prepare2(options);
+    let scalar = try noise.prepare2({ backend: .scalar });
+    var x: f32[POINTS] = [0.0; POINTS];
+    var y: f32[POINTS] = [0.0; POINTS];
+    // Including upper neighbors, these skewed bounds cover 8×8, 8×8,
+    // 5×12, 12×5 and 5×13 vertices. The last shape exceeds 64 by one.
+    let dx: f32[5] = [3.875, -3.25, 0.25, 7.5, 0.125];
+    let dy: f32[5] = [3.875, -3.25, 7.5, 0.25, 8.125];
+    for (shape in 0..dx.len()) {
+        for (i in 0..FULL) {
+            let t = ((i * 17 % 65) as f32) / 64.0;
+            let u = ((i * 23 % 64) as f32) / 64.0;
+            x[i] = t * dx[shape] * size;
+            y[i] = u * dy[shape] * size;
+        }
+        x[0] = -0.0;
+        y[0] = 0.0;
+        x[FULL - 1] = dx[shape] * size;
+        y[FULL - 1] = dy[shape] * size;
+        try check_cloud(&plane, &scalar, x[..FULL], y[..FULL], -1729);
+        if (shape == 0) {
+            try check_cloud(&plane, &scalar, x[..FULL - 1], y[..FULL - 1], 0);
+            // A distant scalar tail must not index a table for full groups.
+            x[FULL] = plane.describe().input_limit;
+            y[FULL] = -plane.describe().input_limit;
+            try check_cloud(&plane, &scalar, &x, &y, 2147483647);
+            // Move the outlier into the final lane of the final full group.
+            x[FULL - 1] = x[FULL];
+            y[FULL - 1] = y[FULL];
+            try check_cloud(&plane, &scalar, x[..FULL], y[..FULL], 0);
+        }
+    }
+    return ok();
+}
+
 fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
     let plane = try noise.prepare2(options);
     let volume = try noise.prepare3(options);
@@ -229,6 +297,14 @@ fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
         if (i + 1 < MAX_WIDTH) {
             x[i + 1] = f32.from_bits(0x7f800000);
         }
+        y[i] = -beyond;
+        match plane.fill_positions(&mut out, &x, &y, 0) {
+            err(.domain_out_of_range { axis: 1 }) => {},
+            _ => {
+                assert(false);
+            },
+        }
+        y[i] = 0.25;
         match volume.fill_positions(&mut out, &x, &y, &z, 0) {
             err(.domain_out_of_range { axis: 2 }) => {},
             _ => {
@@ -236,6 +312,13 @@ fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
             },
         }
         x[i] = bad;
+        y[i] = -beyond;
+        match plane.fill_positions(&mut out, &x, &y, 0) {
+            err(.domain_out_of_range { axis: 0 }) => {},
+            _ => {
+                assert(false);
+            },
+        }
         match volume.fill_positions(&mut out, &x, &y, &z, 0) {
             err(.domain_out_of_range { axis: 0 }) => {},
             _ => {
@@ -258,6 +341,9 @@ fn exercise(options: g::Options): void fails g::Error {
     try positions(&graph, options);
     try positions(&deep, options);
     try positions(&g::simplex(1.0), options);
+    try positions(&g::simplex(7.3), options);
+    try simplex_clouds(options, 1.0);
+    try simplex_clouds(options, 7.3);
     try rejected(&graph, options);
     try rejected(&g::simplex(4.0), options);
     return ok();

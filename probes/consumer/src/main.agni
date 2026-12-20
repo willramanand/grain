@@ -253,6 +253,13 @@ fn run() fails g::Error {
         depths[i] = 4.0 - ((i % 11) as f32) * 3.5;
     }
     var tile: f32[289] = [0.0; 289];
+    var compact: f32[2049] = [0.0; 2049];
+    var scattered: f32[2049] = [0.0; 2049];
+    var samples: f32[2049] = [0.0; 2049];
+    for (i in 0..compact.len()) {
+        compact[i] = ((i % 131) as f32) - 52.0;
+        scattered[i] = (i as f32) * 3.5;
+    }
     var volume: f32[816] = [0.0; 816];
     var rejected: f32[288] = [10.0; 288];
     let start = Instant.now();
@@ -281,6 +288,10 @@ fn run() fails g::Error {
         black_box(tile[72]);
         black_box(try s3.fill_positions(&mut tile, &coords, &heights, &depths, seed));
         black_box(tile[288]);
+        black_box(try s2.fill_positions(&mut samples, &compact, &compact, seed));
+        black_box(samples[128]);
+        black_box(try s2.fill_positions(&mut samples, &compact, &scattered, seed));
+        black_box(samples[2048]);
         try check_tile(&raw_f2, seed, &mut tile, TILE);
         try check_tile(&raw_b2, seed, &mut tile, TILE);
         try check_volume(&p3, seed, &mut volume, DEEP);
