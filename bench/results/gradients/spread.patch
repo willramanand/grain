@@ -1,0 +1,15 @@
+diff --git a/bench/candidate/src/main.agni b/bench/candidate/src/main.agni
+index 47494d5..2ad340d 100644
+--- a/bench/candidate/src/main.agni
++++ b/bench/candidate/src/main.agni
+@@ -77,8 +77,8 @@ fn coordinates(size: usize): Coordinates {
+     var y = ArrayList<f32>.with_capacity(size);
+     var z = ArrayList<f32>.with_capacity(size);
+     for (i in 0..size) {
+-        x.push(((i * 17 % 331) as f32) - 32.25); // Exact small residue.
+-        y.push(((i * 11 % 107) as f32) - 63.5); // Exact small residue.
++        x.push((((i * 17 % 331) as f32) - 32.25) * 128.0); // Exact small residue.
++        y.push((((i * 11 % 107) as f32) - 63.5) * 128.0); // Exact small residue.
+         z.push(((i * 29 % 109) as f32) - 23.75); // Exact small residue.
+     }
+     return { x: move x, y: move y, z: move z };

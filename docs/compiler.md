@@ -98,9 +98,9 @@ has disassembled the entire procedure. Static counts include cold
 branches and depend on this compiler and build. The [current evidence](../probes/evidence.json) includes reads and stores
 of YMM registers addressed through RSP. These counts include arguments
 and locals, omit other addressing modes and cannot identify dynamic
-spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/cef3da3/probes/evidence.json)
-exercised three kinds of position fills. The current consumer adds 3D
-simplex. Both builds include a full grid traversal. The probe appends
+spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/3c7178e/probes/evidence.json)
+exercised four kinds of position fills. The current consumer adds two
+2D simplex batches. Both builds include a full grid traversal. The probe appends
 a relative address to duplicate symbols. Ranges cover the emitted
 specializations of an AVX2 procedure.
 
@@ -110,13 +110,12 @@ specializations of an AVX2 procedure.
 | plane::grid | 678 | 678 | 20 | 20 | 20 |
 | plane::octave | 324 | 324 | 28 | 28 | 4 |
 | volume::grid | 1028 | 1028 | 55 | 55 | 53 |
-| simplex::grid | 2930 | 3378 | 54 | 79 | 82 |
-| simplex::columns | — | 153 | — | 0 | 0 |
-| simplex::evaluate3 | 391 | — | 17 | — | — |
-| simplex::block3 | 20 | — | 1 | — | — |
-| simplex::positions3 | — | 1124 | — | 13 | 16 |
+| simplex::grid | 3378 | 3388 | 79 | 78 | 81 |
+| simplex::columns | 153 | 153 | 0 | 0 | 0 |
+| simplex::positions2 | — | 1373 | — | 19 | 18 |
+| simplex::positions3 | 1124 | 1124 | 13 | 12 | 12 |
 | bulk::positions8 | 351 | 351 | 6 | 6 | 6 |
-| bulk::evaluate8 | 268 | 258 | 11 | 11 | 5 |
+| bulk::evaluate8 | 258 | 112 | 11 | 11 | 5 |
 | bulk::grid8 | 395 | 395 | 8 | 8 | 8 |
 | bulk::valid_prefix | 83 | 83 | 0 | 0 | 0 |
 | cpu::block4 | 408 | 408 | 0 | 0 | 0 |
@@ -124,17 +123,17 @@ specializations of an AVX2 procedure.
 | cpu::perlin3x8 | 301 | 301 | 16 | 16 | 16 |
 | schedule::execute | 1542 | 1542 | 0 | 0 | 0 |
 | schedule4::execute | 314 | 314 | 0 | 0 | 0 |
-| schedule8::execute | 795–1029 | 795–1029 | 14–15 | 14–15 | 25–27 |
+| schedule8::execute | 795–1029 | 921–1027 | 14–15 | 18–32 | 34–61 |
 | schedule8::run_octaves | 201–209 | 201–209 | 18 | 18 | 12 |
 | schedule8::grid | 458–802 | 458–802 | 34–40 | 34–40 | 8–32 |
 | schedule8::positions | 507–535 | 507–535 | 5–32 | 5–32 | 3–4 |
 
-The 3D simplex position fill now dispatches once after validation.
-The new loop inlines the direct evaluator. In the previous probe,
-`bulk::positions8` called `bulk::evaluate8`, which selected
-`simplex::block3` and then `simplex::evaluate3`. A missing standalone
+The 2D simplex position loop now has its own entry point after
+validation. The previous build routed each full group through
+`bulk::positions8` and `bulk::evaluate8`. The new fill handles
+both compact tables and direct hashing. A missing standalone
 symbol in the table indicates that the probe found no separate body.
-The [loop analysis](../bench/results/strips/README.md#loop-analysis)
+The [loop analysis](../bench/results/gradients/README.md#loop-analysis)
 follows individual paths through the timed binary. These whole-procedure
 counts include setup, error branches and partial groups.
 
@@ -201,8 +200,13 @@ mixer bits.
   coordinate bound before any output writes. If a group fails, scalar
   checks resume at its first point to preserve error precedence.
   A one-point request uses the scalar evaluator after validation.
-  The dedicated AVX2 3D simplex loop hashes corners directly and uses
-  the scalar simplex kernel for up to seven trailing points.
+  Both AVX2 simplex loops finish up to seven trailing points with the
+  scalar kernel. The 3D loop hashes each vertex directly. For 2D fills
+  of at least 2,048 positions, a bounds pass covers only complete groups.
+  A rectangle of up to 64 lattice vertices including upper neighbors
+  fits in eight 32-bit lanes. The fill mixes the keys once, then uses
+  a permutation and variable right shift to look up each gradient.
+  Shorter inputs and larger rectangles use direct hashes.
 
 ### Candidate-only conversion experiment
 
@@ -236,7 +240,7 @@ requests including debugger effects. Do not add the two series.
   Seventeen preparations requested 19,552 bytes in total, including
   1,040 bytes per B2 plan. No preparation reallocation was observed.
   These are cumulative request sizes. Peak and retained memory are unmeasured.
-* The probe reused preallocated arrays of 289 and 816 floats. It made
+* The probe reused preallocated arrays of 289, 816 and 2,049 floats. It made
   1,000 warm fills per plan and grid using changing seeds. The 17×17
   cases were Perlin, simplex, six-octave fBm, B2 and clamped B2. The
   volume cases were Perlin, simplex, four-octave fBm and five-octave
@@ -248,19 +252,22 @@ requests including debugger effects. Do not add the two series.
   portable4 and scalar selection. A larger strict 3D graph used the
   second scratch tier. Each round also filled 289 positions for the
   automatic clamped graph, the larger graph, 3D Perlin and 3D simplex.
+  Two 2,049-point 2D simplex fills exercised compact and scattered
+  inputs, each with a scalar remainder.
   Three more calls exercised sparse simplex hashing at
   steps 97 and 83, an 8×9 clamped graph and a 7×9×3 clamped graph.
   The two narrow cases cover full and padded lanes across two full
   four-row batches and a trailing row.
 * No runtime allocation, reallocation or observed Windows heap request
-  occurred during the 31,000 warm fills or 1,000 rejected B2 short-output
+  occurred during the 33,000 warm fills or 1,000 rejected B2 short-output
   requests. The 288-float error buffer retained every sentinel. These
   measurements cover the stated calls and configuration only.
 * No caller scratch was required. Local AVX2 data arrays occupy
   1,408 bytes in a planar strip, 3,456 bytes in a fused strip and
   2,816 bytes in a depth stripe. Both planar totals include 384 bytes
   for the current octave's row data. Simplex column arrays use at most
-  1,024 bytes in 2D and 256 bytes in 3D. The scalar and portable4 schedules use
+  1,024 bytes in 2D and 256 bytes in 3D. The 2D position loop uses
+  256 bytes for lattice keys when packing gradients. The scalar and portable4 schedules use
   432 bytes for up to eight live slots or 12,336 for larger plans.
   AVX2 uses 3,456 bytes in the small tier and 24,672 in the large tier. These sizes exclude gradient registers, spills,
   stack frames and caller data.

@@ -1,0 +1,767 @@
+{
+  "scope": "Grain fast auto, after first for even pairs. GF means after then before.",
+  "timestamp": "2026-12-20T06:23:52.754494+00:00",
+  "before": {
+    "revision": "cef3da33251a1a22b759f7931f773248ee6e2c4f",
+    "binary": "4fdb9fcc742bb6d1bd3ec10b1c18b1e34fd0797120146ebac930726e8402a040",
+    "runner": "0f4aa6f7b6431a3f0fef9b079a88cc9e7d6ca864aa0a9e69b7230cc6c281f364",
+    "sources": {
+      "bulk.agni": "e33f6b4b1a83b7e4512755a454106cc921e9e450d59a8eb0b1d8d8d7f245a25a",
+      "codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
+      "cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
+      "domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
+      "kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+      "lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
+      "plan.agni": "b85160cd3271cf557ff26c75721a9015420db9f186bd414f5dbb9fa1daa31682",
+      "plane.agni": "43f9ea4f3ba8c8189822f3dd558a098c39ceb2827e7e4bcb2be31bc45817d115",
+      "recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
+      "schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
+      "schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
+      "schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
+      "simplex.agni": "d0be1212232c0da12bd2784b0978e580f958a6e4aa2d25b5b3f0fc9e7bb27969",
+      "volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a"
+    }
+  },
+  "after": {
+    "revision": "3c7178e11dc5c3877bd51611556b4c00f5f4bd87",
+    "binary": "7cc446cab9320d1597840b2082978238f2ff46de5c02954aece738e52dd2533e",
+    "runner": "0f4aa6f7b6431a3f0fef9b079a88cc9e7d6ca864aa0a9e69b7230cc6c281f364",
+    "sources": {
+      "bulk.agni": "6237c5ea6cf0f2f40941778df2a2b34ddd33561b22a71684b8c8a0ac50b63b2f",
+      "codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
+      "cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
+      "domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
+      "kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+      "lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
+      "plan.agni": "71555391905138bd75c35519583aa752520dfd09f1530bd6ccd0172b9c0be918",
+      "plane.agni": "43f9ea4f3ba8c8189822f3dd558a098c39ceb2827e7e4bcb2be31bc45817d115",
+      "recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
+      "schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
+      "schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
+      "schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
+      "simplex.agni": "c136e46c25ab5247f080e4a396ee03f26573e7ce3d90d24bc998893b8523948d",
+      "volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a"
+    }
+  },
+  "host": {
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13900K",
+    "os": "Windows-11-10.0.26300-SP0",
+    "workers": 1,
+    "clock": "unlocked, no frequency control",
+    "memory": 68387885056,
+    "power_affinity": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance), Windows logical CPU 6",
+    "features": [
+      "MMX",
+      "SSE",
+      "SSE2",
+      "SSE3",
+      "SSSE3",
+      "SSE41",
+      "POPCNT",
+      "SSE42",
+      "X86_V2",
+      "AVX",
+      "F16C",
+      "FMA3",
+      "AVX2",
+      "LAHF",
+      "CX16",
+      "MOVBE",
+      "BMI",
+      "BMI2",
+      "LZCNT",
+      "GFNI",
+      "VPCLMULQDQ",
+      "VAES",
+      "X86_V3"
+    ],
+    "python": "3.13.14 (tags/v3.13.14:fd17997, Jun 10 2026, 13:03:48) [MSC v.1944 64 bit (AMD64)]",
+    "numpy": "2.5.0"
+  },
+  "compiler": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+  "cpu_sets": {
+    "source": "GetSystemCpuSetInformation",
+    "requested": 6,
+    "cpus": [
+      {
+        "logical": 0,
+        "core": 0,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 1,
+        "core": 0,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 2,
+        "core": 2,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 3,
+        "core": 2,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 4,
+        "core": 4,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 5,
+        "core": 4,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 6,
+        "core": 6,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 7,
+        "core": 6,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 8,
+        "core": 8,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 9,
+        "core": 8,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 10,
+        "core": 10,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 11,
+        "core": 10,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 12,
+        "core": 12,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 13,
+        "core": 12,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 14,
+        "core": 14,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 15,
+        "core": 14,
+        "efficiency_class": 1
+      },
+      {
+        "logical": 16,
+        "core": 16,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 17,
+        "core": 17,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 18,
+        "core": 18,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 19,
+        "core": 19,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 20,
+        "core": 20,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 21,
+        "core": 21,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 22,
+        "core": 22,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 23,
+        "core": 23,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 24,
+        "core": 24,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 25,
+        "core": 25,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 26,
+        "core": 26,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 27,
+        "core": 27,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 28,
+        "core": 28,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 29,
+        "core": 29,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 30,
+        "core": 30,
+        "efficiency_class": 0
+      },
+      {
+        "logical": 31,
+        "core": 31,
+        "efficiency_class": 0
+      }
+    ]
+  },
+  "seeds": [
+    0,
+    1337,
+    -1729
+  ],
+  "workloads": {
+    "S2 positions 65537": {
+      "shape": [
+        65537
+      ],
+      "before": {
+        "backend": "avx2",
+        "prep_ns": 28600,
+        "first_fill_ns": 180600,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "ee2e9fe40fd8df52d0229efab9ed2d8ddbbc333fca99992932d58c66d495f5f0",
+            "range": [
+              -0.9995690584182739,
+              0.9508495926856995
+            ],
+            "mean": 0.005480897282976443,
+            "std": 0.5445344162428497
+          },
+          "1337": {
+            "sha256": "b1e0af6687eca1b9982b82a9a949d9e8d42c08a4623e162bb2e277be8312d10d",
+            "range": [
+              -0.9703758955001831,
+              0.968986451625824
+            ],
+            "mean": -0.012035369747973722,
+            "std": 0.5254776033836674
+          },
+          "-1729": {
+            "sha256": "5e458e65e4481791d53eef1e9b08bb51e39ab9f2b3459395c24abdc72467967c",
+            "range": [
+              -0.999582827091217,
+              0.9704786539077759
+            ],
+            "mean": -0.0017376222004167046,
+            "std": 0.5459772715334192
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "after": {
+        "backend": "avx2",
+        "prep_ns": 28000,
+        "first_fill_ns": 159600,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "ee2e9fe40fd8df52d0229efab9ed2d8ddbbc333fca99992932d58c66d495f5f0",
+            "range": [
+              -0.9995690584182739,
+              0.9508495926856995
+            ],
+            "mean": 0.005480897282976443,
+            "std": 0.5445344162428497
+          },
+          "1337": {
+            "sha256": "b1e0af6687eca1b9982b82a9a949d9e8d42c08a4623e162bb2e277be8312d10d",
+            "range": [
+              -0.9703758955001831,
+              0.968986451625824
+            ],
+            "mean": -0.012035369747973722,
+            "std": 0.5254776033836674
+          },
+          "-1729": {
+            "sha256": "5e458e65e4481791d53eef1e9b08bb51e39ab9f2b3459395c24abdc72467967c",
+            "range": [
+              -0.999582827091217,
+              0.9704786539077759
+            ],
+            "mean": -0.0017376222004167046,
+            "std": 0.5459772715334192
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "after_before_process_cycles": [
+        [
+          147607075,
+          147290807
+        ],
+        [
+          148102152,
+          149545142
+        ],
+        [
+          148657124,
+          149654761
+        ],
+        [
+          153898971,
+          153408396
+        ],
+        [
+          154730686,
+          150788664
+        ],
+        [
+          147587014,
+          147544780
+        ],
+        [
+          146972430,
+          150644005
+        ],
+        [
+          147517520,
+          147326149
+        ],
+        [
+          147155433,
+          147482495
+        ],
+        [
+          147288709,
+          147190469
+        ],
+        [
+          147397725,
+          147923050
+        ],
+        [
+          147610071,
+          147267141
+        ],
+        [
+          147240784,
+          147965880
+        ],
+        [
+          148295931,
+          147538793
+        ],
+        [
+          147341718,
+          147873640
+        ],
+        [
+          148103052,
+          147355503
+        ],
+        [
+          149962950,
+          147444750
+        ],
+        [
+          148974588,
+          147116790
+        ],
+        [
+          147132072,
+          147489667
+        ],
+        [
+          147596590,
+          147194064
+        ],
+        [
+          147399825,
+          147774793
+        ],
+        [
+          148342651,
+          147054201
+        ],
+        [
+          150435849,
+          149875490
+        ],
+        [
+          149648474,
+          147453432
+        ],
+        [
+          151935450,
+          148784114
+        ],
+        [
+          152799209,
+          147855960
+        ],
+        [
+          147148541,
+          147876926
+        ],
+        [
+          147790668,
+          147540287
+        ],
+        [
+          146964648,
+          147179092
+        ],
+        [
+          148795492,
+          147975761
+        ]
+      ],
+      "before_cycles_per_sample": 5.3221892305542955,
+      "after_cycles_per_sample": 5.32788272814761,
+      "before_ns_per_sample": 1.9328424406893967,
+      "after_ns_per_sample": 1.9326873300704552,
+      "median_after_over_before": 1.0032471639611438,
+      "ci95": [
+        0.9880266654235234,
+        1.0173880046211652
+      ],
+      "warm_before": {
+        "warm_ns": 1002883800,
+        "probes": [
+          [
+            1,
+            376000
+          ],
+          [
+            128,
+            46341300
+          ],
+          [
+            139,
+            53893000
+          ],
+          [
+            129,
+            48244300
+          ],
+          [
+            134,
+            49741200
+          ],
+          [
+            135,
+            52198300
+          ],
+          [
+            130,
+            49831600
+          ],
+          [
+            131,
+            49529900
+          ],
+          [
+            133,
+            56118800
+          ],
+          [
+            119,
+            45672500
+          ],
+          [
+            131,
+            47645200
+          ],
+          [
+            138,
+            49108300
+          ],
+          [
+            141,
+            51326500
+          ],
+          [
+            138,
+            53256600
+          ],
+          [
+            130,
+            52517700
+          ],
+          [
+            124,
+            47888000
+          ],
+          [
+            130,
+            49171800
+          ],
+          [
+            133,
+            50630400
+          ],
+          [
+            132,
+            51665900
+          ],
+          [
+            128,
+            47481900
+          ],
+          [
+            135,
+            50244600
+          ]
+        ]
+      },
+      "warm_after": {
+        "warm_ns": 1008928300,
+        "probes": [
+          [
+            1,
+            374000
+          ],
+          [
+            128,
+            52489900
+          ],
+          [
+            122,
+            49755300
+          ],
+          [
+            123,
+            48287900
+          ],
+          [
+            128,
+            49765100
+          ],
+          [
+            129,
+            50958100
+          ],
+          [
+            127,
+            61042500
+          ],
+          [
+            105,
+            41447000
+          ],
+          [
+            127,
+            55539200
+          ],
+          [
+            115,
+            45169900
+          ],
+          [
+            128,
+            49730000
+          ],
+          [
+            129,
+            54945400
+          ],
+          [
+            118,
+            45482300
+          ],
+          [
+            130,
+            63445600
+          ],
+          [
+            103,
+            38627800
+          ],
+          [
+            134,
+            58260400
+          ],
+          [
+            116,
+            47430000
+          ],
+          [
+            123,
+            48130700
+          ],
+          [
+            128,
+            54090500
+          ],
+          [
+            119,
+            45671000
+          ],
+          [
+            131,
+            48285700
+          ]
+        ]
+      },
+      "discarded": [],
+      "cycles": 141,
+      "after_before_ns": [
+        [
+          55127900,
+          52332700
+        ],
+        [
+          54813400,
+          56105200
+        ],
+        [
+          54315300,
+          54064000
+        ],
+        [
+          52763100,
+          56683800
+        ],
+        [
+          51769500,
+          53355500
+        ],
+        [
+          53325500,
+          49669500
+        ],
+        [
+          52985400,
+          53627500
+        ],
+        [
+          53584000,
+          53304100
+        ],
+        [
+          54234700,
+          53188200
+        ],
+        [
+          53266500,
+          54047100
+        ],
+        [
+          53724600,
+          53625600
+        ],
+        [
+          53003200,
+          53933800
+        ],
+        [
+          53235400,
+          58762600
+        ],
+        [
+          54154500,
+          53348900
+        ],
+        [
+          55305800,
+          53214600
+        ],
+        [
+          54218700,
+          53064300
+        ],
+        [
+          56521900,
+          54260200
+        ],
+        [
+          53078100,
+          53706900
+        ],
+        [
+          54009900,
+          53299400
+        ],
+        [
+          54724700,
+          56092100
+        ],
+        [
+          54768300,
+          54237400
+        ],
+        [
+          53572500,
+          53539500
+        ],
+        [
+          60607000,
+          50175100
+        ],
+        [
+          50544800,
+          49355200
+        ],
+        [
+          52599100,
+          49734300
+        ],
+        [
+          52037000,
+          49429800
+        ],
+        [
+          52636300,
+          53201700
+        ],
+        [
+          53126500,
+          54082000
+        ],
+        [
+          52965700,
+          54763500
+        ],
+        [
+          53757800,
+          54322200
+        ]
+      ]
+    }
+  }
+}

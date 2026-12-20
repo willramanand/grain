@@ -1,0 +1,140 @@
+{
+  "measured": "cc26ca08111c7089bd277d5b6a9287bc4a886a307d72adaed90e68592d643e95",
+  "replay": "aa786212bb33315beb11f1ca4d226f39df49c4dcb2326a33e5238dae40a95935",
+  "compiler": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+  "source_sha256": {
+    "src\\bulk.agni": "fa7326e050b61400ce44babeb06fa2c3b3b47c740cbd8525b488eaa2391180f3",
+    "src\\codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
+    "src\\cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
+    "src\\domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
+    "src\\kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+    "src\\lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
+    "src\\plan.agni": "71555391905138bd75c35519583aa752520dfd09f1530bd6ccd0172b9c0be918",
+    "src\\plane.agni": "43f9ea4f3ba8c8189822f3dd558a098c39ceb2827e7e4bcb2be31bc45817d115",
+    "src\\recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
+    "src\\schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
+    "src\\schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
+    "src\\schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
+    "src\\simplex.agni": "7a4d7fe446c1416da715a2c934419d5875a51d591acddb9e7d488aad9ecffb38",
+    "src\\volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a",
+    "bench\\candidate\\src\\main.agni": "0f4aa6f7b6431a3f0fef9b079a88cc9e7d6ca864aa0a9e69b7230cc6c281f364"
+  },
+  "files_with_different_bytes": [
+    "src\\bulk.agni",
+    "src\\codec.agni",
+    "src\\cpu.agni",
+    "src\\domain.agni",
+    "src\\kernel.agni",
+    "src\\lib.agni",
+    "src\\plan.agni",
+    "src\\plane.agni",
+    "src\\recipe.agni",
+    "src\\schedule.agni",
+    "src\\schedule4.agni",
+    "src\\schedule8.agni",
+    "src\\simplex.agni",
+    "src\\volume.agni",
+    "bench\\candidate\\src\\main.agni"
+  ],
+  "cases": {
+    "P2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "P3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "R3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "T2": {
+      "samples_per_path": 768,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "H2": {
+      "samples_per_path": 867,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "C3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "B2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    }
+  }
+}

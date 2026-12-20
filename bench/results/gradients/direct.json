@@ -1,0 +1,51 @@
+{
+  "instructions": 153,
+  "llvm": "LLVM version 23.1.1",
+  "model": {
+    "block_throughput": 33,
+    "cpu": "raptorlake",
+    "uops": 164.0
+  },
+  "opcodes": {
+    "add": 1,
+    "cmp": 3,
+    "dec": 1,
+    "ja": 3,
+    "je": 1,
+    "jne": 4,
+    "setb": 3,
+    "sub": 3,
+    "test": 4,
+    "vaddps": 14,
+    "vbroadcastss": 5,
+    "vcvttps2dq": 2,
+    "vmaxps": 4,
+    "vminps": 1,
+    "vmovaps": 2,
+    "vmovdqu": 2,
+    "vmovups": 2,
+    "vmulps": 28,
+    "vpaddd": 4,
+    "vpand": 2,
+    "vpandn": 1,
+    "vpbroadcastd": 7,
+    "vpcmpgtd": 1,
+    "vpermd": 6,
+    "vpmulld": 8,
+    "vpsrad": 1,
+    "vpsrld": 9,
+    "vpsubd": 1,
+    "vpxor": 11,
+    "vroundps": 2,
+    "vsubps": 16,
+    "vxorps": 1
+  },
+  "sha256": "aa786212bb33315beb11f1ca4d226f39df49c4dcb2326a33e5238dae40a95935",
+  "start": "0x14000ec20",
+  "taken": [
+    "0x14000f0b9",
+    "0x14000ec9f"
+  ],
+  "ymm_stack_reads": 3,
+  "ymm_stack_stores": 1
+}

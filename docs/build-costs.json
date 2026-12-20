@@ -1,6 +1,6 @@
 {
   "source": {
-    "bulk.agni": "6237c5ea6cf0f2f40941778df2a2b34ddd33561b22a71684b8c8a0ac50b63b2f",
+    "bulk.agni": "fa7326e050b61400ce44babeb06fa2c3b3b47c740cbd8525b488eaa2391180f3",
     "codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
     "cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
     "domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
@@ -12,36 +12,36 @@
     "schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
     "schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
     "schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
-    "simplex.agni": "c136e46c25ab5247f080e4a396ee03f26573e7ce3d90d24bc998893b8523948d",
+    "simplex.agni": "7a4d7fe446c1416da715a2c934419d5875a51d591acddb9e7d488aad9ecffb38",
     "volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a"
   },
   "samples": [
     {
       "recipes": 1,
-      "cold_check_ms": 422.06,
-      "release_ms": 792.36,
-      "warm_ms": 544.0,
-      "executable_bytes": 274432,
-      "private_edit_ms": 729.62,
-      "signature_and_callers_ms": 513.46
+      "cold_check_ms": 528.57,
+      "release_ms": 1163.81,
+      "warm_ms": 571.88,
+      "executable_bytes": 274944,
+      "private_edit_ms": 1219.22,
+      "signature_and_callers_ms": 870.33
     },
     {
       "recipes": 10,
-      "cold_check_ms": 345.8,
-      "release_ms": 789.41,
-      "warm_ms": 421.18,
+      "cold_check_ms": 624.43,
+      "release_ms": 1183.57,
+      "warm_ms": 542.63,
       "executable_bytes": 283136,
-      "private_edit_ms": 656.76,
-      "signature_and_callers_ms": 642.79
+      "private_edit_ms": 1143.12,
+      "signature_and_callers_ms": 825.15
     },
     {
       "recipes": 100,
-      "cold_check_ms": 364.8,
-      "release_ms": 1075.53,
-      "warm_ms": 376.48,
-      "executable_bytes": 391680,
-      "private_edit_ms": 919.11,
-      "signature_and_callers_ms": 1040.24
+      "cold_check_ms": 512.29,
+      "release_ms": 1739.5,
+      "warm_ms": 562.76,
+      "executable_bytes": 391168,
+      "private_edit_ms": 1238.48,
+      "signature_and_callers_ms": 1259.53
     }
   ]
 }

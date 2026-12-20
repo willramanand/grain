@@ -1,6 +1,6 @@
 # Comparing Grain and FastNoise2
 
-[Current results](../results/strips/README.md) · [Initial column caching](../results/sampling/README.md) · [Row batches](../results/row-batches/README.md) · [First simplex and graph pass](../results/hot-loops/README.md) · [Vector results](../results/vector/README.md) · [N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
+[Current results](../results/gradients/README.md) · [Simplex positions and strips](../results/strips/README.md) · [Initial column caching](../results/sampling/README.md) · [Row batches](../results/row-batches/README.md) · [First simplex and graph pass](../results/hot-loops/README.md) · [Vector results](../results/vector/README.md) · [N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
 [Independent comparison audit](../../docs/benchmark-review.md) ·
 [Workload definitions](../Grain-Benchmark-Kit/contract.json)
 
