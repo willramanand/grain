@@ -141,7 +141,8 @@ def codegen(cdb):
         "block2", "block3", "corner2", "corner3", "evaluate2", "evaluate3",
         "columns", "table2", "table3", "encode3", "start2", "start3", "execute",
         "tiles", "prepare", "valid_prefix", "positions", "positions8", "positions2", "positions3",
-        "nibble", "position_table2",
+        "nibble", "position_table2", "execute4", "execute8", "execute16",
+        "run4", "run8", "run16", "ranked", "simplex4", "simplex8", "simplex16",
         "perlin3x8", "fractal3x8", "plane8", "run_octaves", "sparse_plane",
     }
     report = {}

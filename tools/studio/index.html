@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grain Studio</title>
+<link rel="stylesheet" href="/studio.css">
+<script type="module" src="/studio.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M1 22 11 7 21 22H1ZM10 26 22 8 31 22H15M7 18H26M10 14H24"/>
+    </svg>Grain <span>Studio</span>
+  </div>
+  <label class="select">Preset <select id="presets"></select></label>
+  <button id="load">Open preset</button>
+  <div class="push"></div>
+  <input type="file" id="file" accept=".grain" hidden>
+  <button id="text">Recipe text</button>
+  <button id="open">Import</button>
+  <button class="primary" id="save" disabled>Export .grain</button>
+</header>
+<dialog id="recipeText">
+  <h2>Grain recipe · Base64</h2>
+  <p>Copy the current recipe or paste one to import it.</p>
+  <textarea id="encoded" aria-label="Encoded Grain recipe" spellcheck="false" maxlength="19160"></textarea>
+  <p id="textStatus" role="status"></p>
+  <button id="closeText">Close</button>
+  <button id="copyText">Copy</button>
+  <button id="importText" class="primary">Import text</button>
+</dialog>
+<main>
+<section id="left">
+  <div class="bar">
+    <h1>Graph</h1>
+    <select id="catalog" aria-label="Node type"></select>
+    <button class="primary" id="add">+ Add</button>
+    <button id="profileNodes" title="Show 48 × 48 node previews and native fill time" aria-pressed="false">Profile</button>
+    <div class="push"></div>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+    <button id="layout">Arrange</button>
+  </div>
+  <div id="board">
+    <div id="layer">
+      <svg id="links" aria-hidden="true"></svg>
+      <div id="nodes"></div>
+    </div>
+    <div id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit" title="Fit graph">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
+    <div id="hint">Click an output, then an input to connect</div>
+  </div>
+  <div class="editor">
+    <div class="bar">
+      <h2 id="selected">Node</h2>
+      <output id="timing"></output>
+      <div class="push"></div>
+      <button id="result">Use as output</button>
+      <button id="remove">Delete</button>
+    </div>
+    <div id="controls" class="fields"></div>
+    <p id="help"></p>
+  </div>
+</section>
+<section id="right">
+  <div class="bar">
+    <h2>Preview</h2>
+    <div class="push"></div>
+    <div class="switch">
+      <button id="map" aria-pressed="true">Map</button>
+      <button id="mesh" aria-pressed="false">Terrain</button>
+      <button id="density" title="Select a 3D or 4D field to view a volume" disabled aria-pressed="false">Volume</button>
+    </div>
+    <button id="png" disabled>PNG</button><button id="raw" disabled>F32</button>
+  </div>
+  <div class="bar" id="volumeTools" hidden>
+    <select id="style" aria-label="Surface type"><option value="smooth">Dual surface</option><option value="blocks">Voxels</option></select>
+    <label class="select">Level <input id="level" type="number" value="0" step="any"></label>
+    <button id="back" title="Move one quarter volume along negative Z">−Z</button>
+    <button id="forward" title="Move one quarter volume along positive Z">+Z</button>
+  </div>
+  <div id="stage">
+    <canvas id="image" width="256" height="256" aria-label="Field preview"></canvas>
+    <output id="readout"></output>
+  </div>
+  <div class="bar color">
+    <select id="palette" aria-label="Palette"><option value="relief">Alpine</option><option value="contours">Contours</option><option value="gray">Grayscale</option></select>
+    <label><input type="checkbox" id="stretch" checked> Fit range</label>
+    <label hidden id="height">Height<input type="range" min="0" max=".65" step=".01" value=".38" id="relief"></label>
+    <div class="push"></div>
+    <span id="range"></span>
+  </div>
+  <div class="editor">
+    <div class="bar">
+      <h2>Sampling</h2>
+      <select id="dim" aria-label="Dimension"><option value="2">2D</option><option value="3">3D</option><option value="4">4D</option></select>
+      <select id="profile" aria-label="Profile"><option value="0">Strict</option><option value="1">Fast</option></select>
+      <label class="select" title="Select 4D to sample a seamless XY tile"><input id="tileable" type="checkbox" disabled>Tileable</label>
+      <div class="push"></div>
+      <button id="next">New seed</button>
+    </div>
+    <div class="fields" id="sampling">
+      <label>Seed<input id="seed" type="number" value="1337" min="-2147483648" max="2147483647"></label>
+      <label>Resolution<select id="side"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+      <label hidden id="volumeSide">Volume size<select id="cube"><option value="24">24³</option><option value="40" selected>40³</option><option value="56">56³</option><option value="72">72³</option></select></label>
+      <label>Backend<select id="backend"><option value="auto">Auto</option><option value="scalar">Scalar</option><option value="portable4">Portable 4</option><option value="avx2">AVX2</option><option value="avx512">AVX-512</option></select></label>
+      <label>Step<input id="step" type="number" value="1" step="any"></label>
+      <label>X origin<input id="x" type="number" value="-128" step="any"></label>
+      <label>Y origin<input id="y" type="number" value="-128" step="any"></label>
+      <label>Z slice<input id="z" type="number" value="0" step="any"></label>
+      <label>W slice<input id="w" type="number" value="0" step="any"></label>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="push"></div>
+  <div id="plan"></div>
+</footer>
+</body>
+</html>

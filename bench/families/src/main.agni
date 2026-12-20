@@ -1,0 +1,533 @@
+module main;
+
+import grain as g;
+import std::ops;
+import std::collection::ArrayList;
+import std::env;
+import std::hint;
+import std::io;
+import std::math;
+import std::option;
+import std::process;
+import std::string::{String, StringView};
+import std::time::Instant;
+
+const GRID_SIZE: usize = 1056;
+const POINT_COUNT: usize = 1051;
+const SEEDS: i32[3] = [0, 1337, -1729];
+
+struct Coordinates {
+    x: ArrayList<f32>;
+    y: ArrayList<f32>;
+    z: ArrayList<f32>;
+    w: ArrayList<f32>;
+}
+
+fn axis(stride: usize, period: usize, offset: f32): ArrayList<f32> {
+    var data = ArrayList<f32>.with_capacity(POINT_COUNT);
+    for (i in 0..POINT_COUNT) {
+        data.push(((i * stride % period) as f32) * 0.25 + offset);
+    }
+    return data;
+}
+
+fn coordinates(): Coordinates {
+    return {
+        x: axis(101, 1031, -128.25),
+        y: axis(173, 1033, -71.125),
+        z: axis(227, 1039, -91.375),
+        w: axis(293, 1049, -177.75)
+    };
+}
+
+enum Layout impl ops::Eq {
+    grid,
+    positions,
+    tileable
+}
+
+interface Work {
+    fn fill(
+        self: &Self,
+        out: SliceMut<f32>,
+        points: &Coordinates,
+        mode: Layout,
+        seed: i32
+    ): g::Range;
+    fn describe(self: &Self): g::Description;
+}
+
+struct Work2 impl Work {
+    field: g::Field2;
+}
+
+fn Work2.describe(self: &Self): g::Description => self.field.describe();
+
+fn Work2.fill(
+    self: &Self,
+    out: SliceMut<f32>,
+    points: &Coordinates,
+    mode: Layout,
+    seed: i32
+): g::Range {
+    if (mode == .positions) {
+        return match self.field.fill_positions(
+            out,
+            points.x.as_slice(),
+            points.y.as_slice(),
+            seed
+        ) {
+            ok(span) => span.expect("empty positions"),
+            err(e) => process::exit(e.exit_code()),
+        };
+    }
+    let grid = g::Grid2 {
+        x: { count: 33, origin: -17, offset: 0.375 },
+        y: { count: 32, origin: 13, offset: 0.5 }
+    };
+    return match self.field.fill_grid(out, grid, seed) {
+        ok(span) => span.expect("empty grid"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
+struct Work3 impl Work {
+    field: g::Field3;
+}
+
+fn Work3.describe(self: &Self): g::Description => self.field.describe();
+
+fn Work3.fill(
+    self: &Self,
+    out: SliceMut<f32>,
+    points: &Coordinates,
+    mode: Layout,
+    seed: i32
+): g::Range {
+    if (mode == .positions) {
+        return match self.field.fill_positions(
+            out,
+            points.x.as_slice(),
+            points.y.as_slice(),
+            points.z.as_slice(),
+            seed
+        ) {
+            ok(span) => span.expect("empty positions"),
+            err(e) => process::exit(e.exit_code()),
+        };
+    }
+    let grid = g::Grid3 {
+        x: { count: 33, origin: -17, offset: 0.375 },
+        y: { count: 8, origin: 13, offset: 0.5 },
+        z: { count: 4, origin: -29, offset: 0.25 }
+    };
+    return match self.field.fill_grid(out, grid, seed) {
+        ok(span) => span.expect("empty grid"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
+struct Work4 impl Work {
+    field: g::Field4;
+}
+
+fn Work4.describe(self: &Self): g::Description => self.field.describe();
+
+fn Work4.fill(
+    self: &Self,
+    out: SliceMut<f32>,
+    points: &Coordinates,
+    mode: Layout,
+    seed: i32
+): g::Range {
+    if (mode == .positions) {
+        return match self.field.fill_positions(
+            out,
+            points.x.as_slice(),
+            points.y.as_slice(),
+            points.z.as_slice(),
+            points.w.as_slice(),
+            seed
+        ) {
+            ok(span) => span.expect("empty positions"),
+            err(e) => process::exit(e.exit_code()),
+        };
+    }
+    if (mode == .tileable) {
+        let tile = g::Tile2 { width: 33, height: 32, step_x: 1.5, step_y: 2.25 };
+        return match self.field.fill_tileable(out, tile, seed) {
+            ok(span) => span,
+            err(e) => process::exit(e.exit_code()),
+        };
+    }
+    let grid = g::Grid4 {
+        x: { count: 33, origin: -17, offset: 0.375 },
+        y: { count: 4, origin: 13, offset: 0.5 },
+        z: { count: 4, origin: -29, offset: 0.25 },
+        w: { count: 2, origin: 11, offset: 0.875 }
+    };
+    return match self.field.fill_grid(out, grid, seed) {
+        ok(span) => span.expect("empty grid"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
+// Verify every sample including signed zero, and recompute extrema from
+// the actual buffer. A digest is only for recording run identity.
+fn verify(
+    values: Slice<f32>,
+    expected: Slice<f32>,
+    span: g::Range,
+    initial: u32
+): u32 {
+    var lo = values[0];
+    var hi = values[0];
+    var hash = initial;
+    for (i in 0..values.len()) {
+        let v = values[i];
+        if (!v.is_finite() || v.to_bits() != expected[i].to_bits()) {
+            discard io::eprintln($"mismatch at {i}, got {v}, expected {expected[i]}");
+            process::exit(20);
+        }
+        lo = lo.min(v);
+        hi = hi.max(v);
+        hash = (hash ^ v.to_bits()) *% 16777619;
+    }
+    if (
+        span.min.to_bits() != lo.to_bits() || span.max.to_bits() != hi.to_bits()
+    ) {
+        process::exit(21);
+    }
+    return hash;
+}
+
+fn elapsed<W: Work>(
+    job: &W,
+    data: SliceMut<f32>,
+    points: &Coordinates,
+    mode: Layout,
+    calls: usize
+): u64 {
+    let start = Instant.now();
+    for (i in 0..calls) {
+        hint::black_box(job.fill(data, points, mode, SEEDS[i % 3]));
+        hint::black_box(&data);
+    }
+    return start.elapsed().as_nanos().expect("timer overflow");
+}
+
+fn backend_name(backend: g::Backend): StringView {
+    return match backend {
+        .scalar => "scalar",
+        .portable4 => "portable4",
+        .avx2 => "avx2",
+        .avx512 => "avx512",
+        .auto => process::exit(22),
+    };
+}
+
+struct Settings {
+    points: Coordinates;
+    rounds: usize;
+    profile: g::Profile;
+}
+
+fn measure<W: Work>(
+    settings: &Settings,
+    id: StringView,
+    work: Slice<W>,
+    mode: Layout
+) fails io::IoError {
+    let size = if (mode == .positions) { POINT_COUNT } else { GRID_SIZE };
+    let layout: StringView = match mode {
+        .grid => "grid",
+        .positions => "positions",
+        .tileable => "tileable",
+    };
+    var reference = ArrayList<f32>.new();
+    var data = ArrayList<f32>.new();
+    reference.resize(size, 0.0);
+    data.resize(size, 0.0);
+    var hashes: u32[4] = [2166136261; 4];
+    var cycles: usize[4] = [3; 4];
+    let seeds = SEEDS;
+    for (seed in seeds) {
+        let span = work[0].fill(
+            reference.as_mut_slice(),
+            &settings.points,
+            mode,
+            *seed
+        );
+        hashes[0] = verify(
+            reference.as_slice(),
+            reference.as_slice(),
+            span,
+            hashes[0]
+        );
+        for (i in 1..work.len()) {
+            let actual = work[i].fill(
+                data.as_mut_slice(),
+                &settings.points,
+                mode,
+                *seed
+            );
+            hashes[i] = verify(
+                data.as_slice(),
+                reference.as_slice(),
+                actual,
+                hashes[i]
+            );
+        }
+    }
+    // Use complete three-seed cycles. Calibration, allocation and all
+    // validation above are excluded from the reported observations.
+    for (i in 0..work.len()) {
+        while (
+            cycles[i] < 3072 &&
+                elapsed(
+                    &work[i],
+                    data.as_mut_slice(),
+                    &settings.points,
+                    mode,
+                    cycles[i]
+                ) < 1000000
+        ) {
+            cycles[i] *= 2;
+        }
+    }
+    for (round in 0..settings.rounds) {
+        for (order in 0..work.len()) {
+            let i = (order + round) % work.len();
+            let info = work[i].describe();
+            let dim = info.dimensions;
+            let backend = backend_name(info.backend);
+            let calls = cycles[i];
+            let hash = hashes[i];
+            let ns = elapsed(
+                &work[i],
+                data.as_mut_slice(),
+                &settings.points,
+                mode,
+                calls
+            );
+            try io::println(
+                $"{id},{dim},{layout},{backend},{round},{order},{size},{calls},{ns},{hash}"
+            );
+        }
+    }
+    return ok();
+}
+
+fn family(settings: &Settings, id: StringView, noise: &g::Noise) fails io::IoError {
+    var two = ArrayList<Work2>.new();
+    var three = ArrayList<Work3>.new();
+    var four = ArrayList<Work4>.new();
+    let backends: g::Backend[4] = [.scalar, .portable4, .avx2, .avx512];
+    for (backend in backends) {
+        if (!backend.available()) {
+            continue;
+        }
+        let options = g::Options { backend: *backend, profile: settings.profile };
+
+        let f2 = match noise.prepare2(options) {
+            ok(field) => move field,
+            err(e) => process::exit(e.exit_code()),
+        };
+        if (f2.describe().backend != *backend) {
+            process::exit(23);
+        }
+        two.push(Work2 { field: move f2 });
+
+        let f3 = match noise.prepare3(options) {
+            ok(field) => move field,
+            err(e) => process::exit(e.exit_code()),
+        };
+        if (f3.describe().backend != *backend) {
+            process::exit(23);
+        }
+        three.push(Work3 { field: move f3 });
+
+        let f4 = match noise.prepare4(options) {
+            ok(field) => move field,
+            err(e) => process::exit(e.exit_code()),
+        };
+        if (f4.describe().backend != *backend) {
+            process::exit(23);
+        }
+        four.push(Work4 { field: move f4 });
+    }
+    let layouts: Layout[2] = [.grid, .positions];
+    for (mode in layouts) {
+        try measure(settings, id, two.as_slice(), *mode);
+        try measure(settings, id, three.as_slice(), *mode);
+        try measure(settings, id, four.as_slice(), *mode);
+    }
+    try measure(settings, id, four.as_slice(), .tileable);
+    return ok();
+}
+
+fn warps(
+    s: &Settings,
+    id: StringView,
+    source: &g::Noise,
+    displacement: &g::Noise,
+    layers: g::Fractal
+) fails io::IoError {
+    var single = String.new();
+    var progressive = String.new();
+    var independent = String.new();
+    single.write($"{id}_warp");
+    progressive.write($"{id}_progressive");
+    independent.write($"{id}_independent");
+    try family(s, single.view(), &source.warp(displacement, 4.5));
+    try family(
+        s,
+        progressive.view(),
+        &source.warp_progressive(displacement, 4.5, layers)
+    );
+    try family(
+        s,
+        independent.view(),
+        &source.warp_independent(displacement, 4.5, layers)
+    );
+    return ok();
+}
+
+fn run(s: &Settings) fails io::IoError {
+    try io::println("family,dim,layout,backend,round,order,samples,calls,ns,digest");
+    let source = g::simplex(37.5);
+    let value = g::value(53.25);
+    let control = g::perlin(88.0).remap(-1.0, 1.0, 0.0, 1.0);
+    let strength = g::value(96.0).remap(-1.0, 1.0, 0.0, 1.0);
+    let layers = g::Fractal { octaves: 4, gain: 0.5, lacunarity: 2.0 };
+    try family(s, "perlin", &g::perlin(37.5));
+    try family(s, "simplex", &source);
+    try family(s, "continuous", &g::continuous(37.5));
+    try family(s, "super_simplex", &g::super_simplex(37.5));
+    try family(s, "value", &value);
+    try family(s, "white", &g::white(37.5));
+    try family(s, "sine", &g::sine(5.75));
+    try family(s, "checkerboard", &g::checkerboard(4.25));
+    try family(s, "constant", &g::constant(0.375));
+    try family(
+        s,
+        "gradient",
+        &g::gradient({ x: 0.25, y: -0.375, z: 0.125, w: -0.0625 })
+    );
+    try family(
+        s,
+        "distance",
+        &g::distance({ x: 0.25, y: 3.75, z: -1.25, w: 0.375 }, .euclidean)
+    );
+    try family(s, "cell_value", &g::cellular_value(13.75, {}));
+    try family(s, "cell_lookup", &g::cellular_lookup(13.75, {}, &value));
+    try family(s, "cell_distance", &g::cellular_distance(13.75, {}));
+    try family(
+        s,
+        "cell_second",
+        &g::cellular_distances(13.75, { metric: .squared }, .second)
+    );
+    try family(
+        s,
+        "cell_difference",
+        &g::cellular_distances(13.75, { metric: .manhattan }, .difference)
+    );
+    try family(
+        s,
+        "cell_sum",
+        &g::cellular_distances(13.75, { metric: .max_axis }, .sum)
+    );
+    try family(
+        s,
+        "cell_product",
+        &g::cellular_distances(13.75, { metric: .hybrid }, .product)
+    );
+    try family(s, "cell_ratio", &g::cellular_distances(13.75, {}, .ratio));
+    let exponent = control.remap(0.0, 1.0, 1.25, 3.75);
+    let cells = g::cells(13.75, .minkowski, &control, &strength, &exponent);
+    try family(s, "minkowski", &g::minkowski({ x: 1.75, y: -9.25 }, &exponent));
+    try family(s, "ranked_value", &cells.value(.fourth));
+    try family(s, "ranked_lookup", &cells.lookup(.third, &value));
+    try family(s, "ranked_first", &cells.distances(.fourth, .first, .first));
+    try family(s, "ranked_second", &cells.distances(.second, .third, .second));
+    try family(
+        s,
+        "ranked_difference",
+        &cells.distances(.fourth, .second, .difference)
+    );
+    try family(s, "ranked_sum", &cells.distances(.fourth, .first, .sum));
+    try family(s, "ranked_product", &cells.distances(.third, .second, .product));
+    try family(s, "ranked_ratio", &cells.distances(.fourth, .second, .ratio));
+    try family(s, "perlin_fbm", &g::fbm(37.5, layers));
+    try family(s, "perlin_ridged", &g::ridged(37.5, layers));
+    try family(s, "fbm", &source.fbm(layers));
+    try family(s, "ridged", &source.ridged(layers));
+    try family(s, "weighted_fbm", &source.weighted_fbm(layers, 0.625));
+    try family(s, "weighted_ridged", &source.weighted_ridged(layers, 0.625));
+    try family(s, "dynamic_fbm", &source.dynamic_fbm(layers, &control, &strength));
+    try family(
+        s,
+        "dynamic_ridged",
+        &source.dynamic_ridged(layers, &control, &strength)
+    );
+    try warps(s, "value", &source, &value, layers);
+    try warps(s, "simplex", &source, &g::simplex(53.25), layers);
+    try warps(s, "continuous", &source, &g::continuous(53.25), layers);
+    try warps(s, "perlin", &source, &g::perlin(53.25), layers);
+    try warps(s, "super_simplex", &source, &g::super_simplex(53.25), layers);
+    try warps(s, "gradient_grid", &source, &g::vector(53.25, .gradient), layers);
+    try warps(
+        s,
+        "simplex_matrix",
+        &source,
+        &g::vector(53.25, .simplex_matrix),
+        layers
+    );
+    try warps(s, "simplex_outer", &source, &g::vector(53.25, .simplex_outer), layers);
+    try warps(s, "super_matrix", &source, &g::vector(53.25, .super_matrix), layers);
+    try warps(s, "super_outer", &source, &g::vector(53.25, .super_outer), layers);
+    let axes = g::Axes { x: 1.0, y: 0.8, z: -0.5, w: 0.3 };
+    let vector = g::vector(53.25, .simplex_matrix);
+    let amplitude = strength.mul(&g::constant(4.5));
+    try family(s, "dynamic_warp", &source.warp_by(&vector, &amplitude, axes));
+    try family(
+        s,
+        "dynamic_progressive",
+        &source.warp_layers(&vector, &amplitude, &control, axes, layers, .progressive)
+    );
+    try family(
+        s,
+        "dynamic_independent",
+        &source.warp_layers(&vector, &amplitude, &control, axes, layers, .independent)
+    );
+    return ok();
+}
+
+fn main(): i32 {
+    let args = env::args();
+    if (args.len() != 3) {
+        return 2;
+    }
+    let word = args[1].to_string_lossy();
+    let rounds = match word.view().parse<usize>() {
+        ok(n) => n,
+        err(_) => process::exit(2),
+    };
+    let name = args[2].to_string_lossy();
+    if (
+        rounds == 0 || rounds > 100 || (name.view() != "strict" && name.view() != "fast")
+    ) {
+        return 2;
+    }
+    let profile: g::Profile = if (name.view() == "strict") { .strict } else { .fast };
+    let settings = Settings { points: coordinates(), rounds: rounds, profile: profile };
+    match run(&settings) {
+        ok() => {
+            return 0;
+        },
+        err(e) => {
+            discard io::eprintln($"I/O failure {e.code}");
+            return 1;
+        },
+    };
+}

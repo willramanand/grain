@@ -80,6 +80,8 @@ def main():
         raise RuntimeError("Unexpected compiler or standard library. See tools/pin.ps1")
     print(run(AGNI, "--version"), stdlib_digest())
     json.loads(run(AGNI, "capabilities", "--format", "json"))
+    run(sys.executable, ROOT / "tools/packets.py", "--check", "--agni", AGNI)
+    print("SIMD lattice specializations match the formatted source template")
     packages = [ROOT]
     for name in ("examples", "tests", "probes", "bench"):
         packages.extend(sorted(p.parent for p in (ROOT / name).glob("*/agni.toml")))
@@ -101,6 +103,12 @@ def main():
             results = run(sys.executable, oracle / "check.py", binary, "--backend", "scalar",
                           "--backend", "portable4", "--backend", "avx2", "--backend", "auto")
             print(f"{profile} oracle passed, {len(results.splitlines())} rows")
+            print(run(sys.executable, "-B", ROOT / "tests/parity_oracle/check.py", *release), flush=True)
+    studio = ROOT / "tools/studio"
+    run(AGNI, "build", "--locked", "--offline", "--release", cwd=ROOT / "examples/studio")
+    run(sys.executable, "-B", "-m", "unittest", "test_studio", cwd=studio)
+    print("Studio sampler and loopback checks passed")
+    print(run("node", "--test", "graph.test.mjs", "interop.test.mjs", cwd=studio))
     print(run(sys.executable, "-m", "unittest", "test_score", cwd=ROOT / "bench/Grain-Benchmark-Kit"))
     print("Verification passed")
 

@@ -5,6 +5,7 @@ import std::collection::ArrayList;
 import std::hint::black_box;
 import std::math;
 import std::thread;
+@target::arch("x86_64")
 import std::arch;
 import std::time::Instant;
 
@@ -102,7 +103,12 @@ fn reject_tile(field: &g::Field2, seed: i32, out: SliceMut<f32>) {
 
 fn confirm_dispatch(noise: &g::Noise) fails g::Error {
     let auto = try noise.prepare2({});
-    if (arch::has_feature("avx2")) {
+    var available = false;
+    @target::arch("x86_64") {
+        available = arch::has_feature("avx2");
+    }
+    assert(available == g::Backend.avx2.available());
+    if (available) {
         assert(auto.describe().backend == .avx2);
     } else {
         assert(auto.describe().backend == .portable4);
@@ -219,6 +225,9 @@ fn run() fails g::Error {
     let raw_ridges = g::ridged(128.0, { octaves: 5, normalized: false });
     let raw_ridge = g::ridged(64.0, { octaves: 5, normalized: false });
     let raw_terrain = raw_broad.add(&raw_ridge.mul(&mask));
+    let shape = g::continuous(12.0).fbm({ octaves: 2 });
+    let vector = g::vector(8.0, .simplex_matrix);
+    let surface = shape.warp(&vector, 0.5).add(&g::cellular_distance(14.0, {}));
     phase(3);
     let fast = g::Options { profile: .fast };
     let p2 = try perlin.prepare2(fast);
@@ -238,6 +247,13 @@ fn run() fails g::Error {
     let raw_f3 = try raw_density.prepare3(fast);
     let raw_r3 = try raw_ridges.prepare3(fast);
     let raw_b2 = try raw_terrain.prepare2(fast);
+    let field = try surface.prepare4({});
+    let grid4 = g::Grid4 {
+        x: { count: 9 },
+        y: { count: 2 },
+        z: { count: 1 },
+        w: { count: 1 }
+    };
     phase(4);
     assert(b2.describe().kind == .fused);
     assert(raw_b2.describe().kind == .fused);
@@ -268,6 +284,23 @@ fn run() fails g::Error {
             phase(5);
         }
         let seed = black_box(i as i32); // Checked range of 1,001 seeds.
+        black_box(try field.fill_grid(tile[..18], grid4, seed));
+        black_box(tile[17]);
+        black_box(
+            try field.fill_positions(
+                tile[..9],
+                coords[..9],
+                heights[..9],
+                depths[..9],
+                coords[..9],
+                seed
+            )
+        );
+        black_box(tile[8]);
+        black_box(
+            try field.fill_tileable(tile[..18], { width: 9, height: 2 }, seed)
+        );
+        black_box(tile[17]);
         try check_tile(&p2, seed, &mut tile, TILE);
         try check_tile(&s2, seed, &mut tile, TILE);
         try check_tile(&s2, seed, &mut tile, SPARSE);

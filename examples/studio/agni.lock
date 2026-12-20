@@ -1,0 +1,23 @@
+format_version = 3
+root = 'p_c0bba5287bb2c3d696b0c8cfb4b61931'
+
+[[packages]]
+declaration = '895ffcc183ac27283b213387de69668f'
+id = 'p_49d210f5713cd8f23585192d85d10277'
+name = 'grain'
+path = '../..'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+
+[[packages]]
+declaration = '88fd84efeccfd23c2d5d614d84d69c6f'
+id = 'p_c0bba5287bb2c3d696b0c8cfb4b61931'
+name = 'grain_studio'
+path = '.'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+    grain = 'p_49d210f5713cd8f23585192d85d10277'
