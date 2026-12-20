@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grain | Paired workload results</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#172c2b;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1340px;margin:auto;padding:4vh 4vw}header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:clamp(1.6em,4vw,3em);letter-spacing:-.055em;margin:0}a{color:#136456}p{max-width:88ch}
+small,label{color:#425957;font-size:.82rem;font-weight:600}section{display:flex;gap:1.4em;flex-wrap:wrap;border-block:1px solid #bdcdc4;padding:1.2em 0;margin:1.4em 0}
+section div{flex:1;min-width:140px}strong{display:block;font-size:1.6em;font-weight:600}
+form{display:flex;flex-wrap:wrap;gap:1em;margin-bottom:1.4em}input,select{display:block;margin-top:.3em;border:1px solid #98aea8;border-radius:4px;padding:.55em;background:white;color:inherit;font:1rem system-ui}
+table{border-collapse:collapse;width:100%;text-align:right;background:white;font-size:.91rem;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:#173932;color:white;font-weight:500}td,th{padding:10px;white-space:nowrap}
+td{border-bottom:1px solid #e2e7e5}td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}
+td:first-child{font-family:ui-monospace,monospace}tr:hover td{background:#f2f6ee}
+.win{color:#0c6953;background:#e6f3ec}.loss{color:#943910;background:#fff0e3}.wrap{overflow:auto;max-height:65vh}
+caption{text-align:left;padding:10px;color:#50615e}strong{font-variant-numeric:tabular-nums}
+</style></head>
+<body><main>
+<header><h1>Grain vs FastNoise2</h1><small>AVX2 · Windows x64 · Core i9-13900K</small></header>
+<p>Lower time wins. The ratio divides Grain time by FastNoise2 time, so 0.80× means Grain took 20% less time. Gap subtracts FastNoise2 time from Grain time. Speedup divides starting Grain time by current Grain time. Each run has two passes in opposing engine orders. Each field uses its own numerical conventions.</p>
+<section id="counts" aria-live="polite"></section>
+<form id="filters">
+<label>Family<input id="query" type="search" placeholder="Search families"></label>
+<label>Layout<select id="layout"><option value="">All layouts</option><option>grid</option><option>positions</option><option>tileable</option></select></label>
+<label>Dimensions<select id="dim"><option value="">All</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>Outcome<select id="outcome"><option value="">All comparisons</option><option value="every">Faster all four passes</option><option value="win">Faster both runs</option><option value="loss">Slower both runs</option><option value="split">Mixed or tied</option><option value="regress">Slower than starting build</option></select></label>
+<label>Order<select id="order"><option value="ratio">Largest ratio</option><option value="gap_ns">Largest gap in ns</option><option value="family">Family</option><option value="speedup">Largest speedup</option><option value="grain_ns">Highest cost</option></select></label>
+</form>
+<div class="wrap"><table><caption>Nanoseconds per sample · pooled medians of 12 timings per engine · 6 timings for the starting build</caption>
+<thead><tr><th>Family</th><th>Shape</th><th>Start</th><th>Grain</th><th>FastNoise2</th><th>vs FN2</th><th>Ratio</th><th>Run A</th><th>Run B</th><th>Speedup</th><th>Gap (ns)</th><th>vs start</th><th>Passes won</th></tr></thead>
+<tbody id="body"></tbody></table></div>
+<p><a href="workloads.csv">Full CSV</a> · <a href="comparison.json">Run A</a> · <a href="repeat.json">Run B</a> · <a href="before.json">Starting build</a></p>
+<script>
+const data=/*DATA*/[];
+const byId=id=>document.getElementById(id);
+const fmt=n=>n.toFixed(2);
+function median(a){a.sort((x,y)=>x-y);let i=a.length>>1;return a.length%2?a[i]:(a[i]+a[i-1])/2}
+function outcome(r){return r.faster_both?'win':Math.min(r.ratio_a,r.ratio_b)>1?'loss':'split'}
+function show(){
+ const read=id=>byId(id).value;
+ const q=read('query').toLowerCase().trim().replaceAll(' ','_'),sort=read('order');
+ const rows=data.filter(r=>r.family.includes(q)&&(!read('layout')||r.layout===read('layout'))&&
+ (!read('dim')||r.dim===+read('dim'))&&(!read('outcome')||(read('outcome')==='every'?r.passes_won===4:read('outcome')==='regress'?r.speedup<1:outcome(r)===read('outcome'))));
+ if(sort!=='family')rows.sort((x,y)=>y[sort]-x[sort]);
+ const groups=[['Workloads',rows.length],['Grain faster both runs',rows.filter(r=>r.faster_both).length],
+ ['Mixed or tied',rows.filter(r=>outcome(r)==='split').length],
+ ['Median time ratio',rows.length?fmt(median(rows.map(r=>r.ratio)))+'×':'—'],
+ ['Median speedup',rows.length?fmt(median(rows.map(r=>r.speedup)))+'×':'—']];
+ byId('counts').replaceChildren(...groups.map(([key,value])=>{
+ const box=document.createElement('div'),label=document.createElement('small'),number=document.createElement('strong');
+ label.textContent=key;number.textContent=value;box.append(label,number);return box}));
+ byId('body').replaceChildren(...rows.map(r=>{
+ const tr=document.createElement('tr');
+ const values=[r.family,r.dim+'D '+r.layout,fmt(r.before_ns),fmt(r.grain_ns),fmt(r.fastnoise2_ns),
+ (r.ratio>1?'+':'')+r.vs_fastnoise2_pct.toFixed(1)+'%',...[r.ratio,r.ratio_a,r.ratio_b,r.speedup].map(n=>fmt(n)+'×'),
+ fmt(r.gap_ns),(r.vs_start_pct>0?'+':'')+r.vs_start_pct.toFixed(1)+'%',r.passes_won+'/4'];
+ values.forEach((v,i)=>{const cell=tr.insertCell();cell.textContent=v;if(i===6)cell.className=outcome(r)});
+ return tr}));
+}
+byId('filters').addEventListener('input',show);
+byId('filters').addEventListener('submit',e=>e.preventDefault());
+show();
+</script></main></body></html>

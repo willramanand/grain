@@ -40,3 +40,49 @@ The other 30 Grain recipes lack equivalent controls in the pinned native nodes.
 * Fifteen scalar-source warp cases sample one scalar field separately for each axis. The native FastNoise2 warp sources produce vectors.
 * Eight ranked cell cases use a spatially varying Minkowski exponent. Grain samples this once per query and FastNoise2 per candidate displacement. FastNoise2 lookup selects only the nearest site.
 * Four weighted or dynamically controlled fractals and two dynamic multilayer warps require per-sample amplitude normalization. Substituting a fixed divisor would change the requested work.
+
+## Before and after
+
+The [packet comparison](../results/streaming/README.md) runs the same driver
+three times on one logical CPU. Capture the candidate in `comparison.json`,
+the previous checkout in `before.json`, and the candidate again in
+`repeat.json`. Keep all three JSON files together. Run the following from
+the repository root to check the observations and rebuild the offline
+comparison.
+
+```powershell
+python -B bench/family-reference/progress.py bench/results/streaming
+```
+
+The audit checks each pair of passes, the common reference and measurement
+inputs, the per-engine output digests and the individual run medians.
+It pools all batches for each candidate and reference median. The two
+individual ratios remain in the output so that changes in ordering
+are visible. The four pass ratios each use three observations per engine.
+The CSV includes the time difference in nanoseconds per sample and
+percentage changes against each reference. Negative differences favor Grain.
+
+## Recheck the classic fields
+
+The [focused driver](classic.py) compares the two Grain revisions on the
+four classic families across all seven layouts and three available backends
+on this host. It verifies the compiler and archived source hashes against the
+full runs. In temporary copies of the family driver it filters the list of
+families before workload construction. The library and timing loops are
+unchanged. It checks every timed digest against the full preflight.
+
+Run the first command to recompute the [pair ratios](../results/streaming/classic.csv)
+from the archived trials. Use the second with a separate output directory
+containing copies of `before.json` and `comparison.json` to repeat the measurements.
+The local Git repository must have both revisions.
+
+```powershell
+python -B bench/family-reference/classic.py bench/results/streaming
+python -B bench/family-reference/classic.py .work/classic --agni .work/pin/bin/agni.exe --cpu 6
+```
+
+Each adjacent pair measures nine batches per build. The starting build
+runs first in pairs one and four. The candidate runs first in pairs two
+and three. A pair ratio divides candidate median time by starting median
+time. The summary uses the median of all four ratios. This is a separate
+diagnostic for regressions within Grain.

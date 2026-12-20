@@ -1,0 +1,68 @@
+{
+  "contract": "grain-fn2-v1",
+  "scope": "timing arithmetic only",
+  "all_timings_within": false,
+  "cases": [
+    {
+      "case": "P2",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "P3",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "S2",
+      "pairs": 30,
+      "timing": "within",
+      "limit": 1.1,
+      "median_paired_ratio": 0.8827191923712912,
+      "ci95": [
+        0.8743383092017476,
+        0.8900032929045918
+      ],
+      "p95_ratio": 0.8601994402765109,
+      "grain_median_ns_per_sample": 1.0933745754221098,
+      "fn2_median_ns_per_sample": 1.2273288163982454,
+      "grain_p95_ns_per_sample": 1.155849102416325,
+      "fn2_p95_ns_per_sample": 1.3436989706070697
+    },
+    {
+      "case": "S3",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "F2",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "F3",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "R3",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "T2",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "H2",
+      "pairs": 0,
+      "timing": "missing"
+    },
+    {
+      "case": "C3",
+      "pairs": 0,
+      "timing": "missing"
+    }
+  ]
+}

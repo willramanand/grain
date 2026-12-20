@@ -1,0 +1,117 @@
+module main;
+import std::arch;
+import std::math;
+import generators;
+import rounded;
+
+fn next(seed: &mut u32): u32 {
+    var t = *seed;
+    t = t ^ (t << 13);
+    t = t ^ (t >> 17);
+    t = t ^ (t << 5);
+    *seed = t;
+    return t;
+}
+
+@codegen::target_feature("avx2")
+fn stress(): i32 {
+    var seed: u32 = 0x43cae123;
+    let count: u32 = 0x00800000;
+    let edges: f32x8 = [
+        0.0,
+        -0.0,
+        256.0,
+        -256.0,
+        f32.from_bits(1),
+        f32.from_bits(0x80000001),
+        f32.from_bits(0x43800001),
+        f32.from_bits(0xc3800001)
+    ];
+    var out = f32x8.splat(0.0);
+    rounded::sine(&edges, &mut out);
+    for (i in 0..8) {
+        if (out[i].to_bits() != edges[i].sin().to_bits()) {
+            return 10;
+        }
+    }
+    // Sweep all binary32 significands on [1,2), (-256,-128] and [0.5,1).
+    // Add random finite magnitudes and both signs of the reduction boundary.
+    for (pack in 0..count / 8) {
+        var q = f32x8.splat(0.0);
+        var p = q;
+        var x = q;
+        var r = q;
+        var y = q;
+        var z = q;
+        for (i in 0..8) {
+            let index = pack * 8 + (i as u32); // Checked lane in 0..8.
+            q[i] = f32.from_bits(0x3f800000 + index);
+            p[i] = f32.from_bits(0xc3000000 + index);
+            x[i] = f32.from_bits(next(&mut seed) % 0x40800001);
+            r[i] = f32.from_bits(0x3d800000 + (next(&mut seed) % 0x4000001));
+            y[i] = f32.from_bits(next(&mut seed) % 0x7f800000);
+            z[i] = f32.from_bits(0x3f000000 + index);
+        }
+        rounded::sine(&q, &mut out);
+        for (i in 0..8) {
+            if (out[i].to_bits() != q[i].sin().to_bits()) {
+                return 11;
+            }
+        }
+        rounded::sine(&p, &mut out);
+        for (i in 0..8) {
+            if (out[i].to_bits() != p[i].sin().to_bits()) {
+                return 12;
+            }
+        }
+        rounded::sine(&y, &mut out);
+        for (i in 0..8) {
+            if (out[i].to_bits() != y[i].sin().to_bits()) {
+                return 13;
+            }
+        }
+        rounded::power(&q, &r, &mut out);
+        for (i in 0..8) {
+            if (out[i].to_bits() != q[i].powf(r[i]).to_bits()) {
+                return 14;
+            }
+        }
+        rounded::power(&x, &r, &mut out);
+        for (i in 0..8) {
+            if (out[i].to_bits() != x[i].powf(r[i]).to_bits()) {
+                return 15;
+            }
+        }
+        rounded::power(&z, &f32x8.splat(16.0), &mut out);
+        for (i in 0..8) {
+            if (out[i].to_bits() != z[i].powf(16.0).to_bits()) {
+                return 16;
+            }
+        }
+        // Alternate dimensions and exercise the field exponent clamps.
+        let pos: f32x8[4] = [x, q, z, p];
+        let control = r * 4.0;
+        let center: f32[4] = [0.0, 1.0, 1.0, -150.0];
+        let dim: usize = (pack % 3) as usize + 2; // Checked remainder below three.
+        rounded::norm(&pos, center, dim, &control, &mut out);
+        for (i in 0..8) {
+            let delta: f32[4] = [x[i], q[i] - 1.0, z[i] - 1.0, p[i] + 150.0];
+            let expected = generators::minkowski(
+                delta,
+                dim,
+                control[i].max(1.0).min(16.0)
+            );
+            if (out[i].to_bits() != expected.to_bits()) {
+                return 17;
+            }
+        }
+    }
+    return 0;
+}
+
+fn main(): i32 {
+    if (arch::has_feature("avx2")) {
+        return stress();
+    }
+    return 99;
+}

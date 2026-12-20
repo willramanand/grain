@@ -26,6 +26,8 @@ The host was Windows x64 on a Core i9-13900K. `python tools/verify.py --oracle -
 
 ## Limits of the evidence
 
+This section describes the initial feature-parity build. See [the current packet implementation](fields.md) and [updated comparisons](../bench/results/streaming/README.md) for subsequent performance work.
+
 The execution backend describes the graph packet. Arithmetic, 2D–4D Perlin and simplex, continuous simplex, value, white, checkerboard, linear gradients and fixed point distances use packed operations. SuperSimplex neighborhood enumeration, ranked searches, vector displacement kernels and several transcendental or irregular operators still execute per lane inside a packet. Performance depends on the graph, layout and target. The [common lattice template](../tools/packets.py) is checked against the formatted Agni source to keep three widths synchronized.
 
 Only the Windows x64 scalar, portable4 and AVX2 backends ran on native hardware here. Other profiles produced inspected object files. A separate baseline build exercised the sixteen-lane arithmetic without AVX512F instructions. Hardware dispatch rejection was tested on this host. Native AVX512F, ARM64 and other operating systems require independent runtime measurements.

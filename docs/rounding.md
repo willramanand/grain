@@ -75,3 +75,13 @@ normal values.
 [Streaming tests](../tests/streaming.agni) exercise interval boundaries,
 small and large arguments, subnormal inputs, tied maxima, zero distance,
 changing exponents, grids and periodic seams against scalar evaluation.
+
+Run `python -B probes/rounding/check.py` on AVX2 to repeat the differential
+sweep with the pinned compiler. The driver copies the relevant modules to
+a temporary package, makes the power helper visible within that package
+and runs the same input sequence in debug and release. Per build the
+[sweep](../probes/rounding/main.agni) compares 25,165,832 sine lanes,
+25,165,824 powers and 8,388,608 norms bit for bit. The input sequence
+covers all binary32 values on [1,2) and (−256,−128] for sine, all bases
+in [0.5,1) at exponent 16, boundary values and deterministic random
+bit patterns. This is a differential test over a subset of the domain.
