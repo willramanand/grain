@@ -65,6 +65,60 @@ fn Volume.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
     };
 }
 
+// Independent position arrays are generated once, outside the timed loop.
+struct Coordinates {
+    x: ArrayList<f32>;
+    y: ArrayList<f32>;
+    z: ArrayList<f32>;
+}
+
+fn coordinates(size: usize): Coordinates {
+    var x = ArrayList<f32>.with_capacity(size);
+    var y = ArrayList<f32>.with_capacity(size);
+    var z = ArrayList<f32>.with_capacity(size);
+    for (i in 0..size) {
+        x.push(((i * 17 % 331) as f32) - 32.25); // Exact small residue.
+        y.push(((i * 11 % 107) as f32) - 63.5); // Exact small residue.
+        z.push(((i * 29 % 109) as f32) - 23.75); // Exact small residue.
+    }
+    return { x: move x, y: move y, z: move z };
+}
+
+struct Positions2 impl Workload {
+    field: g::Field2;
+    inputs: Coordinates;
+}
+
+struct Positions3 impl Workload {
+    field: g::Field3;
+    inputs: Coordinates;
+}
+
+fn Positions2.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+    return match self.field.fill_positions(
+        out,
+        self.inputs.x.as_slice(),
+        self.inputs.y.as_slice(),
+        seed
+    ) {
+        ok(value) => value.expect("empty positions"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
+fn Positions3.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+    return match self.field.fill_positions(
+        out,
+        self.inputs.x.as_slice(),
+        self.inputs.y.as_slice(),
+        self.inputs.z.as_slice(),
+        seed
+    ) {
+        ok(value) => value.expect("empty positions"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
 fn recipe(id: StringView): g::Noise {
     if (id == "P2" || id == "P3") {
         return g::perlin(64.0);
@@ -88,11 +142,17 @@ fn recipe(id: StringView): g::Noise {
         let product = ridges.mul(&mask);
         return continents.add(&product);
     }
+    if (id == "G2" || id == "G3") {
+        let base = g::fbm(128.0, { octaves: 3 });
+        let detail = g::simplex(32.0).transform({ scale: 1.5, x: 0.25, y: -1.0, z: 1.25 });
+        let mix = base.add(&detail.mul(&g::constant(0.375)));
+        return mix.clamp(-0.8, 0.8).remap(-1.0, 1.0, -2.0, 3.0);
+    }
     process::exit(10);
 }
 
 fn dimensions(id: StringView, quality: bool): g::Grid3 {
-    let volume = id == "P3" || id == "S3" || id == "F3" || id == "C3" || id == "R3";
+    let volume = id == "G3" || id == "P3" || id == "S3" || id == "F3" || id == "C3" || id == "R3";
     if (quality) {
         var side: usize = 256;
         var depth: usize = 1;
@@ -133,8 +193,31 @@ fn dimensions(id: StringView, quality: bool): g::Grid3 {
     };
 }
 
-fn serve(id: StringView, options: g::Options, quality: bool) fails io::IoError {
-    let grid = dimensions(id, quality);
+struct Sampling {
+    positions: usize = 0;
+    sparse: bool = false;
+    width: usize = 0;
+}
+
+fn serve(
+    id: StringView,
+    options: g::Options,
+    quality: bool,
+    mode: Sampling
+) fails io::IoError {
+    var grid = dimensions(id, quality);
+    if (mode.sparse) {
+        grid.x.step = 97.0;
+        grid.y.step = 83.0;
+        grid.z.step = 71.0;
+    }
+    if (mode.width > 0) {
+        grid.x.count = mode.width;
+        grid.y.count = 35;
+        if (grid.z.count > 1) {
+            grid.z.count = 11;
+        }
+    }
     let size = grid.x.count * grid.y.count * grid.z.count;
     let start = Instant.now();
     let noise = recipe(id);
@@ -145,6 +228,13 @@ fn serve(id: StringView, options: g::Options, quality: bool) fails io::IoError {
         };
         let prep = elapsed(start);
         let backend = field.describe().backend;
+        if (mode.positions > 0) {
+            let points = Positions2 {
+                field: move field,
+                inputs: coordinates(mode.positions)
+            };
+            return run(&points, backend, mode.positions, prep, false);
+        }
         let plane = Plane { field: move field, grid: { x: grid.x, y: grid.y } };
         return run(&plane, backend, size, prep, quality);
     }
@@ -154,6 +244,10 @@ fn serve(id: StringView, options: g::Options, quality: bool) fails io::IoError {
     };
     let prep = elapsed(start);
     let backend = field.describe().backend;
+    if (mode.positions > 0) {
+        let points = Positions3 { field: move field, inputs: coordinates(mode.positions) };
+        return run(&points, backend, mode.positions, prep, false);
+    }
     let volume = Volume { field: move field, grid: grid };
     return run(&volume, backend, size, prep, quality);
 }
@@ -166,25 +260,29 @@ fn run<W: Workload>(
     quality: bool
 ) fails io::IoError {
     var buffer = ArrayList<f32>.new();
-    buffer.resize(size, 0.0);
-    let residue = buffer.as_slice().as_ptr().addr() % 64;
+    // Align both builds before first touch, without including padding in the output.
+    buffer.resize(size + 15, 0.0);
+    let address = buffer.as_slice().as_ptr().addr();
+    let start = ((64 - address % 64) % 64) / 4;
+    let end = start + size;
+    let residue = buffer.as_slice()[start..end].as_ptr().addr() % 64;
     let seeds: i32[3] = [0, 1337, -1729];
     if (quality) {
         let checks: i32[8] = [17, 101, 404, 997, 4099, -37, -733, -8191];
         for (seed in checks) {
-            let span = work.fill(buffer.as_mut_slice(), *seed);
-            try dump(*seed, buffer.as_slice(), span);
+            let span = work.fill(buffer.as_mut_slice()[start..end], *seed);
+            try dump(*seed, buffer.as_slice()[start..end], span);
         }
         return ok();
     }
     var first: u64 = 0;
     for (seed in seeds) {
         let clock = Instant.now();
-        let span = work.fill(buffer.as_mut_slice(), *seed);
+        let span = work.fill(buffer.as_mut_slice()[start..end], *seed);
         if (*seed == 0) {
             first = elapsed(clock);
         }
-        try dump(*seed, buffer.as_slice(), span);
+        try dump(*seed, buffer.as_slice()[start..end], span);
     }
     let backend: StringView = match selected {
         .scalar => "scalar",
@@ -210,8 +308,10 @@ fn run<W: Workload>(
         let timer = Instant.now();
         for (_cycle in 0..cycles) {
             for (seed in seeds) {
-                last = hint::black_box(work.fill(buffer.as_mut_slice(), *seed));
-                hint::black_box(buffer.as_slice());
+                last = hint::black_box(
+                    work.fill(buffer.as_mut_slice()[start..end], *seed)
+                );
+                hint::black_box(buffer.as_slice()[start..end]);
             }
         }
         let ns = elapsed(timer);
@@ -228,8 +328,11 @@ fn main(): i32 {
     let id = args[1].to_string_lossy();
     var options = g::Options { profile: .fast };
     var quality = false;
-    for (i in 2..args.len()) {
+    var mode = Sampling {};
+    var i: usize = 2;
+    while (i < args.len()) {
         let arg = args[i].to_string_lossy();
+        i += 1;
         if (arg.view() == "quality") {
             quality = true;
         } else if (arg.view() == "strict") {
@@ -240,11 +343,37 @@ fn main(): i32 {
             options.backend = .portable4;
         } else if (arg.view() == "avx2") {
             options.backend = .avx2;
+        } else if (arg.view() == "sparse") {
+            mode.sparse = true;
+        } else if (arg.view() == "positions" || arg.view() == "width") {
+            if (i >= args.len()) {
+                return 2;
+            }
+            let word = args[i].to_string_lossy();
+            i += 1;
+            let size = match word.view().parse<usize>() {
+                ok(value) => value,
+                err(_) => process::exit(2),
+            };
+            if (size == 0 || size > 1048576) {
+                return 2;
+            }
+            if (arg.view() == "positions") {
+                mode.positions = size;
+            } else {
+                mode.width = size;
+            }
         } else if (arg.view() != "fast" && arg.view() != "auto") {
             return 2;
         }
     }
-    match serve(id.view(), options, quality) {
+    if (
+        (mode.positions > 0 && (mode.width > 0 || mode.sparse)) ||
+            (quality && (mode.positions > 0 || mode.sparse || mode.width > 0))
+    ) {
+        return 2;
+    }
+    match serve(id.view(), options, quality, mode) {
         ok() => {
             return 0;
         },

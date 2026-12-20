@@ -8,7 +8,7 @@ import domain::{Grid3, Range};
 import plan::Plan;
 import kernel;
 
-/// Stream a validated simplex grid including its scalar tail. Integer
+/// Stream a validated simplex grid including its masked tail. Integer
 /// index lanes stay below 2^24, so adding eight is exact. Apply step,
 /// offset and feature scale anew for each group. Every result is finite
 /// and canonicalized to positive zero before the hardware min/max.
@@ -19,6 +19,21 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
         return plane(out, grid, scale, seed);
     }
     return volume(out, grid, scale, seed);
+}
+
+// A partial group duplicates the last active coordinate. Its replicated
+// values cannot change the extrema. Only real output lanes are stored.
+@codegen::inline
+@codegen::target_feature("avx2")
+fn include(lo: &mut f32x8, hi: &mut f32x8, values: &f32x8) {
+    *lo = hw::_mm256_min_ps(
+        hw::M256.from_repr(*values),
+        hw::M256.from_repr(*lo)
+    ).repr();
+    *hi = hw::_mm256_max_ps(
+        hw::M256.from_repr(*values),
+        hw::M256.from_repr(*hi)
+    ).repr();
 }
 
 // A tile covers at most 64 inputs per axis. Positive scales, steps and
@@ -177,14 +192,19 @@ fn evaluate2(
         sy = kernel::Y_PRIME;
         base = bias +% (ix *% sx) +% (iy *% sy);
     }
-    let one = f32x8.splat(1.0);
-    let zero = f32x8.splat(0.0);
     var a = f32x8.splat(0.0);
     corner2(cached, table, &base, &u, &v, &mut a);
-    let x_first = u.lanes_ge(v);
-    let dx = x_first.select(one, zero);
-    let dy = x_first.select(zero, one);
-    let offset = x_first.select(u32x8.splat(sx), u32x8.splat(sy));
+
+    // Both fractions are in [0, 1], with +0 from exact cancellation.
+    // Their binary32 words have the same order and differ by less than
+    // 2^31. Reuse one full-word mask for the displacement and lattice
+    // offset, avoiding a mask pack/unpack. Ties advance x.
+    let difference = memory::bitcast<i32x8>(u) -% memory::bitcast<i32x8>(v);
+    let y_first = memory::bitcast<u32x8>(difference >> 31);
+    let one: f32 = 1.0;
+    let dy = memory::bitcast<f32x8>(y_first & one.to_bits());
+    let dx = memory::bitcast<f32x8>((y_first ^ 0xFFFFFFFF) & one.to_bits());
+    let offset = (y_first & (sx ^ sy)) ^ sx;
     var b = f32x8.splat(0.0);
     corner2(cached, table, &(base +% offset), &(u - dx), &(v - dy), &mut b);
     var c = f32x8.splat(0.0);
@@ -203,7 +223,6 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
-    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     for (yy in 0..((g.y.count + 63) / 64)) {
         let y0 = yy * 64;
         let y1 = (y0 + 64).min(g.y.count);
@@ -236,29 +255,24 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                         block2(&x, &y, seed, &mut values);
                     }
                     values.store(out[..], index);
-                    lo = hw::_mm256_min_ps(
-                        hw::M256.from_repr(values),
-                        hw::M256.from_repr(lo)
-                    ).repr();
-                    hi = hw::_mm256_max_ps(
-                        hw::M256.from_repr(values),
-                        hw::M256.from_repr(hi)
-                    ).repr();
+                    include(&mut lo, &mut hi, &values);
                     index += 8;
                     start += 8;
                 }
-                for (tail in start..x1) {
-                    let value = kernel::simplex2(g.x.at(tail) * scale, ys, seed);
-                    out[index] = value;
-                    span.include(value);
-                    index += 1;
+                if (start < x1) {
+                    let last = (g.x.origin + (x1 as i64) - 1) as f32; // Checked exact global index.
+                    let x = (indices.min(f32x8.splat(last)) * g.x.step + g.x.offset) * scale;
+                    var values = f32x8.splat(0.0);
+                    block2(&x, &y, seed, &mut values);
+                    include(&mut lo, &mut hi, &values);
+                    for (lane in 0..(x1 - start)) {
+                        out[index + lane] = values[lane];
+                    }
                 }
             }
         }
     }
-    span.min = span.min.min(lo.reduce_min());
-    span.max = span.max.max(hi.reduce_max());
-    return span;
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
 }
 
 @codegen::inline
@@ -389,7 +403,6 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
-    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
 
     for (zz in 0..((g.z.count + 63) / 64)) {
         let z0 = zz * 64;
@@ -437,34 +450,24 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                                 block3(&x, &y, &z, seed, &mut values);
                             }
                             values.store(out[..], index);
-                            lo = hw::_mm256_min_ps(
-                                hw::M256.from_repr(values),
-                                hw::M256.from_repr(lo)
-                            ).repr();
-                            hi = hw::_mm256_max_ps(
-                                hw::M256.from_repr(values),
-                                hw::M256.from_repr(hi)
-                            ).repr();
+                            include(&mut lo, &mut hi, &values);
                             index += 8;
                             start += 8;
                         }
-                        for (tail in start..x1) {
-                            let value = kernel::simplex3(
-                                g.x.at(tail) * scale,
-                                ys,
-                                zs,
-                                seed
-                            );
-                            out[index] = value;
-                            span.include(value);
-                            index += 1;
+                        if (start < x1) {
+                            let last = (g.x.origin + (x1 as i64) - 1) as f32; // Checked exact global index.
+                            let x = (indices.min(f32x8.splat(last)) * g.x.step + g.x.offset) * scale;
+                            var values = f32x8.splat(0.0);
+                            block3(&x, &y, &z, seed, &mut values);
+                            include(&mut lo, &mut hi, &values);
+                            for (lane in 0..(x1 - start)) {
+                                out[index + lane] = values[lane];
+                            }
                         }
                     }
                 }
             }
         }
     }
-    span.min = span.min.min(lo.reduce_min());
-    span.max = span.max.max(hi.reduce_max());
-    return span;
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
 }

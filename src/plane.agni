@@ -2,6 +2,7 @@ module plane;
 
 import std::math;
 import cpu;
+import std::arch::x86_64 as hw;
 import kernel;
 import domain::{Range, Grid3, Axis};
 import plan::Plan;
@@ -34,7 +35,7 @@ fn prepare(y: &Axis, scale: f32, rows: &mut Rows) {
     var start: usize = 0;
     while (start < y.count) {
         let q = (index.min(f32x8.splat(end)) * y.step + y.offset) * scale;
-        let j = q.floor();
+        let j = hw::_mm256_floor_ps(hw::M256.from_repr(q)).repr();
         var iy = u32x8.splat(0);
         cpu::lattice8(&j, &mut iy);
         let v = q - j;
@@ -59,7 +60,7 @@ fn octave(xs: &f32x8, y: &Axis, layer: Layer, sum: &mut Strip) {
     var rows = Rows { key: [0; HEIGHT], fraction: [0.0; HEIGHT], fade: [0.0; HEIGHT] };
     prepare(y, layer.scale, &mut rows);
     let x = *xs * layer.scale;
-    let i = x.floor();
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
     let u = x - i;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
     var ix = u32x8.splat(0);
@@ -152,6 +153,26 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
         var column: usize = 0;
         while (column < grid.x.count) {
             let width = (grid.x.count - column).min(8);
+            // A single remaining column can use eight rows per group.
+            if (width == 1 && height >= 8 && p.info.kind != .fused) {
+                let x = f32x8.splat(grid.x.at(column));
+                var r: usize = 0;
+                while (r < height) {
+                    let length = (height - r).min(8);
+                    let last = (length - 1) as f32; // Checked lane index.
+                    let origin = (y.origin + (r as i64)) as f32; // Checked exact global index.
+                    let ys = (origin + lanes.min(f32x8.splat(last))) * y.step + y.offset;
+                    var n = f32x8.splat(0.0);
+                    cpu::fractal2x8(&p.base, &x, &ys, seed, &mut n);
+                    lo = n.lanes_lt(lo).select(n, lo);
+                    hi = n.lanes_gt(hi).select(n, hi);
+                    for (lane in 0..length) {
+                        out[(row + r + lane) * grid.x.count + column] = n[lane];
+                    }
+                    r += length;
+                }
+                break;
+            }
             let first = (grid.x.origin + (column as i64)) as f32; // Checked exact global index.
             // Replicate the last valid sample in unused lanes for an exact range.
             let last = (width - 1) as f32; // Checked lane index.

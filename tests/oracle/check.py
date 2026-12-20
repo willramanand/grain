@@ -149,9 +149,6 @@ def main():
     if args.runner:
         for case in args.case or CASES:
             for backend in args.backend or ("scalar", "auto"):
-                if case.startswith("G") and backend not in ("scalar", "auto"):
-                    # The general schedule exposes a scalar backend only.
-                    continue
                 for profile in PROFILES:
                     check(args.runner.resolve(), case, backend, profile)
 

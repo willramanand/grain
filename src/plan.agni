@@ -98,20 +98,14 @@ fn prepare_octaves(n: Node, id: usize): Octaves fails Error {
     return ok(o);
 }
 
-fn resolve(requested: Backend, vector: bool): Backend fails Error {
+fn resolve(requested: Backend): Backend fails Error {
     if (requested == .auto) {
-        if (!vector) {
-            return ok(.scalar);
-        }
         if (arch::has_feature("avx2")) {
             return ok(.avx2);
         }
         return ok(.portable4);
     }
-    if (
-        (!vector && requested != .scalar) ||
-            (requested == .avx2 && !arch::has_feature("avx2"))
-    ) {
+    if (requested == .avx2 && !arch::has_feature("avx2")) {
         return err(.unsupported_backend { requested: requested });
     }
     return ok(requested);
@@ -299,7 +293,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         ridge = steps[1].octaves;
         mask = steps[2].octaves.scales[0];
     }
-    let backend = try resolve(options.backend, kind != .schedule);
+    let backend = try resolve(options.backend);
     let lanes: usize = match backend {
         .portable4 => 4,
         .avx2 => 8,
@@ -329,20 +323,21 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
 
 /// Maximum local array storage in bytes, excluding registers, spills and call frames.
 pub fn Description.scratch_bytes(self: &Description): usize {
+    if (self.kind == .schedule) {
+        // One input slot followed by reusable x/y/z slots. Scalar batches
+        // hold four points and use the same storage as portable4.
+        let slots: usize = if (self.live_slots <= 8) { 9 } else { 257 };
+        let width: usize = if (self.backend == .avx2) { 8 } else { 4 };
+        return slots * width * 3 * 4;
+    }
     if (self.backend == .avx2 && self.kind != .simplex) {
         if (self.dimensions == 3) {
-            return 64 * (8 + 1) * 4;
+            return 64 * (8 + 3) * 4;
         }
         // Each row stores the y key, displacement and fade plus one
         // eight-lane sum per branch. Fused branches share the row setup space.
         let branches: usize = if (self.kind == .fused) { 3 } else { 1 };
         return 32 * (3 + branches * 8) * 4;
     }
-    if (self.live_slots == 0) {
-        return 0;
-    }
-    if (self.live_slots <= 8) {
-        return 9 * 4 * 12;
-    }
-    return 257 * 4 * 12;
+    return 0;
 }

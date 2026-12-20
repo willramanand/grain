@@ -150,7 +150,8 @@ fn run() fails Failure {
         if (word[2] == 15) {
             let info = volume.describe();
             assert(info.kind == .schedule && info.evaluations == 9);
-            assert(info.live_slots == 9 && info.scratch_bytes() == 12336);
+            let bytes: usize = if (info.backend == .avx2) { 24672 } else { 12336 };
+            assert(info.live_slots == 9 && info.scratch_bytes() == bytes);
         }
         let saved = try round_trip(&recipe, options, 3);
         let replay = try saved.prepare3(backend);
@@ -183,7 +184,8 @@ fn run() fails Failure {
     if (word[2] == 14) {
         let info = field.describe();
         assert(info.kind == .schedule && info.evaluations == 8);
-        assert(info.live_slots == 8 && info.scratch_bytes() == 432);
+        let bytes: usize = if (info.backend == .avx2) { 864 } else { 432 };
+        assert(info.live_slots == 8 && info.scratch_bytes() == bytes);
     }
     let saved = try round_trip(&recipe, options, 2);
     let replay = try saved.prepare2(backend);

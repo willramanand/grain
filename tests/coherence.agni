@@ -47,7 +47,7 @@ fn check_storage(info: g::Description) {
     if (info.backend != .avx2 || info.kind == .simplex) {
         assert(bytes == 0);
     } else if (info.dimensions == 3) {
-        assert(bytes == 2304);
+        assert(bytes == 2816);
     } else if (info.kind == .fused) {
         assert(bytes == 3456);
     } else {
@@ -208,7 +208,38 @@ fn last_column(options: g::Options): void fails Failure {
     return ok();
 }
 
+// Cover every nonempty AVX2 remainder as a whole row, after a full
+// vector, and after a complete simplex tile. The last x coordinate
+// is exactly the legal index and lattice limit for the unit scale.
+fn masked_edges(options: g::Options): void fails Failure {
+    let starts: usize[3] = [0, 8, 64];
+    let dense = g::simplex(256.0);
+    let sparse = g::simplex(1.0);
+    let leaf = g::perlin(1.0);
+    let ridge = g::ridged(4.0, { octaves: 3 });
+    for (start in starts) {
+        for (tail in 1..8) {
+            let width = *start + (tail as usize); // Checked lane index.
+            let last = 1048577 - (width as i64); // Checked width is at most 71.
+            let grid = g::Grid3 {
+                x: { origin: last, count: width, step: 4.0 },
+                y: { origin: -1, count: 3, step: 4.0, offset: 0.25 },
+                z: { origin: -1, count: 3, step: 4.0, offset: -0.5 }
+            };
+            try both(&dense, "compact tail", grid, -1, options);
+            try both(&sparse, "direct tail", grid, 0, options);
+            try compare3(&leaf, "shallow leaf tail", grid, -1729, options);
+            try compare3(&ridge, "shallow ridge tail", grid, 2147483647, options);
+            // Move the limiting axis to z, including partial depth stripes.
+            let rotated = g::Grid3 { x: grid.y, y: grid.z, z: grid.x };
+            try compare3(&ridge, "depth tail", rotated, -1, options);
+        }
+    }
+    return ok();
+}
+
 fn exercise(options: g::Options): void fails Failure {
+    try masked_edges(options);
     try last_column(options);
     try simplex_boundaries(options);
     let leaf = g::perlin(64.0);

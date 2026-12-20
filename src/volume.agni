@@ -1,13 +1,43 @@
 module volume;
 
-import domain::{Grid3, Range};
+import domain::{Grid3, Range, Axis};
 import plan::Plan;
 import kernel;
 import std::math;
 import cpu;
+import std::arch::x86_64 as hw;
 
 const DEPTH: usize = 64;
 type Stripe = f32x8[DEPTH];
+
+struct Layers {
+    key: u32[DEPTH];
+    fraction: f32[DEPTH];
+    fade: f32[DEPTH];
+}
+
+// Stream depth in groups of eight. Repeat the last valid global index
+// in a short group. Only the requested entries are consumed.
+@codegen::target_feature("avx2")
+fn prepare(z: Axis, scale: f32, layers: &mut Layers) {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let end = (z.origin + (z.count as i64) - 1) as f32; // Checked exact global index.
+    var indices = lanes + (z.origin as f32); // Checked exact global index.
+    var start: usize = 0;
+    while (start < z.count) {
+        let q = (indices.min(f32x8.splat(end)) * z.step + z.offset) * scale;
+        let k = hw::_mm256_floor_ps(hw::M256.from_repr(q)).repr();
+        var iz = u32x8.splat(0);
+        cpu::lattice8(&k, &mut iz);
+        let w = q - k;
+        let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+        (iz *% kernel::Z_PRIME).store(layers.key[..], start);
+        w.store(layers.fraction[..], start);
+        r.store(layers.fade[..], start);
+        indices += 8.0;
+        start += 8;
+    }
+}
 
 // Each gradient uses exactly two signed axes. With x and y fixed the dot
 // is either the signed xy sum or one signed component plus signed z.
@@ -66,8 +96,7 @@ fn accumulate(
     sums: &mut Stripe,
     x: &f32x8,
     y: f32,
-    zs: &f32[DEPTH],
-    count: usize,
+    z: Axis,
     o: &kernel::Octaves,
     seed: i32
 ) {
@@ -77,7 +106,7 @@ fn accumulate(
         let amplitude = o.amplitudes[slot];
         let xs = *x * scale;
         let ys = y * scale;
-        let i = xs.floor();
+        let i = hw::_mm256_floor_ps(hw::M256.from_repr(xs)).repr();
         let j = ys.floor();
         let u = xs - i;
         let v = f32x8.splat(ys - j);
@@ -91,19 +120,25 @@ fn accumulate(
         let empty = Ramp { constant: zero, slope: zero };
         var low = Face { a: empty, b: empty, c: empty, d: empty };
         var high = low;
-        var previous: f32 = 0.0;
-        for (n in 0..count) {
-            let z = zs[n] * scale;
-            let k = z.floor();
-            if (n == 0 || k != previous) {
-                let cell = (k as i32).cast_unsigned(); // Checked domain and integral floor.
-                let code = base +% (cell *% kernel::Z_PRIME);
+        var layers = Layers {
+            key: [0; DEPTH],
+            fraction: [0.0; DEPTH],
+            fade: [0.0; DEPTH]
+        };
+        prepare(z, scale, &mut layers);
+        // The odd z prime is invertible modulo 2^32, so equal keys
+        // identify equal lattice layers. Always initialize the first pair.
+        var previous: u32 = 0;
+        for (n in 0..z.count) {
+            let key = layers.key[n];
+            if (n == 0 || key != previous) {
+                let code = base +% key;
                 face(&code, &u, &v, &mut low);
                 face(&(code +% kernel::Z_PRIME), &u, &v, &mut high);
-                previous = k;
+                previous = key;
             }
-            let w = z - k;
-            let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+            let w = layers.fraction[n];
+            let r = layers.fade[n];
             var a = zero;
             var b = zero;
             interpolate(&low, w, &s, &t, &mut a);
@@ -127,10 +162,12 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
     var start: usize = 0;
     while (start < g.z.count) {
         let count = (g.z.count - start).min(DEPTH);
-        var zs: f32[DEPTH] = [0.0; DEPTH];
-        for (n in 0..count) {
-            zs[n] = g.z.at(start + n);
-        }
+        let z = Axis {
+            origin: g.z.origin + (start as i64), // Checked global index.
+            count: count,
+            step: g.z.step,
+            offset: g.z.offset
+        };
         for (j in 0..g.y.count) {
             let y = g.y.at(j);
             var i: usize = 0;
@@ -141,7 +178,7 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
                 let last = (width - 1) as f32; // Checked lane index.
                 let x = (lanes.min(f32x8.splat(last)) + origin) * g.x.step + g.x.offset;
                 var sums: Stripe = [f32x8.splat(0.0); DEPTH];
-                accumulate(&mut sums, &x, y, &zs, count, &p.base, seed);
+                accumulate(&mut sums, &x, y, z, &p.base, seed);
                 var dest = start * area + j * g.x.count + i;
                 for (n in 0..count) {
                     let value = sums[n] / p.base.divisor + 0.0;

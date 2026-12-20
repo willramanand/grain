@@ -103,7 +103,7 @@ def inspect_symbol(cdb, offset, size, name):
     cursor = lo
     calls = Counter()
     opcodes = Counter()
-    stores = 0
+    stores = loads = 0
     for addr, raw, op, args in re.findall(
             r"^(\w+\x60\w+) ([0-9a-f]+) +(\w+) *(.*)$", log, re.M):
         address = int(addr.replace("`", ""), 16)
@@ -117,6 +117,8 @@ def inspect_symbol(cdb, offset, size, name):
             calls[args.split()[0]] += 1
         if "ymmword ptr [rsp" in args.split(",")[0]:
             stores += 1
+        elif "ymmword ptr [rsp" in args:
+            loads += 1
     if cursor != lo + size:
         raise RuntimeError(f"Incomplete disassembly for {name}, got {cursor-lo} of {size} bytes")
     return f"{source[1]}::{name}", {
@@ -124,6 +126,7 @@ def inspect_symbol(cdb, offset, size, name):
         "static_instructions": sum(opcodes.values()),
         "calls": calls,
         "ymm_stack_stores": stores,
+        "ymm_stack_reads": loads,
         "opcodes": opcodes,
     }
 
@@ -136,7 +139,9 @@ def codegen(cdb):
         "fractal2x4", "fill", "perlin2", "branch", "octave", "accumulate",
         "interpolate", "ramp", "face", "corner", "combine", "volume", "plane",
         "block2", "block3", "corner2", "corner3", "evaluate2", "evaluate3",
-        "table2", "table3", "encode3", "start2", "start3",
+        "table2", "table3", "encode3", "start2", "start3", "execute",
+        "tiles", "prepare", "valid_prefix", "positions", "positions8",
+        "perlin3x8", "fractal3x8", "plane8",
     }
     report = {}
     for addr, length, name in re.findall(
@@ -145,17 +150,26 @@ def codegen(cdb):
             continue
         offset = int(addr.replace("`", ""), 16) - base
         key, stats = inspect_symbol(cdb, offset, int(length, 16), name)
+        # Several const specializations may share one symbol name.
+        if key in report:
+            key = f"{key}@{offset:x}"
         report[key] = stats
-    baseline = {"bulk::fill", "cpu::block4", "cpu::fractal2x4", "kernel::perlin2"}
-    required = baseline | {"plane::grid", "volume::grid", "simplex::grid", "bulk::grid8"}
+    baseline = {"bulk::fill", "cpu::block4", "cpu::fractal2x4", "kernel::perlin2",
+                "schedule4::execute", "schedule::execute"}
+    required = baseline | {"plane::grid", "volume::grid", "bulk::grid8",
+                           "schedule8::execute", "bulk::valid_prefix"}
+    if not any(key.startswith("simplex::") for key in report):
+        raise RuntimeError("Missing simplex disassembly")
     if missing := required.difference(report):
         raise RuntimeError(f"Missing procedure evidence: {sorted(missing)}")
     for name, stats in report.items():
         for op in stats["opcodes"]:
             if op.startswith(("vfm", "vfnm")):
                 raise RuntimeError(f"Unexpected fused operation {op} in {name}")
-            if name in baseline and op.startswith("v"):
+            if name.split("@")[0] in baseline and op.startswith("v"):
                 raise RuntimeError(f"Unexpected vector extension {op} in {name}")
+    if not any(op.startswith("v") for op in report["schedule8::execute"]["opcodes"]):
+        raise RuntimeError("Missing vector instructions in the AVX2 schedule")
     return report
 
 

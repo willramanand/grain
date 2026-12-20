@@ -102,8 +102,8 @@ pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
 /// Evaluate 2D Perlin in lattice units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
-    let i = x.floor();
-    let j = y.floor();
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256.from_repr(*y)).repr();
     let u = *x - i;
     let v = *y - j;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
@@ -306,9 +306,9 @@ pub(pkg) fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x
     mix8(code, &mut h);
     let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(*x, *y);
     let b = h.lanes_lt(u32x8.splat(0x55555555)).select(*y, *z);
-    let zero = u32x8.splat(0);
-    let signed_a = (h & 1).lanes_ne(zero).select(-a, a);
-    let signed_b = (h & 2).lanes_ne(zero).select(-b, b);
+    // Toggle the sign bit directly, including for a zero displacement.
+    let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
+    let signed_b = memory::bitcast<f32x8>(memory::bitcast<u32x8>(b) ^ ((h & 2) << 30));
     *out = signed_a + signed_b;
 }
 
@@ -349,13 +349,13 @@ fn plane8(
 /// Evaluate 3D Perlin in lattice units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
-    let i = x.floor();
+    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
     let u = *x - i;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
-    let j = y.floor();
+    let j = hw::_mm256_floor_ps(hw::M256.from_repr(*y)).repr();
     let v = *y - j;
     let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-    let k = z.floor();
+    let k = hw::_mm256_floor_ps(hw::M256.from_repr(*z)).repr();
     let w = *z - k;
     let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
     var ix = u32x8.splat(0);

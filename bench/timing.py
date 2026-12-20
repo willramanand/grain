@@ -49,7 +49,7 @@ def samples(path, size):
     if path.stat().st_size != size * 4:
         raise ValueError(f"{path}: wrong output length")
     x = np.fromfile(path, dtype="<f4")
-    if not np.all(np.isfinite(x)) or x.min() == x.max():
+    if not np.all(np.isfinite(x)) or (size > 1 and x.min() == x.max()):
         raise ValueError(f"{path}: nonfinite or constant output")
     return x
 
@@ -155,9 +155,9 @@ class Runner:
         return int(ns)
 
 
-def calibrate(run):
+def calibrate(run, initial):
     # Grow short probes into ~50 ms chunks per side. Use only in-runner elapsed time.
-    count, total, probes = 1, 0, []
+    count, total, probes = initial, 0, []
     while total < 1_000_000_000:
         ns = run(count)
         probes.append((count, ns))
@@ -167,9 +167,9 @@ def calibrate(run):
     return min(times), dict(warm_ns=total, probes=probes)
 
 
-def collect(case, grain, reference, evidence):
-    g, evidence["grain_calibration"] = calibrate(grain)
-    f, evidence["reference_calibration"] = calibrate(reference)
+def collect(case, grain, reference, evidence, initial=1):
+    g, evidence["grain_calibration"] = calibrate(grain, initial)
+    f, evidence["reference_calibration"] = calibrate(reference, initial)
     target = 50_000_000 if max(g, f) < 5 * min(g, f) else 32_000_000
     cycles = max(1, math.ceil(target / min(g, f)))
     for attempt in range(5):

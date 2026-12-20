@@ -93,6 +93,32 @@ pub(pkg) fn fill(
     return ok(span);
 }
 
+// Accept complete groups only. On a failed comparison, resume scalar
+// validation at that group's start to preserve the first offending axis.
+@codegen::target_feature("avx2")
+fn valid_prefix(
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    volume: bool,
+    limit: f32
+): usize {
+    let bound = f32x8.splat(limit);
+    var index: usize = 0;
+    while (index + 8 <= xs.len()) {
+        let x = f32x8.load(xs, index).abs().lanes_le(bound);
+        let y = f32x8.load(ys, index).abs().lanes_le(bound);
+        if (!(x & y).all()) {
+            break;
+        }
+        if (volume && !f32x8.load(zs, index).abs().lanes_le(bound).all()) {
+            break;
+        }
+        index += 8;
+    }
+    return index;
+}
+
 /// Process coordinate arrays in order, retaining no borrowed storage.
 /// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
@@ -111,12 +137,21 @@ pub(pkg) fn positions(
     if (out.is_empty()) {
         return ok(null);
     }
-    for (i in 0..out.len()) {
+    var checked: usize = 0;
+    if (out.len() >= 8 && p.info.backend == .avx2 && arch::has_feature("avx2")) {
+        checked = valid_prefix(xs, ys, zs, p.info.dimensions == 3, limit);
+    }
+    for (i in checked..out.len()) {
         try domain::check_point(xs[i], limit, 0);
         try domain::check_point(ys[i], limit, 1);
         if (p.info.dimensions == 3) {
             try domain::check_point(zs[i], limit, 2);
         }
+    }
+    if (out.len() == 1) {
+        let value = sample(p, xs[0], ys[0], zs[0], seed);
+        out[0] = value;
+        return ok(Range { min: value, max: value });
     }
     if (p.info.kind == .schedule) {
         return ok(schedule::positions(p, out, xs, ys, zs, seed));
@@ -286,7 +321,6 @@ fn grid8(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
-    var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
     for (k in 0..grid.z.count) {
         let z = grid.z.at(k);
@@ -295,28 +329,28 @@ fn grid8(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
             let y = grid.y.at(j);
             let ys = f32x8.splat(y);
             var x: usize = 0;
-            while (x + 8 <= grid.x.count) {
+            while (x < grid.x.count) {
+                let count = (grid.x.count - x).min(8);
+                let last = (count - 1) as f32; // Checked lane index.
                 let g = (grid.x.origin + (x as i64)) as f32; // Checked axis bounds guarantee exact integer conversion.
-                let xs = (lanes + g) * grid.x.step + grid.x.offset;
+                let xs = (lanes.min(f32x8.splat(last)) + g) * grid.x.step + grid.x.offset;
                 var values = f32x8.splat(0.0);
                 evaluate8(p, &xs, &ys, &zs, seed, &mut values);
-                values.store(out[..], index);
+                if (count == 8) {
+                    values.store(out[..], index);
+                } else {
+                    for (lane in 0..count) {
+                        out[index + lane] = values[lane];
+                    }
+                }
                 lo = values.lanes_lt(lo).select(values, lo);
                 hi = values.lanes_gt(hi).select(values, hi);
-                index += 8;
-                x += 8;
-            }
-            for (tail in x..grid.x.count) {
-                let value = sample(p, grid.x.at(tail), y, z, seed);
-                out[index] = value;
-                span.include(value);
-                index += 1;
+                index += count;
+                x += count;
             }
         }
     }
-    span.min = span.min.min(lo.reduce_min());
-    span.max = span.max.max(hi.reduce_max());
-    return span;
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
 }
 
 @codegen::target_feature("avx2")

@@ -196,6 +196,11 @@ fn run() fails g::Error {
     let mask = g::perlin(128.0);
     let terrain = broad.add(&ridge.mul(&mask));
     let general = terrain.clamp(-0.75, 0.75);
+    var wide = simplex.transform({ scale: 0.75, x: 0.125, y: -2.0, z: 0.5 });
+    for (i in 0..9) {
+        let layer = g::perlin(32.0 + (i as f32));
+        wide = layer.add(&wide);
+    }
     // Match the unnormalized fractals used by the timing candidate.
     let raw_broad = g::fbm(256.0, { octaves: 6, normalized: false });
     let raw_density = g::fbm(128.0, { octaves: 4, normalized: false });
@@ -213,6 +218,9 @@ fn run() fails g::Error {
     let r3 = try ridges.prepare3(fast);
     let b2 = try terrain.prepare2(fast);
     let graph = try general.prepare2({});
+    let portable = try general.prepare2({ backend: .portable4 });
+    let large = try wide.prepare3({});
+    let scalar = try general.prepare2({ backend: .scalar });
     let raw_f2 = try raw_broad.prepare2(fast);
     let raw_f3 = try raw_density.prepare3(fast);
     let raw_r3 = try raw_ridges.prepare3(fast);
@@ -221,6 +229,11 @@ fn run() fails g::Error {
     assert(b2.describe().kind == .fused);
     assert(raw_b2.describe().kind == .fused);
     assert(graph.describe().kind == .schedule);
+    assert(large.describe().live_slots > 8);
+    var coords: f32[289] = [0.0; 289];
+    for (i in 0..coords.len()) {
+        coords[i] = (i as f32) * 0.75 - 17.5;
+    }
     var tile: f32[289] = [0.0; 289];
     var volume: f32[816] = [0.0; 816];
     var rejected: f32[288] = [10.0; 288];
@@ -236,6 +249,15 @@ fn run() fails g::Error {
         try check_tile(&f2, seed, &mut tile, TILE);
         try check_tile(&b2, seed, &mut tile, TILE);
         try check_tile(&graph, seed, &mut tile, TILE);
+        try check_tile(&portable, seed, &mut tile, TILE);
+        try check_tile(&scalar, seed, &mut tile, TILE);
+        try check_volume(&large, seed, &mut volume, DEEP);
+        black_box(try graph.fill_positions(&mut tile, &coords, &coords, seed));
+        black_box(
+            try large.fill_positions(&mut tile, &coords, &coords, &coords, seed)
+        );
+        black_box(try p3.fill_positions(&mut tile, &coords, &coords, &coords, seed));
+        black_box(tile[72]);
         try check_tile(&raw_f2, seed, &mut tile, TILE);
         try check_tile(&raw_b2, seed, &mut tile, TILE);
         try check_volume(&p3, seed, &mut volume, DEEP);
