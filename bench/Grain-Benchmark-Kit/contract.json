@@ -1,0 +1,26 @@
+{
+  "id": "grain-fn2-v1",
+  "baseline": {"repository":"https://github.com/Auburn/FastNoise2", "release":"v1.1.1","commit":"903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa","api":"direct C++ bulk methods"},
+  "scope": "One host, one numerical profile, one ISA comparison policy and one release build pair per results directory",
+  "required_primary": {"profile":"fast","policy":"best-available","workers":1,"input":"uniform-grid-f32","output":"f32-with-minmax","axis_order":"x-fastest"},
+  "other_profiles":["strict"],
+  "other_policies":["matched-isa"],
+  "timing":{"pairs":30,"order_even":"GF","order_odd":"FG","min_batch_ns":20000000,"bootstrap_replicates":10000,"bootstrap_seed":712367,"max_tail_ratio":1.35,"quantile_method":"nearest-rank"},
+  "seeds":[0,1337,-1729],
+  "origins_by_dimension":{"2":[-321.25,67.5],"3":[-321.25,67.5,-23.75]},
+  "step":1.0,
+  "fractal_defaults":{"gain":0.5,"lacunarity":2.0,"weighted_strength":0.0,"first_octave":0,"octave_seed_delta":1},
+  "cases":[
+    {"id":"P2","recipe":"perlin","feature_size":64,"shape":[512,512],"octaves":1,"limit":1.10},
+    {"id":"P3","recipe":"perlin","feature_size":64,"shape":[64,64,64],"octaves":1,"limit":1.10},
+    {"id":"S2","recipe":"simplex","feature_size":64,"shape":[512,512],"octaves":1,"limit":1.10},
+    {"id":"S3","recipe":"simplex","feature_size":64,"shape":[64,64,64],"octaves":1,"limit":1.10},
+    {"id":"F2","recipe":"fbm-perlin","feature_size":256,"shape":[512,512],"octaves":6,"limit":1.10},
+    {"id":"F3","recipe":"fbm-perlin","feature_size":128,"shape":[64,64,64],"octaves":4,"limit":1.10},
+    {"id":"R3","recipe":"ridged-perlin","feature_size":128,"shape":[32,32,128],"octaves":5,"limit":1.10},
+    {"id":"T2","recipe":"fbm-perlin","feature_size":256,"shape":[16,16],"octaves":6,"limit":1.25},
+    {"id":"H2","recipe":"fbm-perlin","feature_size":256,"shape":[17,17],"octaves":6,"limit":1.25},
+    {"id":"C3","recipe":"fbm-perlin","feature_size":128,"shape":[16,16,512],"octaves":4,"limit":1.10}
+  ],
+  "fused_stretch":{"id":"B2","shape":[512,512],"formula":"A + B * C","A":"fbm(perlin, feature=256, octaves=6)","B":"ridged(perlin, feature=64, octaves=5)","C":"perlin(feature=128)","seeds":"same root seed for all three branches","limit":1.0,"scored":false}
+}

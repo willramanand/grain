@@ -1,0 +1,14 @@
+{
+  "contract": "grain-fn2-v1",
+  "session": null,
+  "timestamp_utc": null,
+  "classification": "unverified",
+  "host": {"cpu":null,"os":null,"memory":null,"power_affinity":null,"workers":1,"clock":null},
+  "policy": "best-available",
+  "profile": "fast",
+  "grain": {"revision":null,"agni_build":null,"stdlib":null,"target":null,"flags":null,"backend":null,"build_command":null,"run_command":null},
+  "reference": {"commit":"903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa","verified_commit":null,"fastsimd":null,"api":"direct C++","toolchain":null,"flags":null,"cmake_cache":null,"backend":null,"build_command":null,"run_command":null},
+  "protocol": {"input":"uniform-grid-f32","output":"f32-with-minmax","seed_order":[0,1337,-1729],"warmup_seconds_per_side":null,"optimizer_barrier":null,"elapsed_timer":null,"buffer_policy":null},
+  "case_review": {"P2":null,"P3":null,"S2":null,"S3":null,"F2":null,"F3":null,"R3":null,"T2":null,"H2":null,"C3":null},
+  "evidence": {"allocation_probe":null,"accuracy":null,"seams":null,"work_mapping_and_quality":null,"raw_timings":null,"score_report":null,"other_session":null,"issues":null}
+}

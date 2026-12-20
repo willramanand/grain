@@ -1,0 +1,256 @@
+module main;
+
+import grain as g;
+import std::collection::ArrayList;
+import std::env;
+import std::fs;
+import std::hint;
+import std::io;
+import std::math;
+import std::option;
+import std::process;
+
+import std::string::{String, StringView};
+import std::time::Instant;
+
+fn elapsed(start: Instant): u64 {
+    return start.elapsed().as_nanos().expect("timer overflow");
+}
+
+fn dump(seed: i32, data: Slice<f32>, range: g::Range) fails io::IoError {
+    var lo = data[0];
+    var hi = data[0];
+    var bytes = ArrayList<u8>.new();
+    bytes.reserve(data.len() * 4);
+    for (i in 0..data.len()) {
+        lo = lo.min(data[i]);
+        hi = hi.max(data[i]);
+        let raw = data[i].to_bits().to_le_bytes();
+        bytes.extend_from_slice(&raw);
+    }
+    if (range.min != lo || range.max != hi) {
+        process::exit(11);
+    }
+    var path = String.new();
+    path.write($"{seed}.bin");
+    try fs::write_file(path.view(), bytes.as_slice());
+    return ok();
+}
+
+interface Workload {
+    fn fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range;
+}
+
+struct Plane impl Workload {
+    field: g::Field2;
+    grid: g::Grid2;
+}
+
+struct Volume impl Workload {
+    field: g::Field3;
+    grid: g::Grid3;
+}
+
+fn Plane.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+    return match self.field.fill_grid(out, self.grid, seed) {
+        ok(value) => value.expect("empty plane"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
+fn Volume.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+    return match self.field.fill_grid(out, self.grid, seed) {
+        ok(value) => value.expect("empty volume"),
+        err(e) => process::exit(e.exit_code()),
+    };
+}
+
+fn recipe(id: StringView): g::Noise {
+    if (id == "P2" || id == "P3") {
+        return g::perlin(64.0);
+    }
+    if (id == "S2" || id == "S3") {
+        return g::simplex(64.0);
+    }
+    if (id == "F2" || id == "T2" || id == "H2") {
+        return g::fbm(256.0, { octaves: 6, normalized: false });
+    }
+    if (id == "F3" || id == "C3") {
+        return g::fbm(128.0, { octaves: 4, normalized: false });
+    }
+    if (id == "R3") {
+        return g::ridged(128.0, { octaves: 5, normalized: false });
+    }
+    if (id == "B2") {
+        let continents = g::fbm(256.0, { octaves: 6, normalized: false });
+        let ridges = g::ridged(64.0, { octaves: 5, normalized: false });
+        let mask = g::perlin(128.0);
+        let product = ridges.mul(&mask);
+        return continents.add(&product);
+    }
+    process::exit(10);
+}
+
+fn dimensions(id: StringView, quality: bool): g::Grid3 {
+    let volume = id == "P3" || id == "S3" || id == "F3" || id == "C3" || id == "R3";
+    if (quality) {
+        var side: usize = 256;
+        var depth: usize = 1;
+        if (volume) {
+            side = 64;
+            depth = 64;
+        }
+        return {
+            x: { origin: -253, step: 8.0, offset: 6.75, count: side },
+            y: { origin: 133, step: 8.0, offset: 3.5, count: side },
+            z: { origin: -128, step: 8.0, offset: 0.25, count: depth }
+        };
+    }
+    var side: usize = 512;
+    var depth: usize = 1;
+    if (volume) {
+        side = 64;
+        depth = 64;
+    }
+    if (id == "T2") {
+        side = 16;
+    }
+    if (id == "H2") {
+        side = 17;
+    }
+    if (id == "R3") {
+        side = 32;
+        depth = 128;
+    }
+    if (id == "C3") {
+        side = 16;
+        depth = 512;
+    }
+    return {
+        x: { origin: -322, offset: 0.75, count: side },
+        y: { origin: 67, offset: 0.5, count: side },
+        z: { origin: -24, offset: 0.25, count: depth }
+    };
+}
+
+fn serve(id: StringView, options: g::Options, quality: bool) fails io::IoError {
+    let grid = dimensions(id, quality);
+    let size = grid.x.count * grid.y.count * grid.z.count;
+    let start = Instant.now();
+    let noise = recipe(id);
+    if (grid.z.count == 1) {
+        let field = match noise.prepare2(options) {
+            ok(value) => move value,
+            err(e) => process::exit(e.exit_code()),
+        };
+        let prep = elapsed(start);
+        let backend = field.describe().backend;
+        let plane = Plane { field: move field, grid: { x: grid.x, y: grid.y } };
+        return run(&plane, backend, size, prep, quality);
+    }
+    let field = match noise.prepare3(options) {
+        ok(value) => move value,
+        err(e) => process::exit(e.exit_code()),
+    };
+    let prep = elapsed(start);
+    let backend = field.describe().backend;
+    let volume = Volume { field: move field, grid: grid };
+    return run(&volume, backend, size, prep, quality);
+}
+
+fn run<W: Workload>(
+    work: &W,
+    selected: g::Backend,
+    size: usize,
+    prep: u64,
+    quality: bool
+) fails io::IoError {
+    var buffer = ArrayList<f32>.new();
+    buffer.resize(size, 0.0);
+    let residue = buffer.as_slice().as_ptr().addr() % 64;
+    let seeds: i32[3] = [0, 1337, -1729];
+    if (quality) {
+        let checks: i32[8] = [17, 101, 404, 997, 4099, -37, -733, -8191];
+        for (seed in checks) {
+            let span = work.fill(buffer.as_mut_slice(), *seed);
+            try dump(*seed, buffer.as_slice(), span);
+        }
+        return ok();
+    }
+    var first: u64 = 0;
+    for (seed in seeds) {
+        let clock = Instant.now();
+        let span = work.fill(buffer.as_mut_slice(), *seed);
+        if (*seed == 0) {
+            first = elapsed(clock);
+        }
+        try dump(*seed, buffer.as_slice(), span);
+    }
+    let backend: StringView = match selected {
+        .scalar => "scalar",
+        .portable4 => "portable4",
+        .avx2 => "avx2",
+        .auto => process::exit(4),
+    };
+    try io::println($"READY {backend} {prep} {first} {residue}");
+    var input = io::stdin();
+    while (true) {
+        var line = String.new();
+        if ((try input.read_line(&mut line)) == 0) {
+            break;
+        }
+        let cycles = match line.view().trim().parse<usize>() {
+            ok(count) => count,
+            err(_) => process::exit(3),
+        };
+        if (cycles == 0) {
+            break;
+        }
+        var last = g::Range { min: 0.0, max: 0.0 };
+        let timer = Instant.now();
+        for (_cycle in 0..cycles) {
+            for (seed in seeds) {
+                last = hint::black_box(work.fill(buffer.as_mut_slice(), *seed));
+                hint::black_box(buffer.as_slice());
+            }
+        }
+        let ns = elapsed(timer);
+        try io::println($"{ns} {last.min} {last.max}");
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    let args = env::args();
+    if (args.len() < 2) {
+        return 2;
+    }
+    let id = args[1].to_string_lossy();
+    var options = g::Options { profile: .fast };
+    var quality = false;
+    for (i in 2..args.len()) {
+        let arg = args[i].to_string_lossy();
+        if (arg.view() == "quality") {
+            quality = true;
+        } else if (arg.view() == "strict") {
+            options.profile = .strict;
+        } else if (arg.view() == "scalar") {
+            options.backend = .scalar;
+        } else if (arg.view() == "portable4") {
+            options.backend = .portable4;
+        } else if (arg.view() == "avx2") {
+            options.backend = .avx2;
+        } else if (arg.view() != "fast" && arg.view() != "auto") {
+            return 2;
+        }
+    }
+    match serve(id.view(), options, quality) {
+        ok() => {
+            return 0;
+        },
+        err(e) => {
+            discard io::eprintln($"I/O failure {e.code}");
+            return 1;
+        },
+    };
+}

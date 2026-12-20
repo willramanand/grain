@@ -1,0 +1,23 @@
+format_version = 3
+root = 'p_312c3a9c733754eb31dd9f918d98537e'
+
+[[packages]]
+declaration = 'd7ca8a8d84ce674bc22363374546fb66'
+id = 'p_312c3a9c733754eb31dd9f918d98537e'
+name = 'candidate'
+path = '.'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+    grain = 'p_49d210f5713cd8f23585192d85d10277'
+
+[[packages]]
+declaration = '895ffcc183ac27283b213387de69668f'
+id = 'p_49d210f5713cd8f23585192d85d10277'
+name = 'grain'
+path = '../..'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
