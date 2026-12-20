@@ -114,11 +114,102 @@ fn rounded() fails g::Error {
     return ok();
 }
 
+// The first eight points share one cell, with different interpolation
+// weights on every axis. The next eight differ only in the last lane's
+// w cell, so only the 3D projection can still share its directions.
+fn gradient_packets(graph: &g::Noise, seed: i32) fails g::Error {
+    let three = try graph.prepare3({ backend: .auto });
+    let four = try graph.prepare4({ backend: .auto });
+    let scalar3 = try graph.prepare3({ backend: .scalar });
+    let scalar4 = try graph.prepare4({ backend: .scalar });
+    var x: f32[31] = [0.0; 31];
+    var y: f32[31] = [0.0; 31];
+    var z: f32[31] = [0.0; 31];
+    var w: f32[31] = [0.0; 31];
+    for (i in 0..x.len()) {
+        x[i] = -1.0 + ((i % 8) as f32) * 0.125;
+        y[i] = ((i * 3 % 8) as f32) * 0.125;
+        z[i] = -2.0 + ((i * 5 % 8) as f32) * 0.125;
+        w[i] = 1.0 + ((i * 7 % 8) as f32) * 0.125;
+    }
+    y[0] = -0.0;
+    w[7] = f32.from_bits(0x3fffffff);
+    w[15] = 2.0;
+    // Cross a negative cell boundary by one ulp. A tail can overlap
+    // this packet and bring in additional cells on all four axes.
+    z[16] = f32.from_bits(0xc0000001);
+    for (i in 24..x.len()) {
+        let step = (i - 23) as f32;
+        x[i] -= step;
+        y[i] += step;
+        z[i] += step * 2.0;
+        w[i] -= step * 3.0;
+    }
+    var actual: f32[33] = [91.0; 33];
+    var expected: f32[31] = [92.0; 31];
+    for (n in 24..x.len() + 1) {
+        actual[n + 1] = 91.0;
+        let span3 = try three.fill_positions(
+            actual[1..n + 1],
+            x[..n],
+            y[..n],
+            z[..n],
+            seed
+        );
+        let ref3 = try scalar3.fill_positions(
+            expected[..n],
+            x[..n],
+            y[..n],
+            z[..n],
+            seed
+        );
+        equal(
+            actual[1..n + 1],
+            expected[..n],
+            span3.expect("3D"),
+            ref3.expect("3D scalar")
+        );
+        assert(actual[0] == 91.0 && actual[n + 1] == 91.0);
+        let span4 = try four.fill_positions(
+            actual[1..n + 1],
+            x[..n],
+            y[..n],
+            z[..n],
+            w[..n],
+            seed
+        );
+        let ref4 = try scalar4.fill_positions(
+            expected[..n],
+            x[..n],
+            y[..n],
+            z[..n],
+            w[..n],
+            seed
+        );
+        equal(
+            actual[1..n + 1],
+            expected[..n],
+            span4.expect("4D"),
+            ref4.expect("4D scalar")
+        );
+        assert(actual[0] == 91.0 && actual[n + 1] == 91.0);
+    }
+    return ok();
+}
+
 fn checks() fails g::Error {
     try rounded();
     let f = g::Fractal { octaves: 3, gain: 0.625, lacunarity: 1.73, normalized: false };
     let base = g::simplex(17.125);
     let displacement = g::vector(3.625, .simplex_outer);
+    let grid = g::vector(1.0, .gradient);
+    try gradient_packets(&base.warp(&grid, 3.0), -1729);
+    try gradient_packets(&base.warp_independent(&grid, -2.75, f), 2147483647);
+    try gradient_packets(&base.warp_progressive(&grid, 0.25, f), -1);
+    let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
+    for (axis in axes) {
+        try gradient_packets(&g::gradient(*axis).warp(&grid, 4194304.0), 1337);
+    }
     try traversal(&g::constant(-0.0));
     try traversal(&g::white(2.625));
     // Force the general schedule through the same row and tile boundaries.

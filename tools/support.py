@@ -14,6 +14,8 @@ import std::math;
 import std::memory;
 import kernel;
 @target::arch("x86_64")
+import std::arch::x86_64 as hw;
+@target::arch("x86_64")
 import cpu;
 const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4EB2F];
 """
@@ -43,6 +45,68 @@ INDEX = """let cell = floor as i32xN; // Checked lattice range and integral floo
 AVX_INDEX = """var index = u32xN.splat(0);
         cpu::lattice8(&floor, &mut index);"""
 
+AVX_GRID_FLOOR = "hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr()"
+
+AVX_CUBE_CALL = """    if (D >= 3 && base.lanes_eq(u32x8.splat(base[0])).all()) {
+        shared_cube<D>(base[0],&xy,&weights,out);
+        return;
+    }
+"""
+
+AVX_CUBE = """// A common lattice code means every corner code also agrees. Compute
+// eight directions in parallel, once per xyz cube, then broadcast each
+// corner to all sample lanes. Keep the original accumulation order.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn shared_cube<const D:usize>(base:u32, xy:&f32x8[4], weights:&f32x8[4], out:&mut f32x8[4]) {
+    let x = PRIME[0];
+    let y = PRIME[1];
+    let z = PRIME[2];
+    let offsets:u32x8 = [0,x,y,x+%y,z,x+%z,y+%z,x+%y+%z];
+    let zero = f32x8.splat(0.0);
+    var value:f32x8[4] = [zero;4];
+    for (slab in 0..(D-2)) {
+        var origin = base;
+        var w = 1.0-weights[3];
+        if (slab != 0) {
+            origin = base +% PRIME[3];
+            w = weights[3];
+        }
+        var normal:f32x8[4] = [zero;4];
+        direction8<D>(&(u32x8.splat(origin)+%offsets), &mut normal);
+        for (k in 0..8) {
+            var v = 1.0-weights[2];
+            if (k>=4) {v=weights[2];}
+            var factor = xy[k%4]*v;
+            if (D == 4) {factor*=w;}
+            for (i in 0..D) {
+                value[i] += normal[i][k]*factor;
+            }
+        }
+    }
+    *out=value;
+}
+"""
+
+GRID_CORNERS = """        for (j in 0..4) {
+            let key = origin +% offsets[j];
+            var normal:f32xN[4] = [zero;4];
+            directionN<D>(&key, &mut normal);
+            for (i in 0..D) {
+                value[i] += normal[i] * factors[j];
+            }
+        }
+"""
+
+# Expose independent gradient evaluations to the scheduler while preserving
+# the sequence of four additions into each running component.
+AVX_GRID_CORNERS = "".join(f"""        var normal{j}:f32xN[4] = [zero;4];
+        directionN<D>(&(origin +% offsets[{j}]), &mut normal{j});
+        for (i in 0..D) {{
+            value[i] += normal{j}[i] * factors[{j}];
+        }}
+""" for j in range(4))
+
 BODY = """
 @ATTR
 @codegen::inline
@@ -68,13 +132,14 @@ fn dotN<const D: usize>(key: &u32xN, d: &f32xN[4], out: &mut f32xN) {
         *out = sx + sy;
         return;
     }
+    // Move the independent gradient sign bits to the binary32 sign position.
     let skip = h >> 30;
     let x = skip.lanes_eq(zero).select(d[1], d[0]);
     let y = skip.lanes_le(u32xN.splat(1)).select(d[2], d[1]);
     let z = skip.lanes_le(u32xN.splat(2)).select(d[3], d[2]);
-    let sx = (h & 1).lanes_ne(zero).select(-x, x);
-    let sy = (h & 2).lanes_ne(zero).select(-y, y);
-    let sz = (h & 4).lanes_ne(zero).select(-z, z);
+    let sx = memory::bitcast<f32xN>(memory::bitcast<u32xN>(x) ^ (h << 31));
+    let sy = memory::bitcast<f32xN>(memory::bitcast<u32xN>(y) ^ ((h & 2) << 30));
+    let sz = memory::bitcast<f32xN>(memory::bitcast<u32xN>(z) ^ ((h & 4) << 29));
     *out = sx + sy + sz;
 }
 
@@ -102,13 +167,14 @@ fn directionN<const D: usize>(key:&u32xN, out:&mut f32xN[4]) {
     }
 }
 
+@CUBE
 @ATTR
 fn gridN<const D: usize>(pos:&f32xN[4], seed:i32, out:&mut f32xN[4]) {
     let zero = f32xN.splat(0.0);
     var base = u32xN.splat(seed.cast_unsigned());
     var weights:f32xN[4] = [zero;4];
     for (i in 0..D) {
-        let floor = pos[i].floor();
+        let floor = @GRID_FLOOR;
         @INDEX
         base = base +% (index *% PRIME[i]);
         let t = pos[i] - floor;
@@ -121,6 +187,7 @@ fn gridN<const D: usize>(pos:&f32xN[4], seed:i32, out:&mut f32xN[4]) {
     let a = 1.0 - u;
     let b = 1.0 - v;
     let xy:f32xN[4] = [a*b,u*b,a*v,u*v];
+@CUBE_CALL
     let offsets:u32[4] = [0,PRIME[0],PRIME[1],PRIME[0]+%PRIME[1]];
     var value:f32xN[4] = [zero;4];
     let layers:usize = 1 << (D - 2);
@@ -137,14 +204,7 @@ fn gridN<const D: usize>(pos:&f32xN[4], seed:i32, out:&mut f32xN[4]) {
                 factors[j] *= factor;
             }
         }
-        for (j in 0..4) {
-            let key = origin +% offsets[j];
-            var normal:f32xN[4] = [zero;4];
-            directionN<D>(&key, &mut normal);
-            for (i in 0..D) {
-                value[i] += normal[i] * factors[j];
-            }
-        }
+@GRID_CORNERS
     }
     *out = value;
 }
@@ -154,20 +214,20 @@ fn gridN<const D: usize>(pos:&f32xN[4], seed:i32, out:&mut f32xN[4]) {
 @ATTR
 @codegen::inline
 fn cornerN<const D:usize, const MODE:usize>(
-    key:&u32xN, local:&f32xN[4], inverse:f32, radius:f32, out:&mut f32xN[4]
+    key:&u32xN, local:&f32xN[4], inverse:f32, radius:&f32xN, out:&mut f32xN[4]
 ) {
     let zero = f32xN.splat(0.0);
     var sum = zero;
     for (i in 0..D) {sum += local[i];}
     let shift = sum * inverse;
     var d:f32xN[4] = [zero;4];
-    var weight = f32xN.splat(radius);
+    var weight = *radius;
     for (i in 0..D) {
         d[i] = local[i] - shift;
         weight -= d[i] * d[i];
     }
     if (!weight.lanes_gt(zero).any()) {return;}
-    let active = weight.lanes_gt(zero).select(weight,zero);
+    let active = weight.max(zero);
     let sq = active * active;
     let factor = sq * sq;
     var projection = zero;
@@ -228,7 +288,8 @@ fn rootsN<const MODE:usize>(key:&u32xN, center:&f32xN[4], inverse:f32, out:&mut 
         low = low.min(center[i]);
     }
     let projected = high - low;
-    let valid = projected.lanes_ge(f32xN.splat(0.59));
+    // At t = .73 the squared distance is at least .80645.
+    let valid = projected.lanes_ge(f32xN.splat(0.73));
     if (!valid.any()) {return;}
     var local:f32xN[4] = [zero;4];
     var code = *key;
@@ -248,45 +309,106 @@ fn rootsN<const MODE:usize>(key:&u32xN, center:&f32xN[4], inverse:f32, out:&mut 
         code = code -% retreat.select(prime,right.select(minus,none));
     }
     var roots:f32xN[4] = [zero;4];
-    cornerN<4,MODE>(&code,&local,inverse,0.8,&mut roots);
+    cornerN<4,MODE>(&code,&local,inverse,&f32xN.splat(0.8),&mut roots);
     for (i in 0..4) {out[i] += valid.select(roots[i],zero);}
+}
+
+// Keep one bit per possible subset, in the traversal order used by
+// scalar SuperSimplex. A packet can now evaluate a different subset
+// in every lane without changing any lane's accumulation order.
+@ATTR
+@codegen::inline
+fn subsetN<const D:usize,const MASK:usize>(
+    residual:&f32xN[4], cutoff:&f32xN, pending:&mut u32xN, negative:&mut u32xN
+) {
+    let zero = f32xN.splat(0.0);
+    let none = u32xN.splat(0);
+    let bit = u32xN.splat(1 << MASK);
+    var score = zero;
+    for (i in 0..D) {
+        if (((MASK >> i) & 1) != 0) {
+            score += residual[i];
+        }
+    }
+    *pending |= score.abs().lanes_gt(*cutoff).select(bit,none);
+    *negative |= score.lanes_lt(zero).select(bit,none);
 }
 
 // Of opposite subset steps at most one contributes. Preserve the scalar
 // projection and subset traversal order even at a zero score.
 @ATTR
 fn neighborsN<const D:usize, const MODE:usize>(
-    key:&u32xN, center:&f32xN[4], inverse:f32, unit:f32, out:&mut f32xN[4]
+    key:&u32xN, center:&f32xN[4], inverse:f32, unit:f32, distance:&f32xN, out:&mut f32xN[4]
 ) {
     let radius = (D as f32) * unit;
-    cornerN<D,MODE>(key,center,inverse,radius,out);
+    cornerN<D,MODE>(key,center,inverse,&f32xN.splat(radius),out);
     let zero = f32xN.splat(0.0);
-    let one = f32xN.splat(1.0);
     var sum = zero;
     for (i in 0..D) {sum += center[i];}
     var residual:f32xN[4] = [zero;4];
     for (i in 0..D) {residual[i] = center[i] - sum * unit;}
-    let count:usize = 1 << D;
-    for (mask in 1..count) {
-        var score = zero;
-        var offset:u32 = 0;
-        for (i in 0..D) {
-            if (((mask >> i) & 1) != 0) {
-                score += residual[i];
-                offset = offset +% PRIME[i];
+    // Three neighbors in 2D are cheaper to visit directly.
+    if (D == 2) {
+        let one = f32xN.splat(1.0);
+        let count:usize = 1 << D;
+        for (mask in 1..count) {
+            var score = zero;
+            var offset:u32 = 0;
+            for (i in 0..D) {
+                if (((mask >> i) & 1) != 0) {
+                    score += residual[i];
+                    offset = offset +% PRIME[i];
+                }
             }
+            let forward = score.lanes_ge(zero);
+            let step = forward.select(one,-one);
+            var local = *center;
+            for (i in 0..D) {
+                if (((mask >> i) & 1) != 0) {
+                    local[i] -= step;
+                }
+            }
+            let prime = u32xN.splat(offset);
+            let code = forward.select(*key +% prime,*key -% prime);
+            cornerN<D,MODE>(&code,&local,inverse,&f32xN.splat(radius),out);
         }
-        let forward = score.lanes_ge(zero);
-        let step = forward.select(one,-one);
+        return;
+    }
+    // A step on H axes adds H*(D+1-H)*unit to the norm squared
+    // before subtracting twice the absolute subset projection.
+    // Subtracting the support radius leaves (H-1)*(D-H)*unit.
+    // For H=1 or D this vanishes. Otherwise H=2 or D-1, giving
+    // (D-2)*unit. Test against the nearest prefix's squared distance.
+    // The center and stepped coordinates are bounded by 1 and 2.
+    // Prefix distance and score errors are each below 0.00001,
+    // the corner weight error below 0.0001. A margin of 0.0004
+    // in squared distance also covers rounding the cutoff itself.
+    let cutoff = *distance * 0.5 - 0.0002;
+    let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
+    let none = u32xN.splat(0);
+    var pending = none;
+    var negative = none;
+@SUBSETS
+    // Bit M of axes[i] is set iff subset M includes axis i.
+    let axes:u32[4] = [0xAAAA,0xCCCC,0xF0F0,0xFF00];
+    let one = f32xN.splat(1.0);
+    while (pending.lanes_ne(none).any()) {
+        // Remove just the earliest remaining subset in each lane.
+        let bit = pending & (none -% pending);
+        pending ^= bit;
+        let backwards = (negative & bit).lanes_ne(none);
+        let step = backwards.select(-one,one);
         var local = *center;
+        var offset = none;
         for (i in 0..D) {
-            if (((mask >> i) & 1) != 0) {
-                local[i] -= step;
-            }
+            let moved = (bit & axes[i]).lanes_ne(none);
+            local[i] -= moved.select(step,zero);
+            offset = offset +% moved.select(u32xN.splat(PRIME[i]),none);
         }
-        let prime = u32xN.splat(offset);
-        let code = forward.select(*key +% prime,*key -% prime);
-        cornerN<D,MODE>(&code,&local,inverse,radius,out);
+        let code = backwards.select(*key -% offset,*key +% offset);
+        // Finished lanes use radius zero so their weight cannot be positive.
+        let bound = bit.lanes_ne(none).select(f32xN.splat(radius),zero);
+        cornerN<D,MODE>(&code,&local,inverse,&bound,out);
     }
     if (D == 4) {rootsN<MODE>(key,center,inverse,out);}
 }
@@ -310,7 +432,7 @@ fn latticeN<const D:usize, const MODE:usize>(
     var rank:f32xN[4] = [zero;4];
     for (i in 0..D) {
         let x = pos[i] + skew * sum;
-        let floor = x.floor();
+        let floor = @FLOOR;
         local[i] = x - floor;
         @INDEX
         key = key +% (index *% PRIME[i]);
@@ -322,14 +444,14 @@ fn latticeN<const D:usize, const MODE:usize>(
     }
     var value:f32xN[4] = [zero;4];
     if (MODE != 0 && !smooth) {
-        cornerN<D,MODE>(&key,&local,inverse,radius,&mut value);
+        cornerN<D,MODE>(&key,&local,inverse,&f32xN.splat(radius),&mut value);
         for (k in 0..D) {
             for (i in 0..D) {
                 let next = rank[i].lanes_eq(f32xN.splat(k as f32));
                 local[i] -= next.select(one,zero);
                 key = key +% next.select(u32xN.splat(PRIME[i]),u32xN.splat(0));
             }
-            cornerN<D,MODE>(&key,&local,inverse,radius,&mut value);
+            cornerN<D,MODE>(&key,&local,inverse,&f32xN.splat(radius),&mut value);
         }
         let scale:f32 = if (D == 2) {99.0} else if (D == 3) {32.0} else {25.0};
         for (i in 0..D) {value[i] = value[i] * scale + 0.0;}
@@ -363,7 +485,7 @@ fn latticeN<const D:usize, const MODE:usize>(
         center[i] -= next.select(one,zero);
         best = best +% next.select(u32xN.splat(PRIME[i]),u32xN.splat(0));
     }
-    neighborsN<D,MODE>(&best,&center,inverse,unit,&mut value);
+    neighborsN<D,MODE>(&best,&center,inverse,unit,&distance,&mut value);
     let gain:f32 = if (D == 2) {18.0} else if (D == 3) {8.0} else {5.0};
     for (i in 0..D) {
         value[i] = value[i] * gain + 0.0;
@@ -410,6 +532,26 @@ pub(pkg) fn vectorN(pos:&f32xN[4], dim:usize, seed:i32, kind:i32, out:&mut f32xN
 """
 
 
+def subsets():
+    """Emit constant masks so the compiler can specialize each projection."""
+    lines = []
+    for mask in range(1, 16):
+        if mask == 8:
+            lines.append('    if (D == 4) {')
+        # A step on D axes has the same squared length as a single step.
+        # The only mask whose class varies between 3D and 4D is 0b0111.
+        if mask == 7:
+            lines.append('    let triple = if (D == 3) {cutoff} else {pair};')
+            bound = 'triple'
+        elif mask.bit_count() == 1 or mask == 15:
+            bound = 'cutoff'
+        else:
+            bound = 'pair'
+        lines.append(f'    subsetN<D,{mask}>(&residual,&{bound},&mut pending,&mut negative);')
+    lines.append('    }')
+    return '\n'.join(lines)
+
+
 def source():
     result = HEADER
     for width, feature in [(4, ''), (8, 'avx2'), (16, 'avx512f')]:
@@ -418,9 +560,15 @@ def source():
         body = BODY.replace('@ATTR\n', guard + '\n' if guard else '')
         body = body.replace('@AVX_PLANE\n', AVX_PLANE if width == 8 else '')
         body = body.replace('@PLANE\n', '' if width == 8 else PLANE)
+        body = body.replace('@SUBSETS', subsets())
+        body = body.replace('@FLOOR', 'hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr()' if width == 8 else 'x.floor()')
         body = body.replace('@INDEX', AVX_INDEX if width == 8 else INDEX)
+        body = body.replace('@GRID_FLOOR', AVX_GRID_FLOOR if width == 8 else 'pos[i].floor()')
+        body = body.replace('@CUBE\n', AVX_CUBE if width == 8 else '')
+        body = body.replace('@CUBE_CALL\n', AVX_CUBE_CALL if width == 8 else '')
+        body = body.replace('@GRID_CORNERS\n', AVX_GRID_CORNERS if width == 8 else GRID_CORNERS)
         for prefix in ('x', 'mix', 'dot', 'direction', 'grid', 'corner', 'roots',
-                       'neighbors', 'lattice', 'smooth', 'basis', 'vector'):
+                       'subset', 'neighbors', 'lattice', 'smooth', 'basis', 'vector'):
             body = body.replace(prefix + 'N', prefix + str(width))
         result += body
     return result

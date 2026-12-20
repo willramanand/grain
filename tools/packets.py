@@ -17,6 +17,8 @@ import std::memory;
 import kernel;
 @target::arch("x86_64")
 import cpu;
+@target::arch("x86_64")
+import std::arch::x86_64 as hw;
 const PRIME:u32[4]=[kernel::X_PRIME,kernel::Y_PRIME,kernel::Z_PRIME,0x27D4EB2F];
 
 """
@@ -28,7 +30,6 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     let a=(*code ^ (*code>>16))*%0x7FEB352D;
     let b=(a ^ (a>>15))*%0x846CA68B;
     let h=b ^ (b>>16);
-    let zero=u32xN.splat(0);
     if(dim==3){
         let x=h.lanes_lt(u32xN.splat(0xAAAAAAAA)).select(d[0],d[1]);
         let y=h.lanes_lt(u32xN.splat(0x55555555)).select(d[1],d[2]);
@@ -37,10 +38,9 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     *out=sx+sy;
         return;
     }
-    let skip=h>>30;
-    let x=skip.lanes_eq(zero).select(d[1],d[0]);
-    let y=skip.lanes_le(u32xN.splat(1)).select(d[2],d[1]);
-    let z=skip.lanes_le(u32xN.splat(2)).select(d[3],d[2]);
+    let x=h.lanes_lt(u32xN.splat(0x40000000)).select(d[1],d[0]);
+    let y=h.lanes_lt(u32xN.splat(0x80000000)).select(d[2],d[1]);
+    let z=h.lanes_lt(u32xN.splat(0xc0000000)).select(d[3],d[2]);
     let sx=memory::bitcast<f32xN>(memory::bitcast<u32xN>(x)^((h&1)<<31));
     let sy=memory::bitcast<f32xN>(memory::bitcast<u32xN>(y)^((h&2)<<30));
     let sz=memory::bitcast<f32xN>(memory::bitcast<u32xN>(z)^((h&4)<<29));
@@ -115,37 +115,58 @@ fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut 
         local[i]=x-floor;
         let index=floor as i32xN; // Checked skewed floor within signed 32-bit range.
         key=key +% (memory::bitcast<u32xN>(index)*%PRIME[i]);
+        // Each axis starts behind every later axis. Transfer one
+        // count to the later axis when the earlier coordinate wins.
+        rank[i]=f32xN.splat((D-1-i) as f32);
         for(j in 0..i){
             let before=local[j].lanes_ge(local[i]);
             rank[i]+=before.select(one,zero);
-            rank[j]+=before.select(zero,one);
+            rank[j]-=before.select(one,zero);
         }
     }
     var result=zero;
-    for(k in 0..D+1){
-        var total=zero;
-        for(i in 0..D){total+=local[i];}
-        let shift=total*inverse;
-        var d=local;
-        var weight=f32xN.splat(radius);
-        for(i in 0..D){
-            d[i]-=shift;
-            weight-=d[i]*d[i];
-        }
-        let active=weight.lanes_gt(zero).select(weight,zero);
-        let sq=active*active;
-        var product=zero;
-        dotN(&key,&d,D,&mut product);
-        result+=sq*sq*product;
-        if(k<D){
-            for(i in 0..D){
-                let next=rank[i].lanes_eq(f32xN.splat(k as f32));
-                local[i]-=next.select(one,zero);
-                key=key +% next.select(u32xN.splat(PRIME[i]),u32xN.splat(0));
-            }
-        }
-    }
+    // Every prefix is relative to the same lattice origin. Each coordinate
+    // is reduced by one at most once. Preserve the accumulation order.
+    prefixN<D,0>(&key,&local,&rank,inverse,radius,&mut result);
+    prefixN<D,1>(&key,&local,&rank,inverse,radius,&mut result);
+    prefixN<D,2>(&key,&local,&rank,inverse,radius,&mut result);
+    prefixN<D,3>(&key,&local,&rank,inverse,radius,&mut result);
+    if (D == 4) {prefixN<D,4>(&key,&local,&rank,inverse,radius,&mut result);}
     *out=result*gain;
+}
+
+@ATTR
+@codegen::inline
+fn prefixN<const D:usize,const K:usize>(
+    base:&u32xN, local:&f32xN[4], rank:&f32xN[4], inverse:f32, radius:f32, result:&mut f32xN
+){
+    let zero=f32xN.splat(0.0);
+    let one=f32xN.splat(1.0);
+    var key=*base;
+    var d=*local;
+    var total=zero;
+    for(i in 0..D){
+        if(K==D){
+            d[i]-=one;
+            key=key +% PRIME[i];
+        }else if(K>0){
+            let take=rank[i].lanes_lt(f32xN.splat(K as f32));
+            d[i]-=take.select(one,zero);
+            key=key +% take.select(u32xN.splat(PRIME[i]),u32xN.splat(0));
+        }
+        total+=d[i];
+    }
+    let shift=total*inverse;
+    var weight=f32xN.splat(radius);
+    for(i in 0..D){
+        d[i]-=shift;
+        weight-=d[i]*d[i];
+    }
+    let active=weight.lanes_gt(zero).select(weight,zero);
+    let sq=active*active;
+    var product=zero;
+    dotN(&key,&d,D,&mut product);
+    *result+=sq*sq*product;
 }
 """
 
@@ -156,9 +177,11 @@ def source():
         guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")'
                  if feature else '')
         body = BODY.replace('@ATTR\n', guard + '\n' if guard else '')
-        for prefix in ('x', 'dot', 'perlin', 'simplex', 'simplex_body'):
+        for prefix in ('x', 'dot', 'perlin', 'simplex', 'simplex_body','prefix'):
             body = body.replace(prefix + 'N', prefix + str(width))
         if width == 8:
+            for arg in ("pos[i]", "x"):
+                body = body.replace(f"{arg}.floor()", f"hw::_mm256_floor_ps(hw::M256.from_repr({arg})).repr()")
             for comment in ("input limit and integer floor", "skewed floor within signed 32-bit range"):
                 body = body.replace(f"let index=floor as i32x8; // Checked {comment}.",
                                     "var index=u32x8.splat(0);cpu::lattice8(&floor,&mut index);")

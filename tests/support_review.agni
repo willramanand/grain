@@ -111,6 +111,150 @@ fn poison(values: SliceMut<f32>, n: usize) {
     values[n + 1] = SENTINEL;
 }
 
+fn compare_positions(
+    f2: &g::Field2,
+    f3: &g::Field3,
+    f4: &g::Field4,
+    q: &Queries,
+    n: usize,
+    seed: i32
+) fails g::Error {
+    let end = n + 1;
+    var samples: f32[COUNT + 2] = [0.0; COUNT + 2];
+    poison(&mut samples, n);
+    let a = try f2.fill_positions(
+        samples[1..end],
+        q.x[1..end],
+        q.y[1..end],
+        seed
+    );
+    check(&samples, n, a);
+    for (i in 1..end) {
+        let v = try f2.sample(q.x[i], q.y[i], seed);
+        assert(samples[i].to_bits() == v.to_bits());
+    }
+    poison(&mut samples, n);
+    let b = try f3.fill_positions(
+        samples[1..end],
+        q.x[1..end],
+        q.y[1..end],
+        q.z[1..end],
+        seed
+    );
+    check(&samples, n, b);
+    for (i in 1..end) {
+        let v = try f3.sample(q.x[i], q.y[i], q.z[i], seed);
+        assert(samples[i].to_bits() == v.to_bits());
+    }
+    poison(&mut samples, n);
+    let c = try f4.fill_positions(
+        samples[1..end],
+        q.x[1..end],
+        q.y[1..end],
+        q.z[1..end],
+        q.w[1..end],
+        seed
+    );
+    check(&samples, n, c);
+    for (i in 1..end) {
+        let v = try f4.sample(q.x[i], q.y[i], q.z[i], q.w[i], seed);
+        assert(samples[i].to_bits() == v.to_bits());
+    }
+    return ok();
+}
+
+// Travel in both directions along every skew lattice subset. The center
+// changes at t = 1/2. Two-axis steps enter support at
+// 1 - sqrt(3/4) in 3D and 1 - sqrt(2/3) in 4D.
+fn crossings(graph: &g::Noise, options: g::Options) fails g::Error {
+    let f2 = try graph.prepare2(options);
+    let f3 = try graph.prepare3(options);
+    let f4 = try graph.prepare4(options);
+    let scales: f32[12] = [
+        0.0,
+        0.0001,
+        0.01,
+        0.13397458,
+        0.13397461,
+        0.1835034,
+        0.18350345,
+        0.2,
+        0.375,
+        0.49999997,
+        0.5,
+        0.50000006
+    ];
+    let signs: f32[2] = [-1.0, 1.0];
+    var q = Queries {};
+    for (dim in 2..(5 as usize)) {
+        // Invert the input skew. The 3D kernel reflects the unskewed
+        // coordinate for evaluation, after the search origin is selected.
+        let inverse: f32 = if (dim == 2) {
+            0.2113248654
+        } else if (dim == 3) {
+            0.1666666667
+        } else {
+            0.1381966011
+        };
+        let count: usize = 1 << dim;
+        for (mask in 1..count) {
+            var index: usize = 1;
+            for (sign in signs) {
+                for (t in scales) {
+                    var v: f32[4] = [0.0; 4];
+                    var sum: f32 = 0.0;
+                    for (j in 0..dim) {
+                        if (((mask >> j) & 1) != 0) {
+                            v[j] = *sign * *t;
+                            sum += v[j];
+                        }
+                    }
+                    let shift = sum * inverse;
+                    q.x[index] = v[0] - shift;
+                    q.y[index] = v[1] - shift;
+                    q.z[index] = v[2] - shift;
+                    q.w[index] = v[3] - shift;
+                    index += 1;
+                }
+            }
+            try compare_positions(&f2, &f3, &f4, &q, index - 1, -1729);
+        }
+    }
+    // Along a lifted root t(e_a-e_b) the projected range is 2t and
+    // the squared distance to that root is 2(1-t)^2. Probe both sides
+    // of the early cutoff and the actual support boundary at 1 - sqrt(.4).
+    let steps: f32[8] = [
+        0.36499998,
+        0.365,
+        0.36500004,
+        0.3675444,
+        0.36754447,
+        0.3675445,
+        0.381,
+        0.399
+    ];
+    for (a in 0..(5 as usize)) {
+        for (b in 0..a) {
+            var index: usize = 1;
+            for (sign in signs) {
+                for (t in steps) {
+                    var v: f32[5] = [0.0; 5];
+                    v[a] = *sign * *t;
+                    v[b] = -v[a];
+                    let shift = v[4] * 0.4472135955;
+                    q.x[index] = v[0] - shift;
+                    q.y[index] = v[1] - shift;
+                    q.z[index] = v[2] - shift;
+                    q.w[index] = v[3] - shift;
+                    index += 1;
+                }
+            }
+            try compare_positions(&f2, &f3, &f4, &q, index - 1, 1337);
+        }
+    }
+    return ok();
+}
+
 fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
     let f2 = try graph.prepare2(options);
     let f3 = try graph.prepare3(options);
@@ -124,53 +268,7 @@ fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
     for (seed in seeds) {
         for (size in lengths) {
             let n = *size;
-            let end = n + 1;
-            var samples: f32[COUNT + 2] = [0.0; COUNT + 2];
-            poison(&mut samples, n);
-            let a = try f2.fill_positions(
-                samples[1..end],
-                q.x[1..end],
-                q.y[1..end],
-                *seed
-            );
-            check(&samples, n, a);
-            for (i in 1..end) {
-                let v = try f2.sample(q.x[i], q.y[i], *seed);
-                assert(samples[i].to_bits() == v.to_bits());
-            }
-            poison(&mut samples, n);
-            let b = try f3.fill_positions(
-                samples[1..end],
-                q.x[1..end],
-                q.y[1..end],
-                q.z[1..end],
-                *seed
-            );
-            check(&samples, n, b);
-            for (i in 1..end) {
-                let v = try f3.sample(q.x[i], q.y[i], q.z[i], *seed);
-                assert(samples[i].to_bits() == v.to_bits());
-            }
-            poison(&mut samples, n);
-            let c = try f4.fill_positions(
-                samples[1..end],
-                q.x[1..end],
-                q.y[1..end],
-                q.z[1..end],
-                q.w[1..end],
-                *seed
-            );
-            check(&samples, n, c);
-            for (i in 1..end) {
-                let v = try f4.sample(
-                    q.x[i],
-                    q.y[i],
-                    q.z[i],
-                    q.w[i],
-                    *seed
-                );
-                assert(samples[i].to_bits() == v.to_bits());
-            }
+            try compare_positions(&f2, &f3, &f4, &q, n, *seed);
         }
     }
     return ok();
@@ -238,6 +336,7 @@ fn suite(options: g::Options) fails g::Error {
     let scalar = g::super_simplex(1.0);
     try positions(&scalar, options);
     try grids(&scalar, options);
+    try crossings(&scalar, options);
     let bases: g::VectorBasis[5] = [
         .gradient,
         .simplex_matrix,
@@ -248,12 +347,20 @@ fn suite(options: g::Options) fails g::Error {
     let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
     for (basis in bases) {
         let source = g::vector(1.0, *basis);
+        let smooth = match *basis {
+            .super_matrix => true,
+            .super_outer => true,
+            _ => false,
+        };
         // Amplify each displacement by a power of two so the original
         // coordinate masks fewer low bits when the warp is added.
         for (weight in axes) {
             let f = g::gradient(*weight).warp(&source, 4194304.0);
             try positions(&f, options);
             try grids(&f, options);
+            if (smooth) {
+                try crossings(&f, options);
+            }
         }
         let field = g::super_simplex(12.0);
         let progressive = field.warp_progressive(&source, 0.25, { octaves: 3 });

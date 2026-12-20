@@ -6,6 +6,8 @@ import std::memory;
 import kernel;
 @target::arch("x86_64")
 import cpu;
+@target::arch("x86_64")
+import std::arch::x86_64 as hw;
 const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4EB2F];
 
 @codegen::inline
@@ -13,7 +15,6 @@ fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
     let a = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
-    let zero = u32x4.splat(0);
     if (dim == 3) {
         let x = h.lanes_lt(u32x4.splat(0xAAAAAAAA)).select(d[0], d[1]);
         let y = h.lanes_lt(u32x4.splat(0x55555555)).select(d[1], d[2]);
@@ -22,10 +23,9 @@ fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
         *out = sx + sy;
         return;
     }
-    let skip = h >> 30;
-    let x = skip.lanes_eq(zero).select(d[1], d[0]);
-    let y = skip.lanes_le(u32x4.splat(1)).select(d[2], d[1]);
-    let z = skip.lanes_le(u32x4.splat(2)).select(d[3], d[2]);
+    let x = h.lanes_lt(u32x4.splat(0x40000000)).select(d[1], d[0]);
+    let y = h.lanes_lt(u32x4.splat(0x80000000)).select(d[2], d[1]);
+    let z = h.lanes_lt(u32x4.splat(0xc0000000)).select(d[3], d[2]);
     let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ ((h & 1) << 31));
     let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x4>(memory::bitcast<u32x4>(z) ^ ((h & 4) << 29));
@@ -119,39 +119,67 @@ fn simplex_body4<const D: usize>(
         local[i] = x - floor;
         let index = floor as i32x4; // Checked skewed floor within signed 32-bit range.
         key = key +% (memory::bitcast<u32x4>(index) *% PRIME[i]);
+        // Each axis starts behind every later axis. Transfer one
+        // count to the later axis when the earlier coordinate wins.
+        rank[i] = f32x4.splat((D - 1 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
-            rank[j] += before.select(zero, one);
+            rank[j] -= before.select(one, zero);
         }
     }
     var result = zero;
-    for (k in 0..D + 1) {
-        var total = zero;
-        for (i in 0..D) {
-            total += local[i];
-        }
-        let shift = total * inverse;
-        var d = local;
-        var weight = f32x4.splat(radius);
-        for (i in 0..D) {
-            d[i] -= shift;
-            weight -= d[i] * d[i];
-        }
-        let active = weight.lanes_gt(zero).select(weight, zero);
-        let sq = active * active;
-        var product = zero;
-        dot4(&key, &d, D, &mut product);
-        result += sq * sq * product;
-        if (k < D) {
-            for (i in 0..D) {
-                let next = rank[i].lanes_eq(f32x4.splat(k as f32));
-                local[i] -= next.select(one, zero);
-                key = key +% next.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
-            }
-        }
+    // Every prefix is relative to the same lattice origin. Each coordinate
+    // is reduced by one at most once. Preserve the accumulation order.
+    prefix4<D, 0>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix4<D, 1>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix4<D, 2>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix4<D, 3>(&key, &local, &rank, inverse, radius, &mut result);
+    if (D == 4) {
+        prefix4<D, 4>(&key, &local, &rank, inverse, radius, &mut result);
     }
     *out = result * gain;
+}
+
+@codegen::inline
+fn prefix4<
+    const D: usize,
+    const K: usize
+>(
+    base: &u32x4,
+    local: &f32x4[4],
+    rank: &f32x4[4],
+    inverse: f32,
+    radius: f32,
+    result: &mut f32x4
+) {
+    let zero = f32x4.splat(0.0);
+    let one = f32x4.splat(1.0);
+    var key = *base;
+    var d = *local;
+    var total = zero;
+    for (i in 0..D) {
+        if (K == D) {
+            d[i] -= one;
+            key = key +% PRIME[i];
+        } else if (K > 0) {
+            let take = rank[i].lanes_lt(f32x4.splat(K as f32));
+            d[i] -= take.select(one, zero);
+            key = key +% take.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
+        }
+        total += d[i];
+    }
+    let shift = total * inverse;
+    var weight = f32x4.splat(radius);
+    for (i in 0..D) {
+        d[i] -= shift;
+        weight -= d[i] * d[i];
+    }
+    let active = weight.lanes_gt(zero).select(weight, zero);
+    let sq = active * active;
+    var product = zero;
+    dot4(&key, &d, D, &mut product);
+    *result += sq * sq * product;
 }
 
 @target::arch("x86_64")
@@ -161,7 +189,6 @@ fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
     let a = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
-    let zero = u32x8.splat(0);
     if (dim == 3) {
         let x = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
         let y = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
@@ -170,10 +197,9 @@ fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
         *out = sx + sy;
         return;
     }
-    let skip = h >> 30;
-    let x = skip.lanes_eq(zero).select(d[1], d[0]);
-    let y = skip.lanes_le(u32x8.splat(1)).select(d[2], d[1]);
-    let z = skip.lanes_le(u32x8.splat(2)).select(d[3], d[2]);
+    let x = h.lanes_lt(u32x8.splat(0x40000000)).select(d[1], d[0]);
+    let y = h.lanes_lt(u32x8.splat(0x80000000)).select(d[2], d[1]);
+    let z = h.lanes_lt(u32x8.splat(0xc0000000)).select(d[3], d[2]);
     let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ ((h & 1) << 31));
     let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x8>(memory::bitcast<u32x8>(z) ^ ((h & 4) << 29));
@@ -187,7 +213,7 @@ pub(pkg) fn perlin8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
     var base = u32x8.splat(seed.cast_unsigned());
     var local: f32x8[4] = [f32x8.splat(0.0); 4];
     for (i in 0..4) {
-        let floor = pos[i].floor();
+        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
         local[i] = pos[i] - floor;
         var index = u32x8.splat(0);
         cpu::lattice8(&floor, &mut index);
@@ -270,44 +296,74 @@ fn simplex_body8<const D: usize>(
     var rank: f32x8[4] = [zero; 4];
     for (i in 0..D) {
         let x = pos[i] + skew * sum;
-        let floor = x.floor();
+        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
         local[i] = x - floor;
         var index = u32x8.splat(0);
         cpu::lattice8(&floor, &mut index);
         key = key +% (index *% PRIME[i]);
+        // Each axis starts behind every later axis. Transfer one
+        // count to the later axis when the earlier coordinate wins.
+        rank[i] = f32x8.splat((D - 1 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
-            rank[j] += before.select(zero, one);
+            rank[j] -= before.select(one, zero);
         }
     }
     var result = zero;
-    for (k in 0..D + 1) {
-        var total = zero;
-        for (i in 0..D) {
-            total += local[i];
-        }
-        let shift = total * inverse;
-        var d = local;
-        var weight = f32x8.splat(radius);
-        for (i in 0..D) {
-            d[i] -= shift;
-            weight -= d[i] * d[i];
-        }
-        let active = weight.lanes_gt(zero).select(weight, zero);
-        let sq = active * active;
-        var product = zero;
-        dot8(&key, &d, D, &mut product);
-        result += sq * sq * product;
-        if (k < D) {
-            for (i in 0..D) {
-                let next = rank[i].lanes_eq(f32x8.splat(k as f32));
-                local[i] -= next.select(one, zero);
-                key = key +% next.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
-            }
-        }
+    // Every prefix is relative to the same lattice origin. Each coordinate
+    // is reduced by one at most once. Preserve the accumulation order.
+    prefix8<D, 0>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix8<D, 1>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix8<D, 2>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix8<D, 3>(&key, &local, &rank, inverse, radius, &mut result);
+    if (D == 4) {
+        prefix8<D, 4>(&key, &local, &rank, inverse, radius, &mut result);
     }
     *out = result * gain;
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+@codegen::inline
+fn prefix8<
+    const D: usize,
+    const K: usize
+>(
+    base: &u32x8,
+    local: &f32x8[4],
+    rank: &f32x8[4],
+    inverse: f32,
+    radius: f32,
+    result: &mut f32x8
+) {
+    let zero = f32x8.splat(0.0);
+    let one = f32x8.splat(1.0);
+    var key = *base;
+    var d = *local;
+    var total = zero;
+    for (i in 0..D) {
+        if (K == D) {
+            d[i] -= one;
+            key = key +% PRIME[i];
+        } else if (K > 0) {
+            let take = rank[i].lanes_lt(f32x8.splat(K as f32));
+            d[i] -= take.select(one, zero);
+            key = key +% take.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
+        }
+        total += d[i];
+    }
+    let shift = total * inverse;
+    var weight = f32x8.splat(radius);
+    for (i in 0..D) {
+        d[i] -= shift;
+        weight -= d[i] * d[i];
+    }
+    let active = weight.lanes_gt(zero).select(weight, zero);
+    let sq = active * active;
+    var product = zero;
+    dot8(&key, &d, D, &mut product);
+    *result += sq * sq * product;
 }
 
 @target::arch("x86_64")
@@ -317,7 +373,6 @@ fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
     let a = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
-    let zero = u32x16.splat(0);
     if (dim == 3) {
         let x = h.lanes_lt(u32x16.splat(0xAAAAAAAA)).select(d[0], d[1]);
         let y = h.lanes_lt(u32x16.splat(0x55555555)).select(d[1], d[2]);
@@ -326,10 +381,9 @@ fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
         *out = sx + sy;
         return;
     }
-    let skip = h >> 30;
-    let x = skip.lanes_eq(zero).select(d[1], d[0]);
-    let y = skip.lanes_le(u32x16.splat(1)).select(d[2], d[1]);
-    let z = skip.lanes_le(u32x16.splat(2)).select(d[3], d[2]);
+    let x = h.lanes_lt(u32x16.splat(0x40000000)).select(d[1], d[0]);
+    let y = h.lanes_lt(u32x16.splat(0x80000000)).select(d[2], d[1]);
+    let z = h.lanes_lt(u32x16.splat(0xc0000000)).select(d[3], d[2]);
     let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ ((h & 1) << 31));
     let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x16>(memory::bitcast<u32x16>(z) ^ ((h & 4) << 29));
@@ -429,37 +483,67 @@ fn simplex_body16<const D: usize>(
         local[i] = x - floor;
         let index = floor as i32x16; // Checked skewed floor within signed 32-bit range.
         key = key +% (memory::bitcast<u32x16>(index) *% PRIME[i]);
+        // Each axis starts behind every later axis. Transfer one
+        // count to the later axis when the earlier coordinate wins.
+        rank[i] = f32x16.splat((D - 1 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
-            rank[j] += before.select(zero, one);
+            rank[j] -= before.select(one, zero);
         }
     }
     var result = zero;
-    for (k in 0..D + 1) {
-        var total = zero;
-        for (i in 0..D) {
-            total += local[i];
-        }
-        let shift = total * inverse;
-        var d = local;
-        var weight = f32x16.splat(radius);
-        for (i in 0..D) {
-            d[i] -= shift;
-            weight -= d[i] * d[i];
-        }
-        let active = weight.lanes_gt(zero).select(weight, zero);
-        let sq = active * active;
-        var product = zero;
-        dot16(&key, &d, D, &mut product);
-        result += sq * sq * product;
-        if (k < D) {
-            for (i in 0..D) {
-                let next = rank[i].lanes_eq(f32x16.splat(k as f32));
-                local[i] -= next.select(one, zero);
-                key = key +% next.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
-            }
-        }
+    // Every prefix is relative to the same lattice origin. Each coordinate
+    // is reduced by one at most once. Preserve the accumulation order.
+    prefix16<D, 0>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix16<D, 1>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix16<D, 2>(&key, &local, &rank, inverse, radius, &mut result);
+    prefix16<D, 3>(&key, &local, &rank, inverse, radius, &mut result);
+    if (D == 4) {
+        prefix16<D, 4>(&key, &local, &rank, inverse, radius, &mut result);
     }
     *out = result * gain;
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx512f")
+@codegen::inline
+fn prefix16<
+    const D: usize,
+    const K: usize
+>(
+    base: &u32x16,
+    local: &f32x16[4],
+    rank: &f32x16[4],
+    inverse: f32,
+    radius: f32,
+    result: &mut f32x16
+) {
+    let zero = f32x16.splat(0.0);
+    let one = f32x16.splat(1.0);
+    var key = *base;
+    var d = *local;
+    var total = zero;
+    for (i in 0..D) {
+        if (K == D) {
+            d[i] -= one;
+            key = key +% PRIME[i];
+        } else if (K > 0) {
+            let take = rank[i].lanes_lt(f32x16.splat(K as f32));
+            d[i] -= take.select(one, zero);
+            key = key +% take.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
+        }
+        total += d[i];
+    }
+    let shift = total * inverse;
+    var weight = f32x16.splat(radius);
+    for (i in 0..D) {
+        d[i] -= shift;
+        weight -= d[i] * d[i];
+    }
+    let active = weight.lanes_gt(zero).select(weight, zero);
+    let sq = active * active;
+    var product = zero;
+    dot16(&key, &d, D, &mut product);
+    *result += sq * sq * product;
 }
