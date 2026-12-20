@@ -1,0 +1,23 @@
+format_version = 3
+root = 'p_428a797c1d5e93bd3628e03b97ab1f7a'
+
+[[packages]]
+declaration = '22178d5763798b634dc799f7bc9673c8'
+id = 'p_428a797c1d5e93bd3628e03b97ab1f7a'
+name = 'showcase'
+path = '.'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+    grain = 'p_49d210f5713cd8f23585192d85d10277'
+
+[[packages]]
+declaration = '895ffcc183ac27283b213387de69668f'
+id = 'p_49d210f5713cd8f23585192d85d10277'
+name = 'grain'
+path = '../..'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]

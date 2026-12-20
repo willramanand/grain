@@ -4,41 +4,69 @@ import plan;
 pub import plan::{Description, Kind};
 import plan::Plan;
 import bulk;
+import codec;
+import std::collection::ArrayList;
 import domain;
 import recipe;
 pub import domain::{Axis, Backend, Options, Profile, Grid2, Grid3, Range, Error};
 pub import recipe::Fractal;
+
+/// An owned field expression. Preparing it snapshots all inputs, so the recipe can be reused.
 pub struct Noise {
     graph: recipe::Graph;
 }
+
+/// Gradient noise with quintic interpolation. The feature size is in input units per lattice cell.
 pub fn perlin(feature_size: f32): Noise {
     return { graph: recipe::perlin(feature_size) };
 }
+
+/// Simplex noise at the requested feature size. The reflected 3D variant has small jumps at rank boundaries.
 pub fn simplex(feature_size: f32): Noise {
     return { graph: recipe::simplex(feature_size) };
 }
+
+/// Sum Perlin octaves from low to high frequency, normalizing by total amplitude by default.
 pub fn fbm(feature_size: f32, settings: Fractal): Noise {
     return { graph: recipe::fbm(feature_size, settings) };
 }
+
+/// Apply one minus twice the absolute Perlin value before accumulating each octave.
 pub fn ridged(feature_size: f32, settings: Fractal): Noise {
     return { graph: recipe::ridged(feature_size, settings) };
 }
 
+/// Immutable 2D executable that borrows buffers only during a call.
 pub struct Field2 {
     plan: Plan;
 }
+
+/// Validate the graph and compile an independent 2D field.
+/// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Noise.prepare2(self: &Noise, options: Options): Field2 fails Error {
     let compiled = try plan::prepare(&self.graph, 2, options);
     return ok(Field2 { plan: move compiled });
 }
+
+/// Return the resolved backend, bounds and scratch requirements.
 pub fn Field2.describe(self: &Field2): Description => self.plan.info;
+
+/// Check a single input point and evaluate it with a signed 32-bit seed.
+/// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Field2.sample(self: &Field2, x: f32, y: f32, seed: i32): f32 fails Error {
     let limit = self.plan.info.input_limit;
     try domain::check_point(x, limit, 0);
     try domain::check_point(y, limit, 1);
-
     return ok(bulk::sample(&self.plan, x, y, 0.0, seed));
 }
+
+/// Fill exactly the indexed region, x fastest. Invalid calls leave the output unchanged.
+/// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates. No samples are written.
+/// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field2.fill_grid(
     self: &Field2,
     out: SliceMut<f32>,
@@ -48,6 +76,10 @@ pub fn Field2.fill_grid(
     let volume = Grid3 { x: grid.x, y: grid.y, z: { count: 1 } };
     return bulk::fill(&self.plan, out, volume, seed);
 }
+
+/// Validate equal-length coordinate arrays before writing any samples in input order.
+/// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
 pub fn Field2.fill_positions(
     self: &Field2,
     out: SliceMut<f32>,
@@ -58,14 +90,26 @@ pub fn Field2.fill_positions(
     return bulk::positions(&self.plan, out, xs, ys, xs, seed);
 }
 
+/// Immutable 3D executable that borrows buffers only during a call.
 pub struct Field3 {
     plan: Plan;
 }
+
+/// Validate the graph and compile an independent 3D field.
+/// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Noise.prepare3(self: &Noise, options: Options): Field3 fails Error {
     let compiled = try plan::prepare(&self.graph, 3, options);
     return ok(Field3 { plan: move compiled });
 }
+
+/// Return the resolved backend, bounds and scratch requirements.
 pub fn Field3.describe(self: &Field3): Description => self.plan.info;
+
+/// Check a single input point and evaluate it with a signed 32-bit seed.
+/// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Field3.sample(self: &Field3, x: f32, y: f32, z: f32, seed: i32): f32 fails Error {
     let limit = self.plan.info.input_limit;
     try domain::check_point(x, limit, 0);
@@ -73,15 +117,23 @@ pub fn Field3.sample(self: &Field3, x: f32, y: f32, z: f32, seed: i32): f32 fail
     try domain::check_point(z, limit, 2);
     return ok(bulk::sample(&self.plan, x, y, z, seed));
 }
+
+/// Fill exactly the indexed region, x fastest. Invalid calls leave the output unchanged.
+/// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates. No samples are written.
+/// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field3.fill_grid(
     self: &Field3,
     out: SliceMut<f32>,
     grid: Grid3,
     seed: i32
 ): Range? fails Error {
-
     return bulk::fill(&self.plan, out, grid, seed);
 }
+
+/// Validate equal-length coordinate arrays before writing any samples in input order.
+/// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
 pub fn Field3.fill_positions(
     self: &Field3,
     out: SliceMut<f32>,
@@ -92,24 +144,38 @@ pub fn Field3.fill_positions(
 ): Range? fails Error {
     return bulk::positions(&self.plan, out, xs, ys, zs, seed);
 }
+
+/// A field that returns a finite scalar everywhere in its validated domain.
 pub fn constant(value: f32): Noise {
     return { graph: recipe::constant(value) };
 }
+
+/// Add two fields evaluated at the same coordinates and seed.
 pub fn Noise.add(self: &Noise, other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .add) };
 }
+
+/// Multiply the values of two fields pointwise.
 pub fn Noise.mul(self: &Noise, other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .multiply) };
 }
+
+/// Choose the lower value at each coordinate.
 pub fn Noise.min(self: &Noise, other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .minimum) };
 }
+
+/// Choose the higher value at each coordinate.
 pub fn Noise.max(self: &Noise, other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .maximum) };
 }
+
+/// Limit output to the inclusive interval. Preparation rejects reversed bounds.
 pub fn Noise.clamp(self: &Noise, low: f32, high: f32): Noise {
     return { graph: recipe::unary(&self.graph, { op: .clamp, p: low, q: high }) };
 }
+
+/// Map the source interval to the destination interval with linear extrapolation.
 pub fn Noise.remap(self: &Noise, low: f32, high: f32, start: f32, end: f32): Noise {
     return {
         graph: recipe::unary(
@@ -118,12 +184,20 @@ pub fn Noise.remap(self: &Noise, low: f32, high: f32, start: f32, end: f32): Noi
         )
     };
 }
+
+/// Apply a uniform scale before per-axis offsets. Identity by default.
 pub struct Transform impl Copy {
+    /// Factor applied to every input axis.
     pub scale: f32 = 1.0;
+    /// Translation along x after scaling.
     pub x: f32 = 0.0;
+    /// Translation along y after scaling.
     pub y: f32 = 0.0;
+    /// Translation along z after scaling.
     pub z: f32 = 0.0;
 }
+
+/// Transform coordinates before evaluating this entire expression.
 pub fn Noise.transform(self: &Noise, t: Transform): Noise {
     return {
         graph: recipe::unary(
@@ -131,4 +205,126 @@ pub fn Noise.transform(self: &Noise, t: Transform): Noise {
             { op: .transform, p: t.scale, q: t.x, r: t.y, s: t.z }
         )
     };
+}
+
+/// Decoded graph with a fixed numerical profile and dimension. Store the seed separately.
+pub struct Recipe {
+    noise: Noise;
+    dimensions: usize;
+    profile: Profile;
+}
+
+/// Number of input axes required by the saved recipe.
+pub fn Recipe.dimension(self: &Recipe): usize => self.dimensions;
+
+/// Arithmetic profile stored in the recipe.
+pub fn Recipe.numerical_profile(self: &Recipe): Profile => self.profile;
+
+/// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
+/// @fails invalid_encoding,unsupported_revision The record is malformed or requires an unknown revision.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_dimension,size_overflow,length Reserved for other operations.
+pub fn decode(data: Slice<u8>): Recipe fails Error {
+    let saved = try codec::decode(data);
+    return ok(
+        Recipe {
+            dimensions: saved.dimensions,
+            profile: saved.profile,
+            noise: Noise { graph: move saved.graph }
+        }
+    );
+}
+
+/// Serialize the saved graph without backend-specific data.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+pub fn Recipe.encode(self: &Recipe): ArrayList<u8> fails Error {
+    return codec::encode(&self.noise.graph, self.dimensions, self.profile);
+}
+
+/// Save a 2D recipe with explicit arithmetic settings and revision.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+pub fn Noise.encode2(self: &Noise, profile: Profile): ArrayList<u8> fails Error {
+    return codec::encode(&self.graph, 2, profile);
+}
+
+/// Restore a 2D plan with the saved profile on the requested backend.
+/// @fails invalid_dimension The saved axes differ from the requested field.
+/// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,size_overflow,length Reserved for other operations.
+pub fn Recipe.prepare2(self: &Recipe, backend: Backend): Field2 fails Error {
+    if (self.dimensions != 2) {
+        return err(.invalid_dimension { expected: 2, actual: self.dimensions });
+    }
+    return self.noise.prepare2({ backend: backend, profile: self.profile });
+}
+
+/// Save a 3D recipe with explicit arithmetic settings and revision.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+pub fn Noise.encode3(self: &Noise, profile: Profile): ArrayList<u8> fails Error {
+    return codec::encode(&self.graph, 3, profile);
+}
+
+/// Restore a 3D plan with the saved profile on the requested backend.
+/// @fails invalid_dimension The saved axes differ from the requested field.
+/// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,size_overflow,length Reserved for other operations.
+pub fn Recipe.prepare3(self: &Recipe, backend: Backend): Field3 fails Error {
+    if (self.dimensions != 3) {
+        return err(.invalid_dimension { expected: 3, actual: self.dimensions });
+    }
+    return self.noise.prepare3({ backend: backend, profile: self.profile });
+}
+
+/// Sample a local grid index using the exact coordinate arithmetic of bulk fills.
+/// @fails invalid_axis Invalid spacing, offset or local index.
+/// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+pub fn Field2.sample_index(
+    self: &Field2,
+    grid: Grid2,
+    i: usize,
+    j: usize,
+    seed: i32
+): f32 fails Error {
+    try grid.x.validate(0, self.plan.info.input_limit);
+    if (i >= grid.x.count) {
+        return err(.invalid_axis { axis: 0 });
+    }
+    try grid.y.validate(1, self.plan.info.input_limit);
+    if (j >= grid.y.count) {
+        return err(.invalid_axis { axis: 1 });
+    }
+    return self.sample(grid.x.at(i), grid.y.at(j), seed);
+}
+
+/// Sample a local grid index using the exact coordinate arithmetic of bulk fills.
+/// @fails invalid_axis Invalid spacing, offset or local index.
+/// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+pub fn Field3.sample_index(
+    self: &Field3,
+    grid: Grid3,
+    i: usize,
+    j: usize,
+    k: usize,
+    seed: i32
+): f32 fails Error {
+    try grid.x.validate(0, self.plan.info.input_limit);
+    if (i >= grid.x.count) {
+        return err(.invalid_axis { axis: 0 });
+    }
+    try grid.y.validate(1, self.plan.info.input_limit);
+    if (j >= grid.y.count) {
+        return err(.invalid_axis { axis: 1 });
+    }
+    try grid.z.validate(2, self.plan.info.input_limit);
+    if (k >= grid.z.count) {
+        return err(.invalid_axis { axis: 2 });
+    }
+    return self.sample(grid.x.at(i), grid.y.at(j), grid.z.at(k), seed);
 }

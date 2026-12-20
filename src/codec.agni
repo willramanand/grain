@@ -1,0 +1,189 @@
+module codec;
+
+import std::math;
+import std::collection::ArrayList;
+import recipe::{Graph, Node, Op};
+import plan;
+import recipe;
+import domain::{Profile, Error};
+
+// Fixed little-endian words. Schema and numeric lineage evolve independently.
+const MAGIC: u32 = 0x4e415247;
+const HEADER: usize = 32;
+const RECORD: usize = 44;
+const OPS: Op[12] = [
+    .perlin,
+    .simplex,
+    .fbm,
+    .ridged,
+    .constant,
+    .add,
+    .multiply,
+    .minimum,
+    .maximum,
+    .clamp,
+    .remap,
+    .transform
+];
+
+fn put(out: &mut ArrayList<u8>, word: u32) {
+    let bytes = word.to_le_bytes();
+    out.extend_from_slice(&bytes);
+}
+
+fn read(data: Slice<u8>, at: usize): u32 {
+    return u32.from_le_bytes(
+        [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    );
+}
+
+fn index(value: usize): u32 {
+    return value as u32; // Checked descriptor counts and references never exceed 256.
+}
+
+fn tag(op: Op): u32 {
+    for (i in 0..OPS.len()) {
+        if (OPS[i] == op) {
+            return index(i + 1);
+        }
+    }
+    assert(false, "missing operation tag");
+    return 0;
+}
+
+/// Write explicit little-endian recipe words after validation.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+pub(pkg) fn encode(
+    g: &Graph,
+    dimensions: usize,
+    profile: Profile
+): ArrayList<u8> fails Error {
+    try plan::prepare(g, dimensions, { profile: profile, backend: .scalar });
+    let count = g.nodes.len();
+    var out = ArrayList<u8>.with_capacity(HEADER + RECORD * count);
+    put(&mut out, MAGIC);
+    put(&mut out, 1);
+    put(&mut out, 1);
+    put(&mut out, 1);
+    put(&mut out, index(dimensions));
+    put(
+        &mut out,
+        match profile {
+            .strict => 0,
+            .fast => 1,
+        }
+    );
+    put(&mut out, index(count));
+    put(&mut out, index(count));
+    for (node in g.nodes.as_slice()) {
+        put(&mut out, tag(node.op));
+        put(&mut out, index(node.a));
+        put(&mut out, index(node.b));
+        put(&mut out, node.p.to_bits());
+        put(&mut out, node.q.to_bits());
+        put(&mut out, node.r.to_bits());
+        put(&mut out, node.s.to_bits());
+        put(&mut out, node.fractal.octaves.cast_unsigned());
+        put(&mut out, node.fractal.gain.to_bits());
+        put(&mut out, node.fractal.lacunarity.to_bits());
+        var normalized: u32 = 0;
+        if (node.fractal.normalized) {
+            normalized = 1;
+        }
+        put(&mut out, normalized);
+    }
+    return ok(out);
+}
+
+/// Decoded portable state before construction of the public recipe.
+pub(pkg) struct Saved {
+    /// Validated graph, with no target-specific dispatch.
+    pub(pkg) graph: Graph;
+    /// Saved dimensionality.
+    pub(pkg) dimensions: usize;
+    /// Saved arithmetic policy.
+    pub(pkg) profile: Profile;
+}
+
+fn canonical(n: Node): bool {
+    if (
+        n.op != .fbm && n.op != .ridged &&
+            (n.fractal.octaves != 1 || n.fractal.gain != 0.5 || n.fractal.lacunarity != 2.0 ||
+                !n.fractal.normalized)
+    ) {
+        return false;
+    }
+    if (n.op == .transform || n.op == .remap) {
+        return true;
+    }
+    if (
+        n.r.to_bits() != 0 || n.s.to_bits() != 0 || (n.op != .clamp && n.q.to_bits() != 0)
+    ) {
+        return false;
+    }
+    return !recipe::binary(n.op) || n.p.to_bits() == 0;
+}
+
+/// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
+/// @fails invalid_encoding,unsupported_revision The record is malformed or requires an unknown revision.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_dimension,size_overflow,length Reserved for other operations.
+pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
+    if (data.len() < HEADER || read(data, 0) != MAGIC) {
+        return err(.invalid_encoding { offset: 0 });
+    }
+    for (i in 1..(4 as usize)) {
+        let revision = read(data, i * 4);
+        if (revision != 1) {
+            return err(.unsupported_revision { revision: revision });
+        }
+    }
+    let dimensions = read(data, 16) as usize;
+    let mode = read(data, 20);
+    if ((dimensions != 2 && dimensions != 3) || mode > 1) {
+        return err(.invalid_encoding { offset: 16 });
+    }
+    var profile = Profile.strict;
+    if (mode == 1) {
+        profile = .fast;
+    }
+    let count = read(data, 24) as usize;
+    if (
+        count == 0 || count > 256 || read(data, 28) != count ||
+            data.len() != HEADER + RECORD * count
+    ) {
+        return err(.invalid_encoding { offset: 24 });
+    }
+    var nodes = ArrayList<Node>.with_capacity(count);
+    for (i in 0..count) {
+        let at = HEADER + i * RECORD;
+        let code = read(data, at) as usize;
+        let normalized = read(data, at + 40);
+        if (code < 1 || code > OPS.len() || normalized > 1) {
+            return err(.invalid_encoding { offset: at });
+        }
+        let node = Node {
+            op: OPS[code - 1],
+            a: read(data, at + 4) as usize,
+            b: read(data, at + 8) as usize,
+            p: f32.from_bits(read(data, at + 12)),
+            q: f32.from_bits(read(data, at + 16)),
+            r: f32.from_bits(read(data, at + 20)),
+            s: f32.from_bits(read(data, at + 24)),
+            fractal: {
+                octaves: read(data, at + 28).cast_signed(),
+                gain: f32.from_bits(read(data, at + 32)),
+                lacunarity: f32.from_bits(read(data, at + 36)),
+                normalized: normalized == 1
+            }
+        };
+        if (!canonical(node)) {
+            return err(.invalid_encoding { offset: at });
+        }
+        nodes.push(node);
+    }
+    let graph = Graph { nodes: move nodes };
+    try plan::prepare(&graph, dimensions, { profile: profile, backend: .scalar });
+    return ok(Saved { graph: move graph, dimensions: dimensions, profile: profile });
+}

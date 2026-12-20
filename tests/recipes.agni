@@ -1,0 +1,92 @@
+module recipes;
+import grain as g;
+import std::math;
+import std::collection::ArrayList;
+
+fn rejected(data: Slice<u8>, code: i32) {
+    match g::decode(data) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == code);
+        },
+    }
+}
+
+fn corrupt(data: &mut ArrayList<u8>, offset: usize, byte: u8, code: i32) {
+    let saved = data[offset];
+    data[offset] = byte;
+    rejected(data.as_slice(), code);
+    data[offset] = saved;
+}
+
+fn checks(): void fails g::Error {
+    let a = g::simplex(64.25);
+    let b = g::ridged(
+        17.5,
+        { octaves: 3, gain: 0.375, lacunarity: 1.75, normalized: false }
+    );
+    let graph = a.mul(
+        &b
+    ).transform({ scale: 0.5, x: -1.25, z: 7.0 }).remap(-1.0, 1.0, 0.0, 2.0);
+    var data = try graph.encode3(.fast);
+    let saved = try g::decode(data.as_slice());
+    assert(saved.dimension() == 3 && saved.numerical_profile() == .fast);
+    let encoded = try saved.encode();
+    assert(data.len() == encoded.len());
+    for (i in 0..encoded.len()) {
+        assert(data[i] == encoded[i]);
+    }
+    let field = try saved.prepare3(.auto);
+    let direct = try graph.prepare3({ profile: .fast });
+    let n = try field.sample(-1.75, 0.5, 1.25, 1337);
+    let original = try direct.sample(-1.75, 0.5, 1.25, 1337);
+    assert(n.to_bits() == original.to_bits());
+    match saved.prepare2(.auto) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 11);
+        },
+    }
+    for (i in 0..data.len()) {
+        rejected(data.as_slice()[0..i], 9);
+    }
+    corrupt(&mut data, 0, 0, 9);
+    corrupt(&mut data, 4, 2, 10);
+    corrupt(&mut data, 8, 2, 10);
+    corrupt(&mut data, 12, 2, 10);
+    corrupt(&mut data, 16, 4, 9);
+    corrupt(&mut data, 20, 3, 9);
+    corrupt(&mut data, 25, 2, 9);
+    corrupt(&mut data, 28, 0, 9);
+    corrupt(&mut data, 32, 99, 9);
+    corrupt(&mut data, 36, 1, 7);
+    corrupt(&mut data, 36, 255, 7);
+    corrupt(&mut data, 72, 2, 9);
+    corrupt(&mut data, 60, 3, 9);
+    corrupt(&mut data, 32 + 44 * 3 + 8, 1, 7);
+    data.push(0);
+    rejected(data.as_slice(), 9);
+    var deep = g::perlin(1.0);
+    for (_i in 0..32) {
+        deep = deep.clamp(-1.0, 1.0);
+    }
+    match deep.prepare2({}) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 8);
+        },
+    }
+    return ok();
+}
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}

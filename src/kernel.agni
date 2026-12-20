@@ -2,19 +2,36 @@ module kernel;
 
 import std::math;
 
+/// Rounded coefficients prepared outside the evaluation loop.
 pub(pkg) struct Octaves impl Copy {
+    /// Active prefix length, one to sixteen.
     pub(pkg) count: i32;
+    /// Per-layer lattice scale factors.
     pub(pkg) scales: f32[16];
+    /// Weights in evaluation order.
     pub(pkg) amplitudes: f32[16];
+    /// Total weight, or one for raw sums.
     pub(pkg) divisor: f32;
+    /// Apply the absolute-value ridge operation before weighting.
     pub(pkg) ridged: bool;
 }
 
+/// Wrapping lattice increment along x.
 pub(pkg) const X_PRIME: u32 = 0x9E3779B1;
+
+/// Wrapping lattice increment along y.
 pub(pkg) const Y_PRIME: u32 = 0x85EBCA77;
+
+/// Wrapping lattice increment along z.
 pub(pkg) const Z_PRIME: u32 = 0xC2B2AE3D;
+
+/// Larger component magnitude of a 2D unit gradient.
 pub(pkg) const LONG: f32 = 0.9238795325112867;
+
+/// Smaller component magnitude of a 2D unit gradient.
 pub(pkg) const SHORT: f32 = 0.3826834323650898;
+
+/// Final multiplier for planar Perlin.
 pub(pkg) const GAIN2: f32 = 1.4142135623730951;
 
 fn mix(code: u32): u32 {
@@ -48,6 +65,7 @@ fn fade(t: f32): f32 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 
 fn blend(a: f32, b: f32, t: f32): f32 => a + t * (b - a);
 
+/// Evaluate 2D Perlin in lattice units.
 pub(pkg) fn perlin2(x: f32, y: f32, seed: i32): f32 {
     let i = x.floor();
     let j = y.floor();
@@ -65,9 +83,16 @@ pub(pkg) fn perlin2(x: f32, y: f32, seed: i32): f32 {
     return blend(a, b, fade(v)) * GAIN2 + 0.0;
 }
 
+/// Final multiplier for volumetric Perlin.
 pub(pkg) const GAIN3: f32 = 0.965;
+
+/// Classic simplex skew in two dimensions.
 pub(pkg) const SKEW2: f32 = 0.36602540378443865;
+
+/// Classic simplex inverse skew in two dimensions.
 pub(pkg) const UNSKEW2: f32 = 0.21132486540518713;
+
+/// Three-dimensional skew before reflected simplex ranking.
 pub(pkg) const SKEW3: f32 = 0.3333333333333333;
 
 fn cell3(i: i32, j: i32, k: i32, seed: i32): u32 {
@@ -105,6 +130,7 @@ fn plane(code: u32, x: f32, y: f32, z: f32, s: f32, t: f32): f32 {
     return blend(a, b, t);
 }
 
+/// Evaluate 3D Perlin in lattice units.
 pub(pkg) fn perlin3(x: f32, y: f32, z: f32, seed: i32): f32 {
     let i = x.floor();
     let j = y.floor();
@@ -129,6 +155,7 @@ fn corner2(code: u32, dx: f32, dy: f32): f32 {
     return square * square * dot2(code, x, y);
 }
 
+/// Evaluate 2D simplex in lattice units.
 pub(pkg) fn simplex2(x: f32, y: f32, seed: i32): f32 {
     let skew = (x + y) * SKEW2;
     let i = (x + skew).floor();
@@ -157,6 +184,7 @@ fn corner3(code: u32, dx: f32, dy: f32, dz: f32): f32 {
     return square * square * dot3(code, x, y, z);
 }
 
+/// Evaluate 3D simplex in lattice units.
 pub(pkg) fn simplex3(x: f32, y: f32, z: f32, seed: i32): f32 {
     let skew = (x + y + z) * SKEW3;
     let i = (x + skew).floor();
@@ -189,6 +217,7 @@ pub(pkg) fn simplex3(x: f32, y: f32, z: f32, seed: i32): f32 {
     return (a + b + c + d) * 32.0 + 0.0;
 }
 
+/// Evaluate 2D Perlin octaves in input units.
 pub(pkg) fn fractal2(o: &Octaves, x: f32, y: f32, seed: i32): f32 {
     var sum: f32 = 0.0;
     for (layer in 0..o.count) {
@@ -203,6 +232,7 @@ pub(pkg) fn fractal2(o: &Octaves, x: f32, y: f32, seed: i32): f32 {
     return sum / o.divisor + 0.0;
 }
 
+/// Evaluate 3D Perlin octaves in input units.
 pub(pkg) fn fractal3(o: &Octaves, x: f32, y: f32, z: f32, seed: i32): f32 {
     var sum: f32 = 0.0;
     for (layer in 0..o.count) {

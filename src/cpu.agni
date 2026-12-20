@@ -32,6 +32,7 @@ fn fade4(t: f32x4): f32x4 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 
 fn blend4(a: f32x4, b: f32x4, t: f32x4): f32x4 => a + t * (b - a);
 
+/// Evaluate 2D Perlin in lattice units for 4 points.
 pub(pkg) fn block4(x: f32x4, y: f32x4, seed: i32): f32x4 {
     let i = x.floor();
     let j = y.floor();
@@ -71,6 +72,7 @@ fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
     *out = *x * signed_x + *y * signed_y;
 }
 
+/// Evaluate 2D Perlin in lattice units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
     let i = x.floor();
@@ -116,6 +118,7 @@ fn plane4(base: u32x4, x: f32x4, y: f32x4, depth: f32x4, s: f32x4, t: f32x4): f3
     return lo + t * (hi - lo);
 }
 
+/// Evaluate 3D Perlin in lattice units for 4 points.
 pub(pkg) fn perlin3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     let i = x.floor();
     let u = x - i;
@@ -137,6 +140,7 @@ pub(pkg) fn perlin3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     return (lo + r * (hi - lo)) * kernel::GAIN3 + 0.0;
 }
 
+/// Evaluate 2D Perlin octaves in input units for 4 points.
 pub(pkg) fn fractal2x4(o: &kernel::Octaves, x: f32x4, y: f32x4, seed: i32): f32x4 {
     var sum = f32x4.splat(0.0);
     for (layer in 0..o.count) {
@@ -151,6 +155,7 @@ pub(pkg) fn fractal2x4(o: &kernel::Octaves, x: f32x4, y: f32x4, seed: i32): f32x
     return sum / o.divisor + 0.0;
 }
 
+/// Evaluate 3D Perlin octaves in input units for 4 points.
 pub(pkg) fn fractal3x4(
     o: &kernel::Octaves,
     x: f32x4,
@@ -181,6 +186,7 @@ fn corner2x4(code: u32x4, dx: f32x4, dy: f32x4): f32x4 {
     return square * square * ramp;
 }
 
+/// Evaluate 2D simplex in lattice units for 4 points.
 pub(pkg) fn simplex2x4(x: f32x4, y: f32x4, seed: i32): f32x4 {
     let skew = (x + y) * kernel::SKEW2;
     let i = (x + skew).floor();
@@ -217,6 +223,7 @@ fn corner3x4(code: u32x4, dx: f32x4, dy: f32x4, dz: f32x4): f32x4 {
     return square * square * ramp;
 }
 
+/// Evaluate 3D simplex in lattice units for 4 points.
 pub(pkg) fn simplex3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     let skew = (x + y + z) * kernel::SKEW3;
     let i = (x + skew).floor();
@@ -309,6 +316,7 @@ fn plane8(
     *out = lo + *t * (hi - lo);
 }
 
+/// Evaluate 3D Perlin in lattice units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
     let i = x.floor();
@@ -333,6 +341,7 @@ pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x
     *out = (lo + r * (hi - lo)) * kernel::GAIN3 + 0.0;
 }
 
+/// Evaluate 2D Perlin octaves in input units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn fractal2x8(
     o: &kernel::Octaves,
@@ -355,6 +364,7 @@ pub(pkg) fn fractal2x8(
     *out = sum / o.divisor + 0.0;
 }
 
+/// Evaluate 3D Perlin octaves in input units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn fractal3x8(
     o: &kernel::Octaves,
@@ -391,6 +401,7 @@ fn corner2x8(code: &u32x8, dx: &f32x8, dy: &f32x8, out: &mut f32x8) {
     *out = square * square * ramp;
 }
 
+/// Evaluate 2D simplex in lattice units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn simplex2x8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
     let skew = (*x + *y) * kernel::SKEW2;
@@ -439,6 +450,7 @@ fn corner3x8(code: &u32x8, dx: &f32x8, dy: &f32x8, dz: &f32x8, out: &mut f32x8) 
     *out = square * square * ramp;
 }
 
+/// Evaluate 3D simplex in lattice units for 8 points.
 @codegen::target_feature("avx2")
 pub(pkg) fn simplex3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
     let skew = (*x + *y + *z) * kernel::SKEW3;

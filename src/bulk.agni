@@ -10,6 +10,7 @@ import kernel;
 import cpu;
 import schedule;
 
+/// Evaluate a validated point using the scalar arithmetic contract.
 pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
     if (p.info.kind == .schedule) {
         return schedule::sample(p, x, y, z, seed);
@@ -39,6 +40,10 @@ pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
     return kernel::fractal3(&p.base, x, y, z, seed);
 }
 
+/// Preflight a volume and select its bulk backend once.
+/// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates. No samples are written.
+/// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub(pkg) fn fill(
     p: &Plan,
     out: SliceMut<f32>,
@@ -75,6 +80,9 @@ pub(pkg) fn fill(
     return ok(span);
 }
 
+/// Process coordinate arrays in order, retaining no borrowed storage.
+/// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
 pub(pkg) fn positions(
     p: &Plan,
     out: SliceMut<f32>,
@@ -115,7 +123,6 @@ pub(pkg) fn positions(
     return ok(span);
 }
 fn evaluate4(p: &Plan, x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
-
     let scale = p.base.scales[0];
     let u = x * scale;
     let v = y * scale;

@@ -1,0 +1,103 @@
+module bounds;
+
+import grain as g;
+import std::math;
+
+fn invalid(n: &g::Noise) {
+    match n.prepare3({}) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 1);
+        },
+    }
+}
+
+fn bad_grid(field: &g::Field2, x: g::Axis, code: i32) {
+    var out: f32[2] = [91.0; 2];
+    match field.fill_grid(&mut out, { x: x, y: { count: 1 } }, 0) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == code);
+        },
+    }
+    assert(out[0] == 91.0 && out[1] == 91.0);
+}
+
+fn checks(): void fails g::Error {
+    let nan = f32.from_bits(0x7fc00000);
+    let infinity = f32.from_bits(0x7f800000);
+    invalid(&g::perlin(0.0));
+    invalid(&g::simplex(nan));
+    invalid(&g::constant(infinity));
+    invalid(&g::fbm(1.0, { octaves: 17 }));
+    invalid(&g::ridged(1.0, { octaves: 0 }));
+    invalid(&g::fbm(1.0, { octaves: 1, gain: nan }));
+    invalid(&g::fbm(1.0, { octaves: 16, lacunarity: 4.125 }));
+    let n = g::fbm(128.0, { octaves: 4 });
+    let f = try n.prepare2({});
+    let v = try n.prepare3({});
+    bad_grid(&f, { count: 2, step: 0.0 }, 3);
+    bad_grid(&f, { count: 2, step: -0.25 }, 3);
+    bad_grid(&f, { count: 2, step: infinity }, 3);
+    bad_grid(&f, { count: 2, offset: nan }, 3);
+    bad_grid(&f, { count: 2, offset: 16777216.0 }, 4);
+    bad_grid(&f, { count: 2, origin: 9223372036854775807 }, 4);
+    bad_grid(&f, { count: 2, origin: -1048577 }, 4);
+    bad_grid(&f, { count: 2, origin: 1048576 }, 4);
+    bad_grid(&f, { count: 1 }, 6);
+    let huge = g::Axis { count: 2097153, origin: -1048576 };
+    var out: f32[2] = [99.0; 2];
+    match v.fill_grid(&mut out, { x: huge, y: huge, z: huge }, 0) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 5);
+        },
+    }
+    let empty = try v.fill_grid(out[0..0], { x: huge, y: { count: 0 }, z: huge }, 0);
+    assert(empty == null);
+    let xs: f32[2] = [1.0, 2.0];
+    let ys: f32[2] = [1.0, nan];
+    match f.fill_positions(&mut out, &xs, &ys, 0) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 4);
+        },
+    }
+    match v.fill_positions(&mut out, &xs, &xs, xs[0..1], 0) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(e.exit_code() == 6);
+        },
+    }
+    assert(out[0] == 99.0 && out[1] == 99.0);
+    let zero = try f.fill_positions(out[0..0], xs[0..0], xs[0..0], 1);
+    assert(zero == null);
+    let edge = g::Grid2 {
+        x: { origin: 1048576, count: 1, offset: 0.25 },
+        y: { origin: -1048576, count: 1, offset: -0.25 }
+    };
+    let single = try f.fill_grid(out[1..2], edge, -1729);
+    let expected = try f.sample_index(edge, 0, 0, -1729);
+    if let span = single {
+        assert(span.min == expected && span.max == expected && out[1] == expected);
+    } else {
+        assert(false);
+    }
+    return ok();
+}
+fn main(): i32 {
+    return match checks() {
+        ok() => 0,
+        err(e) => e.exit_code(),
+    };
+}

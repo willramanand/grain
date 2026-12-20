@@ -10,6 +10,7 @@ import kernel::Octaves;
 import recipe::{Graph, Node, Op};
 import domain::{Backend, Options, Profile, Error};
 
+/// Execution strategy chosen during preparation. A schedule handles general expressions.
 pub enum Kind impl Copy, ops::Eq {
     perlin,
     simplex,
@@ -18,27 +19,47 @@ pub enum Kind impl Copy, ops::Eq {
     schedule
 }
 
+/// Copyable diagnostic snapshot for a prepared field.
 pub struct Description impl Copy {
+    /// Numerical lineage, independent of the package version.
     pub revision: usize = 1;
+    /// Number of spatial axes.
     pub dimensions: usize;
+    /// Selected arithmetic contract.
     pub profile: Profile;
+    /// Resolved bulk implementation, including any automatic selection.
     pub backend: Backend;
+    /// SIMD width. Scalar schedules process groups of up to four independent points.
     pub lanes: usize;
+    /// Whether this plan needs AVX2 for its vector entry point.
     pub requires_avx2: bool;
+    /// Kernel family or graph evaluation strategy.
     pub kind: Kind;
+    /// Caller-provided scratch requirement in bytes, zero in this revision.
     pub workspace_bytes: usize = 0;
+    /// Required byte alignment for caller workspace.
     pub workspace_alignment: usize = 1;
+    /// Inclusive magnitude limit for each world coordinate before transforms.
     pub input_limit: f32;
+    /// Number of base noise evaluations per output after reuse.
     pub evaluations: usize;
+    /// Conservative upper bound on the absolute output value.
     pub output_bound: f32;
+    /// Peak simultaneous temporary slots used by the schedule, excluding the input.
     pub live_slots: usize = 0;
 }
 
+/// Immutable executable state. Specializations retain coefficients and discard the schedule.
 pub(pkg) struct Plan {
+    /// Validated metadata and backend selection.
     pub(pkg) info: Description;
+    /// Primary branch coefficients.
     pub(pkg) base: Octaves;
+    /// Ridged branch for a fused expression.
     pub(pkg) ridge: Octaves;
+    /// Inverse feature size for a fused signed mask.
     pub(pkg) mask: f32;
+    /// Topologically ordered operations with physical slot numbers.
     pub(pkg) steps: ArrayList<Step>;
 }
 
@@ -104,9 +125,13 @@ const UNIT: Octaves = Octaves {
     ridged: false
 };
 
+/// An instruction in a validated schedule.
 pub(pkg) struct Step impl Copy {
+    /// Operation with references rewritten to live slots.
     pub(pkg) node: Node;
+    /// Destination slot after the last read of either operand.
     pub(pkg) slot: usize;
+    /// Coefficients for a gradient leaf.
     pub(pkg) octaves: Octaves;
 }
 
@@ -144,7 +169,7 @@ fn validate_links(nodes: Slice<Node>): usize[257] fails Error {
         return err(.invalid_graph { node: nodes.len(), input: 0 });
     }
     for (i in 1..nodes.len()) {
-        if (last[i] == 0 && nodes[i - 1].op != .transform) {
+        if (last[i] == 0) {
             return err(.invalid_graph { node: i, input: 0 });
         }
     }
@@ -211,6 +236,10 @@ fn input_limit(steps: Slice<Step>, nodes: Slice<Node>): f32 fails Error {
     return ok(limits[0]);
 }
 
+/// Validate links and bounds, schedule last uses, and select a bulk entry.
+/// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
+/// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
+/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fails Error {
     let nodes = noise.nodes.as_slice();
     let last = try validate_links(nodes);
@@ -296,4 +325,15 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
     return ok(
         Plan { info: info, base: base, ridge: ridge, mask: mask, steps: move steps }
     );
+}
+
+/// Size of the schedule's local data array, excluding compiler spills and call frames.
+pub fn Description.scratch_bytes(self: &Description): usize {
+    if (self.live_slots == 0) {
+        return 0;
+    }
+    if (self.live_slots <= 8) {
+        return 9 * 4 * 12;
+    }
+    return 257 * 4 * 12;
 }

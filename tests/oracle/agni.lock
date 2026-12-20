@@ -1,0 +1,23 @@
+format_version = 3
+root = 'p_48f4032ab1f61ebc5898bb08b84a923f'
+
+[[packages]]
+declaration = '55641d9470d0616e2a63fdfcffc33d81'
+id = 'p_48f4032ab1f61ebc5898bb08b84a923f'
+name = 'grain-oracle'
+path = '.'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+    grain = 'p_49d210f5713cd8f23585192d85d10277'
+
+[[packages]]
+declaration = '895ffcc183ac27283b213387de69668f'
+id = 'p_49d210f5713cd8f23585192d85d10277'
+name = 'grain'
+path = '../..'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]

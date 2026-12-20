@@ -1,0 +1,217 @@
+module main;
+
+import grain as g;
+import std::io;
+import std::math;
+
+const BATCH: usize = 1547;
+
+fn read_axis(stream: &mut io::Stdin, axis: SliceMut<f32>) fails io::IoError {
+    var packet: u8[BATCH * 4] = [0; BATCH * 4];
+    try io::read_exact(stream, &mut packet);
+    for (i in 0..axis.len()) {
+        let j = i * 4;
+        axis[i] = f32.from_bits(
+            u32.from_le_bytes(
+                [packet[j], packet[j + 1], packet[j + 2], packet[j + 3]]
+            )
+        );
+    }
+    return ok();
+}
+
+fn write_axis(axis: Slice<f32>) fails io::IoError {
+    var packet: u8[BATCH * 4] = [0; BATCH * 4];
+    for (i in 0..axis.len()) {
+        let bytes = axis[i].to_bits().to_le_bytes();
+        for (j in 0..bytes.len()) {
+            packet[i * 4 + j] = bytes[j];
+        }
+    }
+    var output = io::stdout();
+    return io::write_all(&mut output, &packet);
+}
+
+enum Failure {
+    sampling wraps g::Error,
+    stream wraps io::IoError,
+    missing_range,
+}
+
+const GUARD: f32 = 131071.0;
+
+fn check_batch(buffer: Slice<f32>, span: g::Range?) fails Failure {
+    assert(buffer[0] == GUARD && buffer[BATCH + 1] == GUARD);
+    let values = buffer[1..BATCH + 1];
+    var lo = values[0];
+    var hi = values[0];
+    for (n in values) {
+        lo = lo.min(*n);
+        hi = hi.max(*n);
+    }
+    if let bounds = span {
+        assert(lo == bounds.min && hi == bounds.max);
+        return write_axis(values);
+    }
+    return err(.missing_range);
+}
+
+// The selector order is fixed by CASES in check.py.
+fn recipe_for(id: u8, size: f32): g::Noise {
+    if (id == 14 || id == 15) {
+        let leaf = g::perlin(size);
+        var total = g::perlin(size);
+        // Right nesting retains every left operand until the final leaf.
+        let branches: usize = if (id == 14) { 7 } else { 8 };
+        for (i in 0..branches) {
+            let shifted = leaf.transform(
+                { scale: -0.75, x: (i as f32) + 0.375, y: -1.0, z: 0.125 }
+            );
+            total = shifted.add(&total);
+        }
+        return total.clamp(-0.75, 0.5).remap(-1.0, 1.0, 0.0, 3.5);
+    }
+    let normalized = id < 8 || id == 12;
+    if (id == 12 || id == 13) {
+        let first = g::fbm(size, { octaves: 6, normalized: normalized });
+        let second = g::ridged(size * 0.25, { octaves: 5, normalized: normalized });
+        let mask = g::perlin(size * 0.5);
+        let product = second.mul(&mask);
+        return first.add(&product);
+    }
+    return match id {
+        0 | 1 => g::perlin(size),
+        2 | 3 => g::simplex(size),
+        4 | 8 => g::fbm(size, { octaves: 6, normalized: normalized }),
+        5 | 9 => g::fbm(size, { octaves: 4, normalized: normalized }),
+        _ => g::ridged(size, { octaves: 5, normalized: normalized }),
+    };
+}
+
+fn check_plan(info: g::Description, options: g::Options, dims: usize) {
+    assert(info.dimensions == dims && info.profile == options.profile);
+    assert(info.backend != .auto);
+    assert(options.backend == .auto || info.backend == options.backend);
+    assert(info.requires_avx2 == (info.backend == .avx2));
+    assert(info.workspace_bytes == 0);
+}
+
+fn round_trip(
+    noise: &g::Noise,
+    settings: g::Options,
+    dimension: usize
+): g::Recipe fails g::Error {
+    let bytes = if (dimension == 2) {
+        try noise.encode2(settings.profile)
+    } else {
+        try noise.encode3(settings.profile)
+    };
+    let saved = try g::decode(bytes.as_slice());
+    let restored = try saved.encode();
+    assert(bytes.len() == restored.len());
+    for (i in 0..bytes.len()) {
+        assert(bytes[i] == restored[i]);
+    }
+    return ok(saved);
+}
+
+fn run() fails Failure {
+    var input = io::stdin();
+    var word: u8[4] = [0; 4];
+    try io::read_exact(&mut input, &mut word);
+    let seed = i32.from_le_bytes(word);
+    try io::read_exact(&mut input, &mut word);
+    let size = f32.from_bits(u32.from_le_bytes(word));
+    try io::read_exact(&mut input, &mut word);
+    let backend: g::Backend = match word[0] {
+        0 => .scalar,
+        1 => .portable4,
+        2 => .avx2,
+        _ => .auto,
+    };
+    let profile: g::Profile = if (word[1] == 0) { .strict } else { .fast };
+    var xs: f32[BATCH] = [0.0; BATCH];
+    var ys: f32[BATCH] = [0.0; BATCH];
+    var zs: f32[BATCH] = [0.0; BATCH];
+    try read_axis(&mut input, &mut xs);
+    try read_axis(&mut input, &mut ys);
+    try read_axis(&mut input, &mut zs);
+    var result: f32[BATCH] = [GUARD; BATCH];
+    var positions: f32[BATCH + 2] = [GUARD; BATCH + 2];
+    var tile: f32[BATCH + 2] = [GUARD; BATCH + 2];
+    let recipe = recipe_for(word[2], size);
+    let options = g::Options { backend: backend, profile: profile };
+    let x = g::Axis { origin: -13, count: 17, step: 0.625, offset: -0.125 };
+    var y = g::Axis { origin: -6, count: 91, step: 0.25, offset: 0.75 };
+    if (word[3] == 3) {
+        y.count = 13;
+        let volume = try recipe.prepare3(options);
+        check_plan(volume.describe(), options, 3);
+        if (word[2] == 15) {
+            let info = volume.describe();
+            assert(info.kind == .schedule && info.evaluations == 9);
+            assert(info.live_slots == 9 && info.scratch_bytes() == 12336);
+        }
+        let saved = try round_trip(&recipe, options, 3);
+        let replay = try saved.prepare3(backend);
+        check_plan(replay.describe(), options, 3);
+        for (i in 0..BATCH) {
+            result[i] = try volume.sample(xs[i], ys[i], zs[i], seed);
+        }
+        try write_axis(&result);
+        let probes = try replay.fill_positions(
+            positions[1..BATCH + 1],
+            &xs,
+            &ys,
+            &zs,
+            seed
+        );
+        try check_batch(&positions, probes);
+        let z = g::Axis { origin: -8, count: 7, step: 1.25, offset: 0.25 };
+        let span = try volume.fill_grid(
+            tile[1..BATCH + 1],
+            { x: x, y: y, z: z },
+            seed
+        );
+        return check_batch(&tile, span);
+    }
+    let field = try recipe.prepare2(options);
+    check_plan(field.describe(), options, 2);
+    if (word[2] == 12 || word[2] == 13) {
+        assert(field.describe().kind == .fused && field.describe().evaluations == 12);
+    }
+    if (word[2] == 14) {
+        let info = field.describe();
+        assert(info.kind == .schedule && info.evaluations == 8);
+        assert(info.live_slots == 8 && info.scratch_bytes() == 432);
+    }
+    let saved = try round_trip(&recipe, options, 2);
+    let replay = try saved.prepare2(backend);
+    check_plan(replay.describe(), options, 2);
+    for (i in 0..BATCH) {
+        result[i] = try field.sample(xs[i], ys[i], seed);
+    }
+    try write_axis(&result);
+    let probes = try replay.fill_positions(positions[1..BATCH + 1], &xs, &ys, seed);
+    try check_batch(&positions, probes);
+    let span = try field.fill_grid(tile[1..BATCH + 1], { x: x, y: y }, seed);
+    return check_batch(&tile, span);
+}
+
+fn main(): i32 {
+    for (_seed in 0..7) {
+        match run() {
+            ok() => {},
+            err(.sampling { cause }) => {
+                return cause.exit_code();
+            },
+            err(.stream { cause: _ }) => {
+                return 100;
+            },
+            err(.missing_range) => {
+                return 101;
+            },
+        }
+    }
+    return 0;
+}

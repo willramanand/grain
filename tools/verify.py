@@ -1,0 +1,108 @@
+"""Verify production, tests, public consumers and recorded replay on the Windows pin."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / ".work"
+AGNI = WORK / "pin/bin/agni.exe"
+DIGEST = "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63"
+PIN = WORK / "pin/share/agni/stdlib"
+TILE = "12f1f582eb689d4b897b121e5ba768a2b48826de6bd296348f0585dd96b9a829"
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def stdlib_digest():
+    files = sorted(p for p in PIN.rglob("*") if p.is_file())
+    lines = [f"{sha(p)}  {p.relative_to(PIN).as_posix()}\n" for p in files]
+    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+
+def run(*args, cwd=ROOT, mask=False):
+    env = os.environ.copy()
+    if mask:
+        env["AGNI_CPU_FEATURES"] = "-avx2,-fma"
+    p = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True)
+    if p.returncode or "warning W" in p.stderr or "advisory " in p.stderr:
+        raise RuntimeError(f"{cwd} {args}\n{p.returncode}\n{p.stdout}\n{p.stderr}")
+    return p.stdout.strip()
+
+
+def check_diagnostics(report):
+    if report.get("diagnostics") or report.get("exit_code", 0):
+        raise RuntimeError(report)
+    if report.get("compiler_report_json"):
+        check_diagnostics(json.loads(report["compiler_report_json"]))
+    for test in report.get("tests", []):
+        check_diagnostics(test)
+
+
+def verify_package(root):
+    policy = (root / "agni-lint.toml").read_text().strip()
+    if policy != 'profile = "strict"':
+        raise RuntimeError(f"Expected strict policy at {root}")
+    run(AGNI, "fmt", "--check", cwd=root)
+    for command in (["check"], ["lint", "--test", "--deny-warnings"]):
+        check_diagnostics(json.loads(run(AGNI, *command, "--format", "json",
+                                         "--locked", "--offline", cwd=root)))
+    print(root.relative_to(ROOT), "strict format, check and lint passed", flush=True)
+
+
+def verify_examples(profile, release):
+    run(AGNI, "run", "--locked", "--offline", *release, cwd=ROOT / "examples/basic")
+    showcase = ROOT / "examples/showcase"
+    run(AGNI, "build", "--locked", "--offline", *release, cwd=showcase)
+    exe = showcase / ".agni/build" / profile / "showcase.exe"
+    with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+        folder = Path(tmp)
+        print(run(exe, cwd=folder))
+        if sha(folder / "tile.f32") != TILE:
+            raise RuntimeError("Replay diverged from the frozen tile digest")
+        for reference in (ROOT / "fixtures/replay").glob("tile.*"):
+            if reference.read_bytes() != (folder / reference.name).read_bytes():
+                raise RuntimeError(f"Replay fixture changed: {reference}")
+        print(run(exe, "replay", cwd=folder, mask=True))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--oracle", action="store_true", help="also run full AVX2 host matrix using NumPy")
+    args = parser.parse_args()
+    if sha(AGNI) != DIGEST or stdlib_digest() != "eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9":
+        raise RuntimeError("Unexpected compiler or standard library. See tools/pin.ps1")
+    print(run(AGNI, "--version"), stdlib_digest())
+    json.loads(run(AGNI, "capabilities", "--format", "json"))
+    packages = [ROOT]
+    for name in ("examples", "tests", "probes", "bench"):
+        packages.extend(sorted(p.parent for p in (ROOT / name).glob("*/agni.toml")))
+    for package in packages:
+        verify_package(package)
+    check_diagnostics(json.loads(run(AGNI, "check", "--doc-check", "--deny-warnings", "--format", "json")))
+    run(AGNI, "doc", "--out", WORK / "api")
+    run(AGNI, "fmt", "--check", ROOT / "probes/simd")
+    run(AGNI, "check", ROOT / "probes/simd/arithmetic.agni", "--lint", "--deny-warnings")
+    for profile, release in (("dev", []), ("release", ["--release"])):
+        print(profile, run(AGNI, "test", "--locked", "--offline", *release), flush=True)
+        print("masked", run(AGNI, "test", "--locked", "--offline", *release, mask=True))
+        verify_examples(profile, release)
+        if args.oracle:
+            oracle = ROOT / "tests/oracle"
+            run(AGNI, "build", "--offline", "--locked", *release, cwd=oracle)
+            binary = oracle / ".agni/build" / profile / "grain-oracle.exe"
+            results = run(sys.executable, oracle / "check.py", binary, "--backend", "scalar",
+                          "--backend", "portable4", "--backend", "avx2", "--backend", "auto")
+            print(f"{profile} oracle passed, {len(results.splitlines())} rows")
+    print(run(sys.executable, "-m", "unittest", "test_score", cwd=ROOT / "bench/Grain-Benchmark-Kit"))
+    print("Verification passed")
+
+
+if __name__ == "__main__":
+    main()

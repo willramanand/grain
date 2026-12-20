@@ -4,13 +4,19 @@ import std::ops;
 import std::math;
 import std::collection::ArrayList;
 
+/// Perlin octave settings. Preparation validates the complete sequence of scales.
 pub struct Fractal impl Copy {
+    /// Number of evaluations, from one through sixteen.
     pub octaves: i32;
+    /// Amplitude multiplier per octave, in the closed interval from zero to one.
     pub gain: f32 = 0.5;
+    /// Frequency multiplier per octave, from one through four.
     pub lacunarity: f32 = 2.0;
+    /// Divide by total amplitude. Disable explicitly for a raw sum.
     pub normalized: bool = true;
 }
 
+/// Typed operation categories in the portable graph.
 pub(pkg) enum Op impl Copy, ops::Eq {
     perlin,
     simplex,
@@ -27,18 +33,30 @@ pub(pkg) enum Op impl Copy, ops::Eq {
 }
 
 // One-based references. Zero means the original domain or an absent operand.
+
+/// One instruction with one-based references to earlier nodes.
 pub(pkg) struct Node impl Copy {
+    /// Operation defining the meanings of both inputs and the parameter words.
     pub(pkg) op: Op;
+    /// First input, or zero for the original coordinate domain.
     pub(pkg) a: usize = 0;
+    /// Second input for binary combinations, otherwise zero.
     pub(pkg) b: usize = 0;
+    /// Feature size, constant, lower endpoint or transform scale.
     pub(pkg) p: f32 = 0.0;
+    /// Upper endpoint or x offset.
     pub(pkg) q: f32 = 0.0;
+    /// Destination start or y offset.
     pub(pkg) r: f32 = 0.0;
+    /// Destination end or z offset.
     pub(pkg) s: f32 = 0.0;
+    /// Octave policy of a fractal leaf.
     pub(pkg) fractal: Fractal = Fractal { octaves: 1 };
 }
 
-pub struct Graph {
+/// Owned recipe storage in dependency order.
+pub(pkg) struct Graph {
+    /// Nodes ending at the single result.
     pub(pkg) nodes: ArrayList<Node>;
 }
 
@@ -48,24 +66,35 @@ fn single(node: Node): Graph {
     return { nodes: move nodes };
 }
 
-pub fn perlin(feature_size: f32): Graph {
+/// Gradient noise with quintic interpolation. The feature size is in input units per lattice cell.
+pub(pkg) fn perlin(feature_size: f32): Graph {
     return single({ op: .perlin, p: feature_size });
 }
-pub fn simplex(feature_size: f32): Graph {
+
+/// Simplex noise at the requested feature size. The reflected 3D variant has small jumps at rank boundaries.
+pub(pkg) fn simplex(feature_size: f32): Graph {
     return single({ op: .simplex, p: feature_size });
 }
-pub fn fbm(feature_size: f32, settings: Fractal): Graph {
+
+/// Sum Perlin octaves from low to high frequency, normalizing by total amplitude by default.
+pub(pkg) fn fbm(feature_size: f32, settings: Fractal): Graph {
     return single({ op: .fbm, p: feature_size, fractal: settings });
 }
-pub fn ridged(feature_size: f32, settings: Fractal): Graph {
+
+/// Apply one minus twice the absolute Perlin value before accumulating each octave.
+pub(pkg) fn ridged(feature_size: f32, settings: Fractal): Graph {
     return single({ op: .ridged, p: feature_size, fractal: settings });
 }
 
+/// A field that returns a finite scalar everywhere in its validated domain.
 pub(pkg) fn constant(value: f32): Graph {
     return single({ op: .constant, p: value });
 }
 
+/// Identify operations that consume coordinates to produce gradient noise.
 pub(pkg) fn is_leaf(op: Op): bool => op == .perlin || op == .simplex || op == .fbm || op == .ridged;
+
+/// Identify operations with two scalar inputs.
 pub(pkg) fn binary(op: Op): bool => op == .add || op == .multiply || op == .minimum ||
     op == .maximum;
 
@@ -115,6 +144,7 @@ fn append_graph(nodes: &mut ArrayList<Node>, source: &Graph, domain: usize): usi
     return ids[source.nodes.len()];
 }
 
+/// Merge two dependency graphs and share identical operations in the same domain.
 pub(pkg) fn join(lhs: &Graph, rhs: &Graph, op: Op): Graph {
     var nodes = ArrayList<Node>.with_capacity(lhs.nodes.len() + rhs.nodes.len() + 1);
     let a = append_graph(&mut nodes, lhs, 0);
@@ -125,11 +155,25 @@ pub(pkg) fn join(lhs: &Graph, rhs: &Graph, op: Op): Graph {
     return { nodes: move nodes };
 }
 
+/// Prepend a coordinate transform or append a value operation.
 pub(pkg) fn unary(source: &Graph, var n: Node): Graph {
     var nodes = ArrayList<Node>.with_capacity(source.nodes.len() + 1);
     if (n.op == .transform) {
-        nodes.push(n);
-        append_graph(&mut nodes, source, 1);
+        // A coordinate-independent expression has no input to transform.
+        var used = false;
+        for (item in source.nodes.as_slice()) {
+            if (is_leaf(item.op)) {
+                used = true;
+                break;
+            }
+        }
+        if (
+            used || !n.p.is_finite() || !n.q.is_finite() || !n.r.is_finite() || !n.s.is_finite()
+        ) {
+            nodes.push(n);
+        }
+        let domain = nodes.len();
+        append_graph(&mut nodes, source, domain);
     } else {
         n.a = append_graph(&mut nodes, source, 0);
         if (nodes.len() <= 256) {

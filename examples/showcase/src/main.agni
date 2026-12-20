@@ -1,0 +1,287 @@
+module main;
+
+import grain as g;
+import std::collection::ArrayList;
+import std::env;
+import std::fs;
+import std::io;
+import std::math;
+import std::option;
+import std::time::Instant;
+
+enum Failure {
+    sampling wraps g::Error,
+    file wraps io::IoError,
+    mismatch
+}
+
+fn bytes(samples: Slice<f32>): ArrayList<u8> {
+    var raw = ArrayList<u8>.with_capacity(samples.len() * 4);
+    for (n in samples) {
+        let word = n.to_bits().to_le_bytes();
+        raw.extend_from_slice(&word);
+    }
+    return raw;
+}
+
+fn tile_grid(x: i32, y: i32): g::Grid2 {
+    return {
+        x: { origin: x, count: 257, offset: 0.75 },
+        y: { origin: y, count: 129, offset: 0.5 }
+    };
+}
+
+fn tiles() fails Failure {
+    let hills = g::fbm(46.0, { octaves: 6 });
+    let field = try hills.prepare2({});
+    let grid = tile_grid(-128, -64);
+    let seed: i32 = 1337;
+    var all = ArrayList<f32>.new();
+    all.resize(257 * 129, 0.0);
+    try field.fill_grid(all.as_mut_slice(), grid, seed);
+    var tile: f32[33 * 33] = [0.0; 33 * 33];
+    var differences: usize = 0;
+    for (t in 0..32) {
+        // The odd multiplier visits each tile once, in a non-raster order.
+        let k = (t * 13 + 7) % 32;
+        let col = k % 8;
+        let row = k / 8;
+        var patch = grid;
+        patch.x.origin += 32 * col;
+        patch.y.origin += 32 * row;
+        patch.x.count = 33;
+        patch.y.count = 33;
+        try field.fill_grid(&mut tile, patch, seed);
+        for (j in 0..33) {
+            for (i in 0..33) {
+                let x = col * 32 + i;
+                let y = row * 32 + j;
+                let expected = all[(y * 257 + x) as usize]; // Checked nonnegative raster index.
+                let actual = tile[(j * 33 + i) as usize]; // Checked nonnegative tile index.
+                if (expected.to_bits() != actual.to_bits()) {
+                    if (differences == 0) {
+                        try io::println(
+                            $"first disagreement x={x} y={y} expected={expected} actual={actual}"
+                        );
+                    }
+                    differences += 1;
+                }
+            }
+        }
+    }
+    try io::println($"tiles 32, overlapping comparisons 34848, disagreements {differences}");
+    if (differences != 0) {
+        return err(.mismatch);
+    }
+    let raw = bytes(all.as_slice());
+    try fs::write_file("tile.f32", raw.as_slice());
+    var image = ArrayList<u8>.with_capacity(all.len() + 16);
+    image.extend_from_slice("P5\n257 129\n255\n".bytes());
+    for (n in all.as_slice()) {
+        let gray = ((*n + 1.0) * 127.5).min(255.0).max(0.0);
+        image.push(gray as u8); // Clamped to the display range before truncation.
+    }
+    try fs::write_file("tile.pgm", image.as_slice());
+    let recipe = try hills.encode2(.strict);
+    try fs::write_file("tile.grain", recipe.as_slice());
+    var binding = ArrayList<u8>.new();
+    let words: i32[3] = [seed, -128, -64];
+    for (value in words) {
+        let word = value.cast_unsigned().to_le_bytes();
+        binding.extend_from_slice(&word);
+    }
+    try fs::write_file("tile.binding", binding.as_slice());
+    return ok();
+}
+
+fn word(data: Slice<u8>, i: usize): i32 {
+    return u32.from_le_bytes(
+        [data[i], data[i + 1], data[i + 2], data[i + 3]]
+    ).cast_signed();
+}
+
+fn replay() fails Failure {
+    var input = try fs::read_file("tile.grain");
+    let binding = try fs::read_file("tile.binding");
+    let options = binding.as_slice();
+    if (options.len() != 12) {
+        return err(.mismatch);
+    }
+    let expected = try fs::read_file("tile.f32");
+    let recipe = try g::decode(input.as_slice());
+    let field = try recipe.prepare2(.scalar);
+    let grid = tile_grid(word(options, 4), word(options, 8));
+    var all = ArrayList<f32>.new();
+    all.resize(257 * 129, 0.0);
+    try field.fill_grid(all.as_mut_slice(), grid, word(options, 0));
+    let actual = bytes(all.as_slice());
+    if (actual.len() != expected.len()) {
+        return err(.mismatch);
+    }
+    for (i in 0..actual.len()) {
+        if (actual[i] != expected[i]) {
+            return err(.mismatch);
+        }
+    }
+    input[8] = 2;
+    match g::decode(input.as_slice()) {
+        err(.unsupported_revision { revision }) => {
+            try io::println(
+                $"replayed 33153 samples exactly, rejected generator revision {revision}"
+            );
+        },
+        err(e) => {
+            return err(.sampling { cause: e });
+        },
+        ok(_) => {
+            return err(.mismatch);
+        },
+    }
+    return ok();
+}
+
+fn density() fails Failure {
+    let noise = g::fbm(128.0, { octaves: 4 });
+    let field = try noise.prepare3({});
+    let fast = try noise.prepare3({ profile: .fast });
+    let grid = g::Grid3 {
+        x: { origin: -8, count: 16 },
+        y: { origin: 67, count: 16 },
+        z: { origin: -256, count: 512 }
+    };
+    var whole = ArrayList<f32>.new();
+    whole.resize(16 * 16 * 512, 0.0);
+    try field.fill_grid(whole.as_mut_slice(), grid, -1729);
+    var slab: f32[16 * 16 * 17] = [0.0; 16 * 16 * 17];
+    var preview: f32[16 * 16 * 17] = [0.0; 16 * 16 * 17];
+    var changed: usize = 0;
+    var boundary: usize = 0;
+    var classified: usize = 0;
+    let threshold: f32 = 0.0;
+    for (t in 0..32) {
+        var patch = grid;
+        patch.z.origin += 16 * (31 - t);
+        patch.z.count = 17;
+        if (t == 0) {
+            patch.z.count = 16;
+        }
+        let count = patch.z.count * 256;
+        try field.fill_grid(slab[0..count], patch, -1729);
+        try fast.fill_grid(preview[0..count], patch, -1729);
+        for (i in 0..count) {
+            let start = ((31 - t) * 4096) as usize; // Checked nonnegative slab offset.
+            if (whole[start + i].to_bits() != slab[i].to_bits()) {
+                return err(.mismatch);
+            }
+            if (i < 4096) {
+                if (slab[i] >= threshold) {
+                    classified += 1;
+                }
+                if ((slab[i] >= threshold) != (preview[i] >= threshold)) {
+                    changed += 1;
+                }
+                if ((preview[i] - threshold).abs() <= 0.00004) {
+                    let exact = try field.sample_index(
+                        patch,
+                        i % 16,
+                        (i / 16) % 16,
+                        i / 256,
+                        -1729
+                    );
+                    assert(exact.to_bits() == slab[i].to_bits());
+                    boundary += 1;
+                }
+            }
+        }
+    }
+    try io::println(
+        $"density 131072 samples, at or above zero {classified}, sign changes {changed}, boundary rechecks {boundary}"
+    );
+    return ok();
+}
+
+fn buffer(): ArrayList<f32> {
+    var data = ArrayList<f32>.new();
+    data.resize(512 * 512, 0.0);
+    return data;
+}
+
+fn fused() fails Failure {
+    let a = g::fbm(256.0, { octaves: 6, normalized: false });
+    let b = g::ridged(64.0, { octaves: 5, normalized: false });
+    let c = g::perlin(128.0);
+    let bc = b.mul(&c);
+    let terrain = a.add(&bc);
+    let fast = g::Options { profile: .fast };
+    let first = try a.prepare2(fast);
+    let second = try b.prepare2(fast);
+    let third = try c.prepare2(fast);
+    let scalar = try terrain.prepare2({ profile: .fast, backend: .scalar });
+    let plan = try terrain.prepare2(fast);
+    assert(plan.describe().kind == .fused);
+    let grid = g::Grid2 {
+        x: { origin: -322, count: 512, offset: 0.75 },
+        y: { origin: 67, count: 512, offset: 0.5 }
+    };
+    var baseline = buffer();
+    var output = buffer();
+    var left = buffer();
+    var middle = buffer();
+    var right = buffer();
+    let seed: i32 = 1337;
+    let timer = Instant.now();
+    try scalar.fill_grid(baseline.as_mut_slice(), grid, seed);
+    let scalar_ns = timer.elapsed().as_nanos().expect("elapsed nanoseconds");
+    let warm = Instant.now();
+    let result = try plan.fill_grid(output.as_mut_slice(), grid, seed);
+    let fused_ns = warm.elapsed().as_nanos().expect("elapsed nanoseconds");
+    let span = result.expect("nonempty tile");
+    let materialized = Instant.now();
+    try first.fill_grid(left.as_mut_slice(), grid, seed);
+    try second.fill_grid(middle.as_mut_slice(), grid, seed);
+    try third.fill_grid(right.as_mut_slice(), grid, seed);
+    var lo: f32 = 3.4028234e38;
+    var hi: f32 = -3.4028234e38;
+    for (i in 0..left.len()) {
+        let value = left[i] + middle[i] * right[i] + 0.0;
+        left[i] = value;
+        lo = lo.min(value);
+        hi = hi.max(value);
+    }
+    let split_ns = materialized.elapsed().as_nanos().expect("elapsed nanoseconds");
+    assert(lo == span.min && hi == span.max);
+    for (i in 0..output.len()) {
+        if (
+            output[i].to_bits() != baseline[i].to_bits() ||
+                output[i].to_bits() != left[i].to_bits()
+        ) {
+            return err(.mismatch);
+        }
+    }
+    try io::println(
+        $"B2 262144 samples, range {lo}..{hi}, scalar {scalar_ns} ns, fused {fused_ns} ns, materialized {split_ns} ns"
+    );
+    try io::println(
+        "B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes"
+    );
+    return ok();
+}
+
+fn showcase() fails Failure {
+    let args = env::args();
+    if (args.len() == 2 && args[1].to_string_lossy().view() == "replay") {
+        return replay();
+    }
+    try tiles();
+    try density();
+    return fused();
+}
+
+fn main(): i32 {
+    return match showcase() {
+        ok() => 0,
+        err(.sampling { cause }) => cause.exit_code(),
+        err(.file { cause: _ }) => 50,
+        err(.mismatch) => 51,
+    };
+}

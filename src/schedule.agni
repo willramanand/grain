@@ -13,7 +13,6 @@ struct Cell {
 }
 const ZERO: Cell = Cell { x: 0.0, y: 0.0, z: 0.0 };
 type Block = Cell[4];
-type Scratch = Block[257];
 
 fn scalar(value: f32): Cell {
     return { x: value + 0.0, y: 0.0, z: 0.0 };
@@ -41,7 +40,7 @@ fn combine(n: Node, a: Cell, b: f32): Cell {
 }
 
 // Dispatch over a small group. Copy operands before overwriting a dead slot.
-fn execute(p: &Plan, work: &mut Scratch, count: usize, seed: i32): usize {
+fn execute(p: &Plan, work: SliceMut<Block>, count: usize, seed: i32): usize {
     let volume = p.info.dimensions == 3;
     var result: usize = 0;
     for (step in p.steps.as_slice()) {
@@ -89,8 +88,16 @@ fn execute(p: &Plan, work: &mut Scratch, count: usize, seed: i32): usize {
     return result;
 }
 
+/// Evaluate a validated point using the scalar arithmetic contract.
 pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
-    var work: Scratch = [[ZERO; 4]; 257];
+    if (p.info.live_slots <= 8) {
+        return sample_batch<9>(p, x, y, z, seed);
+    }
+    return sample_batch<257>(p, x, y, z, seed);
+}
+
+fn sample_batch<const N: usize>(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
+    var work: Block[N] = [[ZERO; 4]; N];
     work[0][0] = { x: x, y: y, z: z };
     let result = execute(p, &mut work, 1, seed);
     return work[result][0].x;
@@ -99,11 +106,11 @@ pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
 fn emit(
     p: &Plan,
     out: SliceMut<f32>,
-    work: &mut Scratch,
+    work: SliceMut<Block>,
     seed: i32,
     span: &mut Range
 ) {
-    let result = execute(p, work, out.len(), seed);
+    let result = execute(p, work[..], out.len(), seed);
     for (i in 0..out.len()) {
         let value = work[result][i].x;
         out[i] = value;
@@ -111,8 +118,21 @@ fn emit(
     }
 }
 
+/// Run a bounded schedule on successive short groups of a row.
 pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
-    var work: Scratch = [[ZERO; 4]; 257];
+    if (p.info.live_slots <= 8) {
+        return grid_batch<9>(p, out, g, seed);
+    }
+    return grid_batch<257>(p, out, g, seed);
+}
+
+fn grid_batch<const N: usize>(
+    p: &Plan,
+    out: SliceMut<f32>,
+    g: Grid3,
+    seed: i32
+): Range {
+    var work: Block[N] = [[ZERO; 4]; N];
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
     for (k in 0..g.z.count) {
@@ -136,6 +156,7 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
     return span;
 }
 
+/// Process coordinate arrays in order, retaining no borrowed storage.
 pub(pkg) fn positions(
     p: &Plan,
     out: SliceMut<f32>,
@@ -144,7 +165,21 @@ pub(pkg) fn positions(
     zs: Slice<f32>,
     seed: i32
 ): Range {
-    var work: Scratch = [[ZERO; 4]; 257];
+    if (p.info.live_slots <= 8) {
+        return positions_batch<9>(p, out, xs, ys, zs, seed);
+    }
+    return positions_batch<257>(p, out, xs, ys, zs, seed);
+}
+
+fn positions_batch<const N: usize>(
+    p: &Plan,
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    seed: i32
+): Range {
+    var work: Block[N] = [[ZERO; 4]; N];
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
     while (index < out.len()) {
