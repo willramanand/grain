@@ -88,7 +88,8 @@ def main():
     check_diagnostics(json.loads(run(AGNI, "check", "--doc-check", "--deny-warnings", "--format", "json")))
     run(AGNI, "doc", "--out", WORK / "api")
     run(AGNI, "fmt", "--check", ROOT / "probes/simd")
-    run(AGNI, "check", ROOT / "probes/simd/arithmetic.agni", "--lint", "--deny-warnings")
+    for probe in (ROOT / "probes/simd").glob("*.agni"):
+        run(AGNI, "check", probe, "--lint", "--deny-warnings")
     for profile, release in (("dev", []), ("release", ["--release"])):
         print(profile, run(AGNI, "test", "--locked", "--offline", *release), flush=True)
         print("masked", run(AGNI, "test", "--locked", "--offline", *release, mask=True))

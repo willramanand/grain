@@ -1,0 +1,89 @@
+module conversion;
+
+import std::arch;
+import std::hint::black_box;
+import std::io;
+import std::memory;
+import std::option;
+import std::time::Instant;
+
+// Isolated experiment for integral binary32 values with absolute value <= 2^23.
+// The production library retains checked casts.
+@codegen::target_feature("avx2")
+fn biased(value: &f32x8, output: &mut u32x8) {
+    let bits = memory::bitcast<u32x8>(value.abs() + 8388608.0);
+    let magnitude = bits -% 0x4B000000;
+    let negative = value.lanes_lt(f32x8.splat(0.0));
+    *output = negative.select(u32x8.splat(0) -% magnitude, magnitude);
+}
+
+@codegen::target_feature("avx2")
+fn verify() {
+    let lane: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var x: i32 = -8388608;
+    var actual = u32x8.splat(0);
+    while (x < 8388608) {
+        let values = lane + (x as f32); // Checked exact binary32 integer.
+        biased(&values, &mut actual);
+        let expected = memory::bitcast<u32x8>(values as i32x8); // Checked exact integer.
+        assert(actual.lanes_eq(expected).all());
+        x += 8;
+    }
+    biased(&f32x8.splat(8388608.0), &mut actual);
+    assert(actual.lanes_eq(u32x8.splat(8388608)).all());
+    biased(&f32x8.splat(-0.0), &mut actual);
+    assert(actual.lanes_eq(u32x8.splat(0)).all());
+}
+
+@codegen::target_feature("avx2")
+fn timed(use_bias: bool): u64 {
+    let lane: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var i: i32 = -8388608;
+    var bits = u32x8.splat(0);
+    var sum = u32x8.splat(0);
+    let start = Instant.now();
+    while (i < 8388608) {
+        let values = lane + (black_box(i) as f32); // Checked exact binary32 integer.
+        if (use_bias) {
+            biased(&values, &mut bits);
+        } else {
+            bits = memory::bitcast<u32x8>(values as i32x8); // Checked integral input.
+        }
+        sum = sum +% bits;
+        i += 8;
+    }
+    black_box(sum);
+    return start.elapsed().as_nanos().expect("duration overflow");
+}
+
+fn run() fails io::IoError {
+    if (arch::has_feature("avx2")) {
+        verify();
+        try io::println("trial,first,checked_ns,biased_ns");
+        for (trial in 0..12) {
+            let first = trial % 2 == 1;
+            let a = timed(first);
+            let b = timed(!first);
+            if (first) {
+                try io::println($"{trial},biased,{b},{a}");
+            } else {
+                try io::println($"{trial},checked,{a},{b}");
+            }
+        }
+    } else {
+        try io::println("AVX2 unavailable");
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    match run() {
+        ok() => {
+            return 0;
+        },
+        err(e) => {
+            discard io::eprintln($"I/O error {e.code}");
+            return 1;
+        },
+    }
+}

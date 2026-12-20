@@ -1,0 +1,78 @@
+{
+  "fast": {
+    "cache_excerpt": [
+      "BUILD_SHARED_LIBS:BOOL=OFF",
+      "CMAKE_CXX_FLAGS:STRING=/DWIN32 /D_WINDOWS /EHsc",
+      "CMAKE_CXX_FLAGS_RELEASE:STRING=/O2 /Ob2 /DNDEBUG",
+      "CMAKE_EXE_LINKER_FLAGS_RELEASE:STRING=/INCREMENTAL:NO",
+      "FASTNOISE2_STRICT_FP:BOOL=OFF",
+      "FASTNOISE2_TESTS:BOOL=OFF",
+      "FASTNOISE2_TOOLS:BOOL=OFF",
+      "FASTNOISE2_UTILITY:BOOL=OFF",
+      "FASTSIMD_DISPATCH_CLASS:BOOL=ON",
+      "FASTSIMD_EXAMPLES:BOOL=OFF",
+      "FASTSIMD_TESTS:BOOL=OFF",
+      "CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026",
+      "CMAKE_GENERATOR_PLATFORM:INTERNAL=x64",
+      "CMAKE_GENERATOR_TOOLSET:INTERNAL=ClangCL"
+    ],
+    "compiler": "ClangCL 22.1.3",
+    "cmake": "4.2.1",
+    "sdk": "10.0.26100.0",
+    "LTO": false,
+    "architecture": "x86_64",
+    "dispatch_options": [
+      "-msse4.1",
+      "-mfma -mavx2",
+      "-mfma -mavx512f -mavx512dq -mavx512vl -mavx512bw"
+    ],
+    "floating_point": "Fast /fp:fast",
+    "upstream_compile_options": "/GS- -mllvm -x86-use-vzeroupper=0",
+    "generated": [
+      "FastSIMD_FastNoise_AVX2",
+      "FastSIMD_FastNoise_AVX512",
+      "FastSIMD_FastNoise_SSE2",
+      "FastSIMD_FastNoise_SSE41"
+    ],
+    "runner_sha256": "77e9f017abd0a14fca62c1fb87850f572b41a3cd087e25594f1fb9125c3379da",
+    "runner_bytes": 1707008
+  },
+  "strict": {
+    "cache_excerpt": [
+      "BUILD_SHARED_LIBS:BOOL=OFF",
+      "CMAKE_CXX_FLAGS:STRING=/DWIN32 /D_WINDOWS /EHsc",
+      "CMAKE_CXX_FLAGS_RELEASE:STRING=/O2 /Ob2 /DNDEBUG",
+      "CMAKE_EXE_LINKER_FLAGS_RELEASE:STRING=/INCREMENTAL:NO",
+      "FASTNOISE2_STRICT_FP:BOOL=ON",
+      "FASTNOISE2_TESTS:BOOL=OFF",
+      "FASTNOISE2_TOOLS:BOOL=OFF",
+      "FASTNOISE2_UTILITY:BOOL=OFF",
+      "FASTSIMD_DISPATCH_CLASS:BOOL=ON",
+      "FASTSIMD_EXAMPLES:BOOL=OFF",
+      "FASTSIMD_TESTS:BOOL=OFF",
+      "CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026",
+      "CMAKE_GENERATOR_PLATFORM:INTERNAL=x64",
+      "CMAKE_GENERATOR_TOOLSET:INTERNAL=ClangCL"
+    ],
+    "compiler": "ClangCL 22.1.3",
+    "cmake": "4.2.1",
+    "sdk": "10.0.26100.0",
+    "LTO": false,
+    "architecture": "x86_64",
+    "dispatch_options": [
+      "-msse4.1",
+      "-mno-fma -mavx2",
+      "-mno-fma -mavx512f -mavx512dq -mavx512vl -mavx512bw"
+    ],
+    "floating_point": "ClangCL default, no relaxed SIMD mode",
+    "upstream_compile_options": "/GS- -mllvm -x86-use-vzeroupper=0",
+    "generated": [
+      "FastSIMD_FastNoise_AVX2",
+      "FastSIMD_FastNoise_AVX512",
+      "FastSIMD_FastNoise_SSE2",
+      "FastSIMD_FastNoise_SSE41"
+    ],
+    "runner_sha256": "933bd7cc78839fb34c5bf131c5e180ac7b51ded81956488577cfd84fdaadf9bf",
+    "runner_bytes": 1696256
+  }
+}

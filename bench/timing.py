@@ -221,6 +221,40 @@ def manifest(args, candidate, reference):
     return doc
 
 
+def diagnostic(rows, abi):
+    """Unscored stretch and C-entry comparisons, independent of the kit scorer."""
+    results = []
+    for case in dict.fromkeys(row["case"] for row in rows):
+        group = [r for r in rows if r["case"] == case]
+        spec = STRETCH if case == "B2" else CASES[case]
+        if len(group) != PAIRS or len({r["cycles"] for r in group}) != 1:
+            raise ValueError("incomplete diagnostic")
+        count = math.prod(spec["shape"]) * len(SEEDS) * int(group[0]["cycles"])
+        first = [int(r["grain_ns"]) for r in group]
+        second = [int(r["fn2_ns"]) for r in group]
+        if min(first + second) < FLOOR or count <= 0:
+            raise ValueError("short diagnostic")
+        for i, row in enumerate(group):
+            if int(row["pair"]) != i or row["order"] != ("GF" if i % 2 == 0 else "FG"):
+                raise ValueError("diagnostic pair order")
+        ratios = [g / f for g, f in zip(first, second)]
+        results.append(dict(case=case, pairs=PAIRS, median_paired_ratio=statistics.median(ratios),
+                            ci95=score.estimate(ratios, SPEC["timing"]),
+                            p95_ratio=score.nearest(first, .95) / score.nearest(second, .95),
+                            first_ns_per_sample=statistics.median(first) / count,
+                            second_ns_per_sample=statistics.median(second) / count))
+    return {"scope": "C / direct C++" if abi else "B2 stretch only, Grain / direct C++",
+            "scored": False, "cases": results}
+
+
+def summarize(table, abi=False):
+    with table.open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    if abi or {r["case"] for r in rows} == {"B2"}:
+        return diagnostic(rows, abi)
+    return score.score(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -239,7 +273,6 @@ def main():
     reference = WORK / f"ref-{args.profile}/Release/reference.exe"
     candidate = args.candidate.resolve()
     doc = manifest(args, candidate, reference)
-    contract = dict(SPEC, cases=[STRETCH]) if args.cases == ["B2"] else SPEC
     table = output / ("abi.csv" if args.abi else "timings.csv")
     if args.abi:
         doc["evidence"]["raw_timings"] = table.name
@@ -254,12 +287,8 @@ def main():
             writer.writerows(rows)
             file.flush()
             save(output / "run-manifest.json", doc)
-    with table.open(newline="") as file:
-        result = score.score(csv.DictReader(file), contract)
-    save(output / "timing-report.json", result)
+    save(output / "timing-report.json", summarize(table, args.abi))
 
 
 if __name__ == "__main__":
     main()
-
-

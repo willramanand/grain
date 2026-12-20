@@ -1,0 +1,30 @@
+{
+  "scope": "C / direct C++",
+  "scored": false,
+  "cases": [
+    {
+      "case": "P2",
+      "pairs": 30,
+      "median_paired_ratio": 1.0063099363376673,
+      "ci95": [
+        0.9987686441716409,
+        1.0127480721493827
+      ],
+      "p95_ratio": 0.9987627327724389,
+      "first_ns_per_sample": 3.339951833089193,
+      "second_ns_per_sample": 3.330097198486328
+    },
+    {
+      "case": "T2",
+      "pairs": 30,
+      "median_paired_ratio": 1.0026068546450393,
+      "ci95": [
+        0.9946312722839263,
+        1.0071252420934629
+      ],
+      "p95_ratio": 0.9795168384741226,
+      "first_ns_per_sample": 21.900202979288657,
+      "second_ns_per_sample": 21.865003524181304
+    }
+  ]
+}

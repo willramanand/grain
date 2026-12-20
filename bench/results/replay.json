@@ -1,0 +1,126 @@
+{
+  "measured": "cc26ca08111c7089bd277d5b6a9287bc4a886a307d72adaed90e68592d643e95",
+  "replay": "ada01ea89c5ae3c74837734ae4c32757d952e214d4a9d68aad5e0b397e7515d1",
+  "compiler": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+  "source_sha256": {
+    "src\\bulk.agni": "9007f8821bb5d3f3c752a6d43e1e892bb2d20e5d87cdae299d31cbb79540781a",
+    "src\\codec.agni": "0bf01370851d330435658848e8a0decf8ca3a63e3f1bb6df1e11486b39357b6c",
+    "src\\cpu.agni": "7348183b95dfb6d280e36e1a6b00e9af8485f72ca53266b257ead48a08dba39d",
+    "src\\domain.agni": "109a7bde109235667056c9cadb9225cdfc189f58ce00e93348b9ded20762e52e",
+    "src\\kernel.agni": "0ba4841e161ab1a201df6ec3442c044384338bcf8d7cd5476eb3907a1153eec8",
+    "src\\lib.agni": "d3865d3624acdacee393b74c363aec41530ee30e01ae21737b73f9b9a7750658",
+    "src\\plan.agni": "931245fb38551455deaa79f3e585a338ea2d05d068a71ed8e0fc76eff974b9bc",
+    "src\\recipe.agni": "3cc9d41d5022df6c2c5244e1404bcf3bef9953c8cf119f185708130dce56f196",
+    "src\\schedule.agni": "2d0ffb481642337ad671708d655f8e0b8f077e524fad063f1d9de69faf5237bd",
+    "bench\\candidate\\src\\main.agni": "77e0ff32549e036978b9e6bedaf4ec0ab79eea625d5d1db5a7d54d96609de2ae"
+  },
+  "files_with_different_bytes": [
+    "src\\codec.agni",
+    "src\\domain.agni",
+    "src\\lib.agni",
+    "src\\plan.agni",
+    "src\\recipe.agni",
+    "src\\schedule.agni"
+  ],
+  "cases": {
+    "P2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "P3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "S3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "F3": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "R3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "T2": {
+      "samples_per_path": 768,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "H2": {
+      "samples_per_path": 867,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "C3": {
+      "samples_per_path": 393216,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    },
+    "B2": {
+      "samples_per_path": 786432,
+      "matching_backends": {
+        "fast-auto": "avx2",
+        "strict-scalar": "scalar",
+        "strict-portable4": "portable4",
+        "strict-avx2": "avx2"
+      }
+    }
+  }
+}

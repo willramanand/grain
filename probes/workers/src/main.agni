@@ -1,0 +1,108 @@
+module main;
+
+import grain as g;
+import std::collection::ArrayList;
+import std::hint::black_box;
+import std::io;
+import std::math;
+import std::option;
+import std::process;
+import std::thread;
+import std::time::Instant;
+
+const SIDE: usize = 512;
+
+fn allocate(rows: usize): ArrayList<f32> {
+    var data = ArrayList<f32>.with_capacity(rows * SIDE);
+    data.resize(rows * SIDE, 0.0);
+    return data;
+}
+
+fn fill(field: &g::Field2, start: usize, output: SliceMut<f32>) {
+    let row = start as i64; // Checked row range is 0..512.
+    let grid = g::Grid2 {
+        x: { origin: -322, count: SIDE, offset: 0.75 },
+        y: { origin: 67 + row, count: output.len() / SIDE, offset: 0.5 }
+    };
+    match field.fill_grid(output, grid, 1337) {
+        ok(span) => {
+            black_box(span);
+        },
+        err(e) => process::exit(e.exit_code()),
+    }
+}
+
+// The client owns thread creation and lifetime. Each worker gets exclusive
+// ownership of one preallocated slab, which it returns through its handle.
+fn measure(field: &g::Field2, workers: usize, expected: Slice<f32>) fails io::IoError {
+    var buffers = ArrayList<ArrayList<f32>>.with_capacity(workers);
+    for (n in 0..workers) {
+        let start = n * SIDE / workers;
+        let end = (n + 1) * SIDE / workers;
+        buffers.push(allocate(end - start));
+    }
+    var handles = ArrayList<thread::JoinHandle<ArrayList<f32>>>.with_capacity(workers);
+    let begin = Instant.now();
+    thread::scope(
+        fn(scope: &thread::Scope) {
+            for (n in 0..workers) {
+                let start = (workers - n - 1) * SIDE / workers;
+                let buffer = buffers.pop().expect("missing slab");
+                let pending = scope.start(
+                    fn [move start, move buffer](): ArrayList<f32> {
+                        var slab = move buffer;
+                        fill(field, start, slab.as_mut_slice());
+                        return slab;
+                    }
+                );
+                handles.push(move pending);
+            }
+            for (_ in 0..workers) {
+                let handle = handles.pop().expect("missing worker");
+                buffers.push((move handle).join());
+            }
+        }
+    );
+    let elapsed = begin.elapsed().as_nanos().expect("duration overflow");
+    var index: usize = 0;
+    var errors: usize = 0;
+    for (buffer in buffers) {
+        for (actual in buffer.as_slice()) {
+            if (actual.to_bits() != expected[index].to_bits()) {
+                errors += 1;
+            }
+            index += 1;
+        }
+    }
+    try io::println($"F2,{workers},{elapsed},{index},{errors}");
+    assert(index == expected.len() && errors == 0);
+    return ok();
+}
+
+fn run() fails io::IoError {
+    let source = g::fbm(256.0, { octaves: 6, normalized: false });
+    let field = match source.prepare2({ profile: .fast }) {
+        ok(plan) => move plan,
+        err(e) => process::exit(e.exit_code()),
+    };
+    var expected = allocate(SIDE);
+    fill(&field, 0, expected.as_mut_slice());
+    try io::println("case,workers,elapsed_ns,samples,bit_mismatches");
+    let counts: usize[4] = [1, 2, 4, thread::available_parallelism()];
+    for (n in counts) {
+        try measure(&field, *n, expected.as_slice());
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    match run() {
+        ok() => {
+            return 0;
+        },
+        err(e) => {
+            discard io::eprintln($"I/O error {e.code}");
+            return 1;
+        },
+    }
+}

@@ -1,0 +1,6 @@
+module allocator;
+
+@runtime::allocate
+fn allocate(size: usize, alignment: usize): u8*? => null;
+
+fn main() {}

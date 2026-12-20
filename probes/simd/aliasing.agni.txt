@@ -1,0 +1,10 @@
+module aliasing;
+
+fn copy_first(src: Slice<f32>, dst: SliceMut<f32>) {
+    dst[0] = src[0];
+}
+
+fn main() {
+    var values: f32[2] = [0.0; 2];
+    copy_first(&values, &mut values);
+}

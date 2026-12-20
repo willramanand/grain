@@ -1,0 +1,225 @@
+module main;
+
+import grain as g;
+import std::collection::ArrayList;
+import std::hint::black_box;
+import std::math;
+import std::thread;
+import std::arch;
+import std::time::Instant;
+
+const TILE: g::Grid2 = { x: { count: 17, origin: -16 }, y: { count: 17, origin: -8 } };
+
+// Each marker is a distinct observable call for the external allocation probe.
+@codegen::noinline
+fn phase(id: i32) {
+    assert(black_box(id) > 0);
+}
+
+fn control() {
+    var data = ArrayList<i32>.with_capacity(black_box(4096));
+    data.push(42);
+    data.reserve(8192);
+    assert(black_box(data[0]) == 42);
+}
+
+fn check_tile(field: &g::Field2, seed: i32, out: SliceMut<f32>) fails g::Error {
+    let result = try field.fill_grid(out[..], TILE, seed);
+    if let span = result {
+        assert(span.min <= span.max);
+        assert(black_box(out[36]) <= span.max);
+    } else {
+        assert(false);
+    }
+    return ok();
+}
+
+fn check_volume(field: &g::Field3, seed: i32, out: SliceMut<f32>) fails g::Error {
+    let box = g::Grid3 {
+        x: { count: 17, origin: -12 },
+        y: { count: 3 },
+        z: { count: 2, origin: -1 }
+    };
+    let result = try field.fill_grid(out[..], box, seed);
+    if let span = result {
+        assert(span.min <= span.max);
+        assert(black_box(out[36]) >= span.min);
+    } else {
+        assert(false);
+    }
+    return ok();
+}
+
+fn reject_tile(field: &g::Field2, seed: i32, out: SliceMut<f32>) {
+    match field.fill_grid(out[..], TILE, seed) {
+        err(.length { axis: _, expected, actual }) => {
+            assert(expected == 289 && actual == 288);
+        },
+        _ => {
+            assert(false);
+        },
+    }
+    for (value in out) {
+        assert(*value == 10.0);
+    }
+}
+
+fn confirm_dispatch(noise: &g::Noise) fails g::Error {
+    let auto = try noise.prepare2({});
+    if (arch::has_feature("avx2")) {
+        assert(auto.describe().backend == .avx2);
+    } else {
+        assert(auto.describe().backend == .portable4);
+        match noise.prepare2({ backend: .avx2 }) {
+            err(.unsupported_backend { requested: .avx2 }) => {},
+            _ => {
+                assert(false);
+            },
+        }
+    }
+    return ok();
+}
+
+fn parallel(field: &g::Field2) {
+    let valid = thread::scope(
+        fn(s: &thread::Scope): bool {
+            let first = s.start(
+                fn(): bool {
+                    return worker(field, 1337);
+                }
+            );
+            let second = s.start(
+                fn(): bool {
+                    return worker(field, -1729);
+                }
+            );
+            let third = s.start(
+                fn(): bool {
+                    return worker(field, 1337);
+                }
+            );
+            let a = (move first).join();
+            let b = (move second).join();
+            let c = (move third).join();
+            return a && b && c;
+        }
+    );
+    assert(valid);
+}
+
+// Different seeds select different Fisher-Yates permutations. Include an
+// empty partition in every round, and compare the shuffled rows to the point API.
+fn rows(field: &g::Field2, seed: i32, out: SliceMut<f32>) fails g::Error {
+    var order: usize[17] = [0; 17];
+    var state = seed.cast_unsigned();
+    for (i in 0..order.len()) {
+        state = state *% 1664525 +% 1013904223;
+        let j = (state as usize) % (i + 1);
+        order[i] = order[j];
+        order[j] = i;
+    }
+    let empty = g::Grid2 { x: TILE.x, y: { count: 0 } };
+    let span = try field.fill_grid(out[0..0], empty, seed);
+    assert(span == null);
+    for (row in order) {
+        let first = *row * 17;
+        let y = (*row as i64) - 8; // Checked, permutation of 0..16.
+        let grid = g::Grid2 { x: TILE.x, y: { origin: y, count: 1 } };
+        let values = try field.fill_grid(out[first..first + 17], grid, seed);
+        assert(values != null);
+    }
+    return ok();
+}
+
+fn worker(field: &g::Field2, seed: i32): bool {
+    var out: f32[289] = [0.0; 289];
+    for (pass in 0..32) {
+        let key = seed +% (pass as i32); // Only 32 passes.
+        match rows(field, key, &mut out) {
+            ok() => {},
+            err(_) => {
+                return false;
+            },
+        }
+        for (i in 0..out.len()) {
+            let x = (i % 17) as f32 - 16.0; // Exact small index.
+            let y = (i / 17) as f32 - 8.0; // Exact small index.
+            match field.sample(x, y, key) {
+                ok(value) => {
+                    if (value.to_bits() != out[i].to_bits()) {
+                        return false;
+                    }
+                },
+                err(_) => {
+                    return false;
+                },
+            }
+        }
+    }
+    return true;
+}
+
+fn run() fails g::Error {
+    phase(1);
+    control();
+    phase(2);
+    let perlin = g::perlin(64.0);
+    let simplex = g::simplex(64.0);
+    let broad = g::fbm(256.0, { octaves: 6 });
+    let density = g::fbm(128.0, { octaves: 4 });
+    let ridges = g::ridged(128.0, { octaves: 5 });
+    let ridge = g::ridged(64.0, { octaves: 5 });
+    let mask = g::perlin(128.0);
+    let terrain = broad.add(&ridge.mul(&mask));
+    let general = terrain.clamp(-0.75, 0.75);
+    phase(3);
+    let fast = g::Options { profile: .fast };
+    let p2 = try perlin.prepare2(fast);
+    let p3 = try perlin.prepare3(fast);
+    let s2 = try simplex.prepare2(fast);
+    let s3 = try simplex.prepare3(fast);
+    let f2 = try broad.prepare2(fast);
+    let f3 = try density.prepare3(fast);
+    let r3 = try ridges.prepare3(fast);
+    let b2 = try terrain.prepare2(fast);
+    let graph = try general.prepare2({});
+    phase(4);
+    assert(b2.describe().kind == .fused);
+    assert(graph.describe().kind == .schedule);
+    var tile: f32[289] = [0.0; 289];
+    var volume: f32[102] = [0.0; 102];
+    var rejected: f32[288] = [10.0; 288];
+    let start = Instant.now();
+    for (i in 0..1001) {
+        if (i == 1) {
+            phase(5);
+        }
+        let seed = black_box(i as i32); // Checked range of 1,001 seeds.
+        try check_tile(&p2, seed, &mut tile);
+        try check_tile(&s2, seed, &mut tile);
+        try check_tile(&f2, seed, &mut tile);
+        try check_tile(&b2, seed, &mut tile);
+        try check_tile(&graph, seed, &mut tile);
+        try check_volume(&p3, seed, &mut volume);
+        try check_volume(&s3, seed, &mut volume);
+        try check_volume(&f3, seed, &mut volume);
+        try check_volume(&r3, seed, &mut volume);
+    }
+    phase(6);
+    for (i in 0..1000) {
+        reject_tile(&b2, black_box(i as i32), &mut rejected); // Checked range of 1,000 seeds.
+    }
+    phase(7);
+    assert(!start.elapsed().is_zero());
+    try confirm_dispatch(&perlin);
+    parallel(&f2);
+    parallel(&graph);
+    return ok();
+}
+
+fn main(): i32 {
+    return match run() {
+        ok() => 0,
+        err(error) => error.exit_code(),
+    };
+}

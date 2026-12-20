@@ -1,0 +1,12 @@
+module capture;
+
+import std::thread;
+
+fn main() {
+    var count: usize = 0;
+    thread::scope(fn(scope: &thread::Scope) {
+        let a = scope.start(fn(): usize { count += 1; return count; });
+        let b = scope.start(fn(): usize { count += 1; return count; });
+        assert((move a).join() == (move b).join());
+    });
+}

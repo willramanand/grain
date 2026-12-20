@@ -1,0 +1,23 @@
+format_version = 3
+root = 'p_dbb5b1b583e31d6262270458f79871f'
+
+[[packages]]
+declaration = '895ffcc183ac27283b213387de69668f'
+id = 'p_49d210f5713cd8f23585192d85d10277'
+name = 'grain'
+path = '../..'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+
+[[packages]]
+declaration = '10520021be5c91dead2f150fa73c595f'
+id = 'p_dbb5b1b583e31d6262270458f79871f'
+name = 'diagnostics'
+path = '.'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+    grain = 'p_49d210f5713cd8f23585192d85d10277'

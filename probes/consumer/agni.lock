@@ -1,0 +1,23 @@
+format_version = 3
+root = 'p_41da28d81307d8164365a30b52fd8687'
+
+[[packages]]
+declaration = '46f1cc353af19c3e2c2520b61206d307'
+id = 'p_41da28d81307d8164365a30b52fd8687'
+name = 'grain-probe'
+path = '.'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]
+    grain = 'p_49d210f5713cd8f23585192d85d10277'
+
+[[packages]]
+declaration = '895ffcc183ac27283b213387de69668f'
+id = 'p_49d210f5713cd8f23585192d85d10277'
+name = 'grain'
+path = '../..'
+source = 'path'
+version = '0.1.0'
+
+    [packages.dependencies]

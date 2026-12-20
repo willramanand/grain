@@ -1,0 +1,6 @@
+module signature;
+
+@codegen::target_feature("avx2")
+fn negate(x: f32x8): f32x8 => -x;
+
+fn main() {}
