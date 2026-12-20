@@ -1,6 +1,6 @@
 # Comparing Grain and FastNoise2
 
-[Recorded sessions](../results/README.md) ·
+[N6 sessions](../results/n6-rows/README.md) · [Original sessions](../results/README.md) ·
 [Independent comparison audit](../../docs/benchmark-review.md) ·
 [Workload definitions](../Grain-Benchmark-Kit/contract.json)
 
@@ -51,11 +51,13 @@ python bench/timing.py .work/abi --abi --cases P2 T2
 python bench/Grain-Benchmark-Kit/score.py .work/session-a/timings.csv
 ```
 
+The commands above use OS scheduling. To repeat the N6 policy append `--cpu 6` to each timing command on the same host. The Windows driver sets its own affinity before spawning either runner. It checks the inherited mask before calibration and after each case. The [N6 report](../results/n6-rows/README.md) records which core this selected. Verify the CPU topology separately when using another host.
+
 Each output directory must be new. The scorer exits 1 for missing or
 missed targets. B2 and ABI use separate diagnostic summaries. No B2 row
 belongs in a primary timing file. Review each manifest against actual
 quality, source and allocation evidence before assigning eligibility.
-Automatic output defaults to D pending review. For the recorded runs,
+Automatic output defaults to D pending review. For the original runs,
 a copy of the release candidate and a snapshot of its source hashes
 were frozen before further development. To reuse a binary across runs,
 pass `--candidate PATH --frozen PRIOR_RUN/run-manifest.json`. The runner

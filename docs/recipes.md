@@ -47,7 +47,20 @@ The [builder](../src/recipe.agni) interns identical nodes during composition. It
 
 The [planner](../src/plan.agni) enforces 256 nodes, depth 32 and 4,096 base evaluations per sample. Bounds propagate forward for values and backward for domains. Preparation can reject mathematically safe graphs when the conservative bounds cannot establish safety. The package uses Agni's standard collection allocation policy during construction, preparation and encoding. Heap exhaustion has no promised recoverable error path.
 
-A single leaf or fractal and a two-dimensional fBm plus ridge-times-Perlin expression retain direct kernel parameters. The fused path computes the three branches for the same lane group and stores the combined result. Other shapes use a [bounded schedule](../src/schedule.agni) with slots recycled on the last read. Scalar batches contain up to four points. `describe().scratch_bytes()` reports the size of the local data array, 432 bytes for up to eight simultaneous slots, 12,336 bytes for larger schedules and zero for specializations. Compiler spills, stack frames and caller buffers are separate. No caller workspace is required.
+A single leaf or fractal and a two-dimensional fBm plus ridge-times-Perlin expression retain direct kernel parameters. The fused path computes the three branches for the same lane group and stores the combined result. Other shapes use a [bounded schedule](../src/schedule.agni) with slots recycled on the last read. Scalar batches contain up to four points. No caller workspace is required.
+
+`describe().scratch_bytes()` reports the maximum local array storage for a plan. Registers, other locals, spills, stack frames and caller buffers are separate.
+
+| Plan | Bytes |
+| --- | ---: |
+| General schedule with up to eight simultaneous slots | 432 |
+| Larger schedule | 12,336 |
+| AVX2 2D Perlin or fractal | 1,408 |
+| AVX2 2D fused | 3,456 |
+| AVX2 3D Perlin or fractal | 2,304 |
+| Other specializations, including register tables for simplex | 0 |
+
+The AVX2 grid paths retain at most 32 rows by eight lanes or 64 depths by eight lanes. Each 2D octave reserves space for 32 row keys, 32 displacements and 32 fade weights. A fused strip holds three branch sums and uses one set of row arrays at a time. The 3D path also stores 64 z coordinates. Shallower grids and position fills can use less storage than this plan-wide maximum.
 
 ## Frozen example
 

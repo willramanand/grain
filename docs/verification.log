@@ -27,7 +27,7 @@ program tests/tiles.agni ... ok
 program result: ok. 6 passed; 0 failed; 0 filtered out
 tiles 32, overlapping comparisons 34848, disagreements 0
 density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
-B2 262144 samples, range -1.6114043..1.8328668, scalar 144216800 ns, fused 13751300 ns, materialized 19876900 ns
+B2 262144 samples, range -1.6114043..1.8328668, scalar 195327400 ns, fused 6550800 ns, materialized 13309800 ns
 B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
 replayed 33153 samples exactly, rejected generator revision 2
 dev oracle passed, 120 rows
@@ -51,7 +51,7 @@ program tests/tiles.agni ... ok
 program result: ok. 6 passed; 0 failed; 0 filtered out
 tiles 32, overlapping comparisons 34848, disagreements 0
 density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
-B2 262144 samples, range -1.6114043..1.8328668, scalar 58578600 ns, fused 3215000 ns, materialized 3452500 ns
+B2 262144 samples, range -1.6114043..1.8328668, scalar 64653000 ns, fused 2114300 ns, materialized 2891100 ns
 B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
 replayed 33153 samples exactly, rejected generator revision 2
 release oracle passed, 120 rows

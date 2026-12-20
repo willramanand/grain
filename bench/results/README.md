@@ -1,4 +1,6 @@
-# Grain measurements
+# Original Grain measurements
+
+The follow-up [N6 comparison](n6-rows/README.md) uses the optimized kernels and fixed processor affinity. The data below is the original OS-scheduled comparison.
 
 **Every primary case missed its timing target in both fast sessions.**
 The results cover revision `e62a195bf9a43c278e2b30b3c8aed8ca757fcb6e`,
@@ -49,7 +51,7 @@ including any sub-floor attempts discarded as required by the contract.
   seeds and eleven cases on fast auto and strict scalar, portable4 and
   AVX2. The eight-seed quality screen reproduced the earlier statistics
   exactly. The paired times remain those of the original binary.
-- [Allocation probes](../../probes/evidence.json) recorded allocations
+- [Allocation probes](https://github.com/willramanand/grain/blob/c43ecf827be8ff64fd7e2d703a25c098f2fa4c06/probes/evidence.json) recorded allocations
   during control and preparation, and none at the instrumented entry
   points during cold, warm or rejected calls. This is a separate probe.
 - [Supplementary diagnostics](../reference/README.md#additional-diagnostics)

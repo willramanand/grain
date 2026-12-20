@@ -6,8 +6,8 @@
     "domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
     "kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
     "lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
-    "plan.agni": "536a9036b8aae8ee353742ccf05a98d259d18bdeba1d908262004a7fcf8d3c50",
-    "plane.agni": "7abd34904c3b72d2d64c2f15a11e31dd27e8991211793795cf5b8b2a2a6fe89c",
+    "plan.agni": "88001453dc971e89514fedd11ae5bee9815f0e75a5c56087acdf53ee1fe6183c",
+    "plane.agni": "3226de12e748b01fe16527ccdd046e57e3dbeb15ca78d0d705795e61801834e8",
     "recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
     "schedule.agni": "66e27bc53c7363d65de13f57c6f72bf2e754dbbd3e56bc3d52e0e89185de788b",
     "simplex.agni": "8f30ac3f41ec649c7e810ba5942c4fbfed0a29fb647991400ead1c7f8f1f1286",
@@ -16,30 +16,30 @@
   "samples": [
     {
       "recipes": 1,
-      "cold_check_ms": 487.87,
-      "release_ms": 1071.29,
-      "warm_ms": 447.08,
-      "executable_bytes": 244736,
-      "private_edit_ms": 1003.87,
-      "signature_and_callers_ms": 736.82
+      "cold_check_ms": 574.48,
+      "release_ms": 1200.65,
+      "warm_ms": 787.5,
+      "executable_bytes": 245248,
+      "private_edit_ms": 1261.66,
+      "signature_and_callers_ms": 921.95
     },
     {
       "recipes": 10,
-      "cold_check_ms": 537.09,
-      "release_ms": 1055.2,
-      "warm_ms": 495.54,
-      "executable_bytes": 252928,
-      "private_edit_ms": 1004.87,
-      "signature_and_callers_ms": 873.9
+      "cold_check_ms": 543.61,
+      "release_ms": 1179.86,
+      "warm_ms": 654.95,
+      "executable_bytes": 253952,
+      "private_edit_ms": 1184.65,
+      "signature_and_callers_ms": 861.53
     },
     {
       "recipes": 100,
-      "cold_check_ms": 517.86,
-      "release_ms": 1912.58,
-      "warm_ms": 588.82,
-      "executable_bytes": 362496,
-      "private_edit_ms": 1100.37,
-      "signature_and_callers_ms": 1411.95
+      "cold_check_ms": 653.37,
+      "release_ms": 1661.83,
+      "warm_ms": 679.16,
+      "executable_bytes": 363008,
+      "private_edit_ms": 1098.53,
+      "signature_and_callers_ms": 1774.47
     }
   ]
 }

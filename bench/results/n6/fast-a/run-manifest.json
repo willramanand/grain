@@ -2792,9 +2792,9 @@
     }
   },
   "evidence": {
-    "allocation_probe": "probes/evidence.json",
+    "allocation_probe": "probes/evidence.json at 2d3e9f1e7a87f950e0301483571b55aa202cc88d",
     "accuracy": "bench/results/n6/quality.json and bench/results/n6/replay.json",
-    "seams": "tests/tiles.agni, tests/coherence.agni and docs/verification.log",
+    "seams": "tests/tiles.agni, tests/coherence.agni and docs/verification.log at 2d3e9f1e7a87f950e0301483571b55aa202cc88d",
     "work_mapping_and_quality": "docs/n6-review.md and docs/benchmark-review.md",
     "raw_timings": "timings.csv",
     "score_report": "timing-report.json",

@@ -104,7 +104,7 @@ other addressing modes, so they only indicate register pressure.
 | bulk::fill | 701 | 0 | One feature detection call site, outside the sample loops |
 | plane::grid | 405 | 6 | Fused branch calls two fractal loops and one mask octave |
 | plane::branch | 85 | 0 | One octave call site in a bounded loop |
-| plane::octave | 243 | 7 | 8 vpermd, 9 vpmulld, 1 vcvttps2dq |
+| plane::octave | 379 | 29 | 8 vpermd, 13 vpmulld, 5 vcvttps2dq including row setup |
 | volume::grid | 1,010 | 58 | Inlined accumulation, 17 vpmulld and 1 vcvttps2dq |
 | simplex::grid | 2,683 | 46 | 3 vpshufb, 16 vpermd and 4 vpsrlvd across the procedure |
 | simplex::evaluate3 | 393 | 13 | 11 vpmulld, 3 vcvttps2dq and no calls |
@@ -128,10 +128,13 @@ mixer bits.
 
 * **2D Perlin and fractals.** For one octave of an eight-column strip,
   x displacement, x fade and the x contribution to the lattice key stay
-  fixed. While the y floor stays unchanged, all four corners retain their
-  x products and signed y coefficients. Every row evaluates all four dot
-  products and blends. The fused path combines the three completed
-  strips without allocating full branch grids.
+  fixed. The kernel prepares the y lattice keys, fractional displacements
+  and fades eight rows at a time. Since Y_PRIME is odd, its product
+  modulo 2³² is unique for each distinct 32-bit lattice index. While the
+  key stays unchanged, all four corners retain their x products and
+  signed y coefficients. Every row evaluates all four dot products and
+  blends. The fused path combines the three completed strips without
+  allocating full branch grids.
 * **3D Perlin and fractals.** At depths of eight or more the analogous
   loop runs along z. Two faces hold the eight corner gradients until the
   z floor changes. The dot products can use their constant x/y part and
@@ -200,8 +203,9 @@ requests including debugger effects. Do not add the two series.
   requests. The 288-float error buffer retained every sentinel. These
   measurements cover the stated calls and configuration only.
 * No caller scratch was required. Local AVX2 data arrays occupy
-  1,024 bytes in a planar strip, 3,072 bytes in a fused strip and
-  2,304 bytes in a depth stripe. The scalar schedule uses a local
+  1,408 bytes in a planar strip, 3,456 bytes in a fused strip and
+  2,304 bytes in a depth stripe. Both planar totals include 384 bytes
+  for the current octave's row data. The scalar schedule uses a local
   array of 432 bytes for up to eight live slots or 12,336 bytes for
   a larger plan. These sizes exclude gradient registers, spills,
   stack frames and caller data.
