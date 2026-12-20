@@ -1,0 +1,61 @@
+module recipe;
+
+import std::ops;
+import std::collection::ArrayList;
+
+pub struct Fractal impl Copy {
+    pub octaves: i32;
+    pub gain: f32 = 0.5;
+    pub lacunarity: f32 = 2.0;
+    pub normalized: bool = true;
+}
+
+pub(pkg) enum Op impl Copy, ops::Eq {
+    perlin,
+    simplex,
+    fbm,
+    ridged,
+    constant,
+    add,
+    multiply,
+    minimum,
+    maximum,
+    clamp,
+    remap,
+    transform
+}
+
+// One-based references. Zero means the original domain or an absent operand.
+pub(pkg) struct Node impl Copy {
+    pub(pkg) op: Op;
+    pub(pkg) a: usize = 0;
+    pub(pkg) b: usize = 0;
+    pub(pkg) p: f32 = 0.0;
+    pub(pkg) q: f32 = 0.0;
+    pub(pkg) r: f32 = 0.0;
+    pub(pkg) s: f32 = 0.0;
+    pub(pkg) fractal: Fractal = Fractal { octaves: 1 };
+}
+
+pub struct Graph {
+    pub(pkg) nodes: ArrayList<Node>;
+}
+
+fn single(node: Node): Graph {
+    var nodes = ArrayList<Node>.with_capacity(1);
+    nodes.push(node);
+    return { nodes: move nodes };
+}
+
+pub fn perlin(feature_size: f32): Graph {
+    return single({ op: .perlin, p: feature_size });
+}
+pub fn simplex(feature_size: f32): Graph {
+    return single({ op: .simplex, p: feature_size });
+}
+pub fn fbm(feature_size: f32, settings: Fractal): Graph {
+    return single({ op: .fbm, p: feature_size, fractal: settings });
+}
+pub fn ridged(feature_size: f32, settings: Fractal): Graph {
+    return single({ op: .ridged, p: feature_size, fractal: settings });
+}

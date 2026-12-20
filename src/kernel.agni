@@ -2,7 +2,7 @@ module kernel;
 
 import std::math;
 
-pub(pkg) struct Octaves {
+pub(pkg) struct Octaves impl Copy {
     pub(pkg) count: i32;
     pub(pkg) scales: f32[16];
     pub(pkg) amplitudes: f32[16];
@@ -63,4 +63,156 @@ pub(pkg) fn perlin2(x: f32, y: f32, seed: i32): f32 {
         s
     );
     return blend(a, b, fade(v)) * GAIN2 + 0.0;
+}
+
+pub(pkg) const GAIN3: f32 = 0.965;
+pub(pkg) const SKEW2: f32 = 0.36602540378443865;
+pub(pkg) const UNSKEW2: f32 = 0.21132486540518713;
+pub(pkg) const SKEW3: f32 = 0.3333333333333333;
+
+fn cell3(i: i32, j: i32, k: i32, seed: i32): u32 {
+    return cell2(i, j, seed) +% (k.cast_unsigned() *% Z_PRIME);
+}
+
+// The upper bits select an axis pair. The low two bits select signs.
+fn dot3(code: u32, x: f32, y: f32, z: f32): f32 {
+    let h = mix(code);
+    var a = x;
+    var b = y;
+    if (h >= 0x55555555) {
+        b = z;
+    }
+    if (h >= 0xAAAAAAAA) {
+        a = y;
+    }
+    if ((h & 1) != 0) {
+        a = -a;
+    }
+    if ((h & 2) != 0) {
+        b = -b;
+    }
+    return a + b;
+}
+
+fn plane(code: u32, x: f32, y: f32, z: f32, s: f32, t: f32): f32 {
+    let north = code +% Y_PRIME;
+    let a = blend(dot3(code, x, y, z), dot3(code +% X_PRIME, x - 1.0, y, z), s);
+    let b = blend(
+        dot3(north, x, y - 1.0, z),
+        dot3(north +% X_PRIME, x - 1.0, y - 1.0, z),
+        s
+    );
+    return blend(a, b, t);
+}
+
+pub(pkg) fn perlin3(x: f32, y: f32, z: f32, seed: i32): f32 {
+    let i = x.floor();
+    let j = y.floor();
+    let k = z.floor();
+    let u = x - i;
+    let v = y - j;
+    let w = z - k;
+    let s = fade(u);
+    let t = fade(v);
+    let code = cell3(i as i32, j as i32, k as i32, seed); // Checked integral floors.
+    let lo = plane(code, u, v, w, s, t);
+    let hi = plane(code +% Z_PRIME, u, v, w - 1.0, s, t);
+    return blend(lo, hi, fade(w)) * GAIN3 + 0.0;
+}
+
+fn corner2(code: u32, dx: f32, dy: f32): f32 {
+    let shift = (dx + dy) * UNSKEW2;
+    let x = dx - shift;
+    let y = dy - shift;
+    let r = (0.5 - x * x - y * y).max(0.0);
+    let square = r * r;
+    return square * square * dot2(code, x, y);
+}
+
+pub(pkg) fn simplex2(x: f32, y: f32, seed: i32): f32 {
+    let skew = (x + y) * SKEW2;
+    let i = (x + skew).floor();
+    let j = (y + skew).floor();
+    let u = x + skew - i;
+    let v = y + skew - j;
+    let code = cell2(i as i32, j as i32, seed); // Checked integral floors.
+    let a = corner2(code, u, v);
+    var b: f32 = 0.0;
+    if (u >= v) {
+        b = corner2(code +% X_PRIME, u - 1.0, v);
+    } else {
+        b = corner2(code +% Y_PRIME, u, v - 1.0);
+    }
+    let c = corner2(code +% X_PRIME +% Y_PRIME, u - 1.0, v - 1.0);
+    return (a + b + c) * 100.0 + 0.0;
+}
+
+fn corner3(code: u32, dx: f32, dy: f32, dz: f32): f32 {
+    let reflection = (dx + dy + dz) * 0.5;
+    let x = dx - reflection;
+    let y = dy - reflection;
+    let z = dz - reflection;
+    let r = (0.6 - x * x - y * y - z * z).max(0.0);
+    let square = r * r;
+    return square * square * dot3(code, x, y, z);
+}
+
+pub(pkg) fn simplex3(x: f32, y: f32, z: f32, seed: i32): f32 {
+    let skew = (x + y + z) * SKEW3;
+    let i = (x + skew).floor();
+    let j = (y + skew).floor();
+    let k = (z + skew).floor();
+    let u = x + skew - i;
+    let v = y + skew - j;
+    let w = z + skew - k;
+    let code = cell3(i as i32, j as i32, k as i32, seed); // Checked integral floors.
+    let a = corner3(code, u, v, w);
+    var b: f32 = 0.0;
+    var c: f32 = 0.0;
+    // First advance the largest axis, breaking ties in x/y/z order.
+    if (u >= v && u >= w) {
+        b = corner3(code +% X_PRIME, u - 1.0, v, w);
+    } else if (v >= w) {
+        b = corner3(code +% Y_PRIME, u, v - 1.0, w);
+    } else {
+        b = corner3(code +% Z_PRIME, u, v, w - 1.0);
+    }
+    // For the next vertex only the smallest axis is still at the base.
+    if (w <= u && w <= v) {
+        c = corner3(code +% X_PRIME +% Y_PRIME, u - 1.0, v - 1.0, w);
+    } else if (v <= u) {
+        c = corner3(code +% X_PRIME +% Z_PRIME, u - 1.0, v, w - 1.0);
+    } else {
+        c = corner3(code +% Y_PRIME +% Z_PRIME, u, v - 1.0, w - 1.0);
+    }
+    let d = corner3(code +% X_PRIME +% Y_PRIME +% Z_PRIME, u - 1.0, v - 1.0, w - 1.0);
+    return (a + b + c + d) * 32.0 + 0.0;
+}
+
+pub(pkg) fn fractal2(o: &Octaves, x: f32, y: f32, seed: i32): f32 {
+    var sum: f32 = 0.0;
+    for (layer in 0..o.count) {
+        let slot = layer as usize; // Validated octave count is 1..16.
+        let s = o.scales[slot];
+        var n = perlin2(x * s, y * s, seed +% layer);
+        if (o.ridged) {
+            n = 1.0 - 2.0 * n.abs();
+        }
+        sum += n * o.amplitudes[slot];
+    }
+    return sum / o.divisor + 0.0;
+}
+
+pub(pkg) fn fractal3(o: &Octaves, x: f32, y: f32, z: f32, seed: i32): f32 {
+    var sum: f32 = 0.0;
+    for (layer in 0..o.count) {
+        let slot = layer as usize; // Validated octave count is 1..16.
+        let s = o.scales[slot];
+        var n = perlin3(x * s, y * s, z * s, seed +% layer);
+        if (o.ridged) {
+            n = 1.0 - 2.0 * n.abs();
+        }
+        sum += n * o.amplitudes[slot];
+    }
+    return sum / o.divisor + 0.0;
 }

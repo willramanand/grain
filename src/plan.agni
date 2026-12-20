@@ -1,0 +1,119 @@
+module plan;
+
+import std::math;
+import std::arch;
+import std::ops;
+import kernel::Octaves;
+import recipe::{Graph, Node, Op};
+import domain::{Backend, Options, Profile, Error};
+
+pub enum Kind impl Copy, ops::Eq {
+    perlin,
+    simplex,
+    fractal,
+    fused,
+    schedule
+}
+
+pub struct Description impl Copy {
+    pub revision: usize = 1;
+    pub dimensions: usize;
+    pub profile: Profile;
+    pub backend: Backend;
+    pub lanes: usize;
+    pub kind: Kind;
+    pub workspace_bytes: usize = 0;
+    pub workspace_alignment: usize = 1;
+    pub input_limit: f32;
+    pub evaluations: usize;
+    pub live_slots: usize = 0;
+}
+
+pub(pkg) struct Plan {
+    pub(pkg) info: Description;
+    pub(pkg) base: Octaves;
+}
+
+fn prepare_octaves(n: Node, id: usize): Octaves fails Error {
+    let f = n.fractal;
+    if (!(n.p > 0.0 && n.p.is_finite() && f.octaves >= 1 && f.octaves <= 16 && f.gain >= 0.0 &&
+        f.gain <= 1.0 && f.lacunarity >= 1.0 && f.lacunarity <= 4.0)) {
+        return err(.invalid_parameter { node: id });
+    }
+    var o = Octaves {
+        count: f.octaves,
+        scales: [0.0; 16],
+        amplitudes: [0.0; 16],
+        divisor: 1.0,
+        ridged: n.op == .ridged
+    };
+    var scale: f32 = 1.0 / n.p;
+    var amp: f32 = 1.0;
+    var sum: f32 = 0.0;
+    for (i in 0..f.octaves) {
+        let slot = i as usize; // Validated count is at most sixteen.
+        if (!scale.is_finite() || scale <= 0.0) {
+            return err(.invalid_parameter { node: id });
+        }
+        o.scales[slot] = scale;
+        o.amplitudes[slot] = amp;
+        sum += amp;
+        if (i + 1 < f.octaves) {
+            scale *= f.lacunarity;
+            amp *= f.gain;
+        }
+    }
+    if (f.normalized) {
+        o.divisor = sum;
+    }
+    return ok(o);
+}
+
+fn resolve(requested: Backend, vector: bool): Backend fails Error {
+    if (requested == .auto) {
+        if (!vector) {
+            return ok(.scalar);
+        }
+        if (arch::has_feature("avx2")) {
+            return ok(.avx2);
+        }
+        return ok(.portable4);
+    }
+    if (
+        (!vector && requested != .scalar) ||
+            (requested == .avx2 && !arch::has_feature("avx2"))
+    ) {
+        return err(.unsupported_backend { requested: requested });
+    }
+    return ok(requested);
+}
+
+pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fails Error {
+    let n = noise.nodes[0];
+    let o = try prepare_octaves(n, 1);
+    let last = (o.count - 1) as usize; // Checked count in 1..16.
+    let limit = (4194304.0 / o.scales[last]).min(16777216.0);
+    var kind = Kind.fractal;
+    if (n.op == .perlin) {
+        kind = .perlin;
+    }
+    if (n.op == .simplex) {
+        kind = .simplex;
+    }
+    let backend = try resolve(options.backend, true);
+    let lanes: usize = match backend {
+        .portable4 => 4,
+        .avx2 => 8,
+        _ => 1,
+    };
+    let info = Description {
+        dimensions: dimensions,
+        profile: options.profile,
+        backend: backend,
+        lanes: lanes,
+        kind: kind,
+        input_limit: limit,
+        evaluations: last + 1
+    };
+    return ok(Plan { info: info, base: o });
+}
