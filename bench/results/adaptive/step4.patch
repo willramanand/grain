@@ -1,0 +1,17 @@
+diff --git a/bench/candidate/src/main.agni b/bench/candidate/src/main.agni
+index 47494d5..751eb2b 100644
+--- a/bench/candidate/src/main.agni
++++ b/bench/candidate/src/main.agni
+@@ -207,9 +207,9 @@ fn serve(
+ ) fails io::IoError {
+     var grid = dimensions(id, quality);
+     if (mode.sparse) {
+-        grid.x.step = 97.0;
+-        grid.y.step = 83.0;
+-        grid.z.step = 71.0;
++        grid.x.step = 4.0;
++        grid.y.step = 4.0;
++        grid.z.step = 4.0;
+     }
+     if (mode.width > 0) {
+         grid.x.count = mode.width;

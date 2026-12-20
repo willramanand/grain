@@ -98,9 +98,8 @@ has disassembled the entire procedure. Static counts include cold
 branches and depend on this compiler and build. The [current evidence](../probes/evidence.json) includes reads and stores
 of YMM registers addressed through RSP. These counts include arguments
 and locals, omit other addressing modes and cannot identify dynamic
-spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/3c7178e/probes/evidence.json)
-exercised four kinds of position fills. The current consumer adds two
-2D simplex batches. Both builds include a full grid traversal. The probe appends
+spill traffic. The [previous consumer](https://github.com/willramanand/grain/blob/83746bc/probes/evidence.json)
+and the current consumer both exercise six kinds of position fills. Both builds include a full grid traversal. The probe appends
 a relative address to duplicate symbols. Ranges cover the emitted
 specializations of an AVX2 procedure.
 
@@ -110,30 +109,29 @@ specializations of an AVX2 procedure.
 | plane::grid | 678 | 678 | 20 | 20 | 20 |
 | plane::octave | 324 | 324 | 28 | 28 | 4 |
 | volume::grid | 1028 | 1028 | 55 | 55 | 53 |
-| simplex::grid | 3378 | 3388 | 79 | 78 | 81 |
+| simplex::grid | 3388 | 3595 | 78 | 80 | 81 |
 | simplex::columns | 153 | 153 | 0 | 0 | 0 |
-| simplex::positions2 | — | 1373 | — | 19 | 18 |
-| simplex::positions3 | 1124 | 1124 | 13 | 12 | 12 |
+| simplex::positions2 | 1373 | 1101 | 19 | 20 | 17 |
+| simplex::positions3 | 1124 | 1124 | 12 | 12 | 12 |
 | bulk::positions8 | 351 | 351 | 6 | 6 | 6 |
-| bulk::evaluate8 | 258 | 112 | 11 | 11 | 5 |
+| bulk::evaluate8 | 112 | 112 | 11 | 11 | 5 |
 | bulk::grid8 | 395 | 395 | 8 | 8 | 8 |
-| bulk::valid_prefix | 83 | 83 | 0 | 0 | 0 |
+| bulk::valid_prefix | 83 | 86 | 0 | 0 | 0 |
 | cpu::block4 | 408 | 408 | 0 | 0 | 0 |
 | cpu::block8 | 132 | 132 | 0 | 0 | 0 |
 | cpu::perlin3x8 | 301 | 301 | 16 | 16 | 16 |
 | schedule::execute | 1542 | 1542 | 0 | 0 | 0 |
 | schedule4::execute | 314 | 314 | 0 | 0 | 0 |
-| schedule8::execute | 795–1029 | 921–1027 | 14–15 | 18–32 | 34–61 |
+| schedule8::execute | 921–1027 | 921–1027 | 18–32 | 18–32 | 34–61 |
 | schedule8::run_octaves | 201–209 | 201–209 | 18 | 18 | 12 |
 | schedule8::grid | 458–802 | 458–802 | 34–40 | 34–40 | 8–32 |
 | schedule8::positions | 507–535 | 507–535 | 5–32 | 5–32 | 3–4 |
 
-The 2D simplex position loop now has its own entry point after
-validation. The previous build routed each full group through
-`bulk::positions8` and `bulk::evaluate8`. The new fill handles
-both compact tables and direct hashing. A missing standalone
+The 2D simplex position evaluator now receives bounds computed
+during validation. The setup work moved out of `simplex::positions2`.
+A missing standalone
 symbol in the table indicates that the probe found no separate body.
-The [loop analysis](../bench/results/gradients/README.md#loop-analysis)
+The [loop analysis](../bench/results/adaptive/README.md#loop-analysis)
 follows individual paths through the timed binary. These whole-procedure
 counts include setup, error branches and partial groups.
 
@@ -174,7 +172,8 @@ mixer bits.
   coordinates shared across all rows. A single vector suffices for a
   row of up to eight. Rows of 9–15 samples process one full group
   and the remaining lanes in the same pass. Other grids reuse up to 64 x coordinates across
-  the rows and depths of each tile of up to 64 samples per axis. Positive steps, scale and
+  the rows and depths of each tile. The [tiling policy](adaptive-review.md)
+  selects 16, 32 or 64 samples per axis. Positive steps, scale and
   skew make the skewed coordinates monotone. If the opposite endpoint
   floors differ by at most two per axis, four vertices per axis suffice
   including the upper neighbor. Otherwise the loop hashes corners
@@ -202,7 +201,7 @@ mixer bits.
   A one-point request uses the scalar evaluator after validation.
   Both AVX2 simplex loops finish up to seven trailing points with the
   scalar kernel. The 3D loop hashes each vertex directly. For 2D fills
-  of at least 2,048 positions, a bounds pass covers only complete groups.
+  of at least 2,048 positions, validation also bounds the complete groups.
   A rectangle of up to 64 lattice vertices including upper neighbors
   fits in eight 32-bit lanes. The fill mixes the keys once, then uses
   a permutation and variable right shift to look up each gradient.

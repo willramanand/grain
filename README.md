@@ -2,7 +2,7 @@
 
 Grain evaluates procedural noise in native Agni. Prepare a field once, inspect a point, then fill a caller-owned tile, volume or set of positions. The package under [src](src) has no external runtime or benchmark dependency.
 
-**Tested on Agni 0.9.0, Windows x64.** On a Core i9-13900K pinned to logical CPU 6, dense 2D simplex missed the FastNoise2 p95 limit in session A. Sessions B, C and D met all ten timing limits. The fused B2 stretch passed separately. The two libraries produce different fields. See the [performance report](bench/results/gradients/README.md), [tested matrix](docs/delivery.md) and [numerical limits](docs/numerics-v1.md).
+**Tested on Agni 0.9.0, Windows x64.** On a Core i9-13900K with both runners pinned to logical CPU 6, all ten FastNoise2 uniform-grid timing limits passed in both fast sessions. The two libraries produce different fields. See the [performance report](bench/results/adaptive/README.md), [tested matrix](docs/delivery.md) and [numerical limits](docs/numerics-v1.md).
 
 ## Run a first tile
 

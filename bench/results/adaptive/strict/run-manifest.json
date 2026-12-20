@@ -1,0 +1,2830 @@
+{
+  "contract": "grain-fn2-v1",
+  "session": "strict",
+  "timestamp_utc": "2026-12-20T07:17:42.525397+00:00",
+  "classification": "W, equivalent work. Matched AVX2 diagnostic",
+  "host": {
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13900K",
+    "os": "Windows-11-10.0.26300-SP0",
+    "workers": 1,
+    "clock": "unlocked, no frequency control",
+    "memory": 68387885056,
+    "power_affinity": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance), Windows CPU 6, verified mask 0x40",
+    "features": [
+      "MMX",
+      "SSE",
+      "SSE2",
+      "SSE3",
+      "SSSE3",
+      "SSE41",
+      "POPCNT",
+      "SSE42",
+      "X86_V2",
+      "AVX",
+      "F16C",
+      "FMA3",
+      "AVX2",
+      "LAHF",
+      "CX16",
+      "MOVBE",
+      "BMI",
+      "BMI2",
+      "LZCNT",
+      "GFNI",
+      "VPCLMULQDQ",
+      "VAES",
+      "X86_V3"
+    ],
+    "python": "3.13.14 (tags/v3.13.14:fd17997, Jun 10 2026, 13:03:48) [MSC v.1944 64 bit (AMD64)]",
+    "numpy": "2.5.0",
+    "cpu_sets": {
+      "source": "GetSystemCpuSetInformation",
+      "requested": 6,
+      "cpus": [
+        {
+          "logical": 0,
+          "core": 0,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 1,
+          "core": 0,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 2,
+          "core": 2,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 3,
+          "core": 2,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 4,
+          "core": 4,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 5,
+          "core": 4,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 6,
+          "core": 6,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 7,
+          "core": 6,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 8,
+          "core": 8,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 9,
+          "core": 8,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 10,
+          "core": 10,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 11,
+          "core": 10,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 12,
+          "core": 12,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 13,
+          "core": 12,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 14,
+          "core": 14,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 15,
+          "core": 14,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 16,
+          "core": 16,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 17,
+          "core": 17,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 18,
+          "core": 18,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 19,
+          "core": 19,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 20,
+          "core": 20,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 21,
+          "core": 21,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 22,
+          "core": 22,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 23,
+          "core": 23,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 24,
+          "core": 24,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 25,
+          "core": 25,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 26,
+          "core": 26,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 27,
+          "core": 27,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 28,
+          "core": 28,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 29,
+          "core": 29,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 30,
+          "core": 30,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 31,
+          "core": 31,
+          "efficiency_class": 0
+        }
+      ]
+    }
+  },
+  "policy": "forced",
+  "profile": "strict",
+  "grain": {
+    "revision": "0cf7e25bb7270ab32251e53e5be65d9ef2a498e5",
+    "agni_build": "agni 0.9.0",
+    "stdlib": "matching release archive",
+    "target": "x86_64-pc-windows-msvc",
+    "flags": "--release",
+    "backend": "avx2",
+    "build_command": "agni fetch && agni build --release (bench/candidate)",
+    "run_command": "candidate.exe CASE strict avx2",
+    "compiler_sha256": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+    "source_sha256": {
+      "src\\bulk.agni": "2ebd9d8faf52788271589f5b003b53bfd221fc04c03a1b602c3a9a14bec9f842",
+      "src\\codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
+      "src\\cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
+      "src\\domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
+      "src\\kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+      "src\\lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
+      "src\\plan.agni": "71555391905138bd75c35519583aa752520dfd09f1530bd6ccd0172b9c0be918",
+      "src\\plane.agni": "43f9ea4f3ba8c8189822f3dd558a098c39ceb2827e7e4bcb2be31bc45817d115",
+      "src\\recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
+      "src\\schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
+      "src\\schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
+      "src\\schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
+      "src\\simplex.agni": "1c8a29cf8e5c0881b97b54e0a411fc062dafeb3b8ff94c241177d33ed7af0dc3",
+      "src\\volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a",
+      "bench\\candidate\\src\\main.agni": "0f4aa6f7b6431a3f0fef9b079a88cc9e7d6ca864aa0a9e69b7230cc6c281f364"
+    },
+    "sha256": "a44136854ec097a2cc8c78b54a7462811c2aae6545766b6713b0d1a2bb0a373b"
+  },
+  "reference": {
+    "commit": "903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa",
+    "verified_commit": "903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa",
+    "fastsimd": "16450dae9528727e500e7254f635a671f9c7ee2d",
+    "api": "direct C++",
+    "toolchain": "ClangCL, see reference build record",
+    "flags": "Release FASTNOISE2_STRICT_FP=True",
+    "cmake_cache": "bench/results/reference-build.json",
+    "backend": "avx2",
+    "build_command": "pwsh -File bench/reference/build.ps1 -Strict",
+    "run_command": "reference.exe CASE (ISA avx2) offset=N",
+    "sha256": "933bd7cc78839fb34c5bf131c5e180ac7b51ded81956488577cfd84fdaadf9bf"
+  },
+  "protocol": {
+    "input": "uniform-grid-f32",
+    "output": "f32-with-minmax",
+    "seed_order": [
+      0,
+      1337,
+      -1729
+    ],
+    "warmup_seconds_per_side": ">=1",
+    "optimizer_barrier": "hint::black_box / asm memory",
+    "elapsed_timer": "std::time::Instant / steady_clock",
+    "buffer_policy": "one reused per runner, identical residue mod 64"
+  },
+  "case_review": {
+    "P2": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 43300,
+        "first_fill_ns": 233000,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "24b9fdcc5171e2379c4caa54af096a96fac50f932b2c81dfb281c184cf85d8d1",
+            "range": [
+              -0.8463347554206848,
+              0.8321000933647156
+            ],
+            "mean": -0.002072847088504264,
+            "std": 0.30708621933103386
+          },
+          "1337": {
+            "sha256": "3ed3f8c58138faf6de0c28011940d5c0618d2155a352bc61c950a0508bde6e9d",
+            "range": [
+              -0.8321000933647156,
+              0.8091171383857727
+            ],
+            "mean": -0.00937547605708539,
+            "std": 0.29862091843894
+          },
+          "-1729": {
+            "sha256": "151353dd364c16995494ed7a407e0b6bec634415815c409f94d12aeed4660d29",
+            "range": [
+              -0.8174914717674255,
+              0.9292846918106079
+            ],
+            "mean": 0.00906388576984355,
+            "std": 0.30963217799891013
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 17100,
+        "first_fill_ns": 372600,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "b6f91ee80d5bf3b42555aa8ce6c59423f0f2d643fb16c3d2f679573f6a4edf6f",
+            "range": [
+              -0.8746964335441589,
+              0.7964812517166138
+            ],
+            "mean": -0.02225354693950976,
+            "std": 0.3056522118649285
+          },
+          "1337": {
+            "sha256": "c6e0be567321566bd53d026e4e9b7b0464820f8ccd5398a9959d40465d679334",
+            "range": [
+              -0.7836529612541199,
+              0.8901623487472534
+            ],
+            "mean": -0.00497316126984515,
+            "std": 0.2995769744322097
+          },
+          "-1729": {
+            "sha256": "690db120e6df1eb64b29c40cbb12dd1aca79a13f188e25fca4f86f98e11f97cc",
+            "range": [
+              -0.866309642791748,
+              0.8746963739395142
+            ],
+            "mean": -0.00530424891576331,
+            "std": 0.34190329586926405
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1033800800,
+        "probes": [
+          [
+            1,
+            393300
+          ],
+          [
+            128,
+            47430400
+          ],
+          [
+            135,
+            55324700
+          ],
+          [
+            123,
+            57407700
+          ],
+          [
+            108,
+            51577100
+          ],
+          [
+            105,
+            45875200
+          ],
+          [
+            115,
+            40532300
+          ],
+          [
+            142,
+            49532900
+          ],
+          [
+            144,
+            51564400
+          ],
+          [
+            140,
+            52070800
+          ],
+          [
+            135,
+            53030300
+          ],
+          [
+            128,
+            64100700
+          ],
+          [
+            100,
+            54002700
+          ],
+          [
+            93,
+            48507500
+          ],
+          [
+            96,
+            54919900
+          ],
+          [
+            88,
+            48938600
+          ],
+          [
+            90,
+            51478000
+          ],
+          [
+            88,
+            50193400
+          ],
+          [
+            88,
+            48619500
+          ],
+          [
+            91,
+            49422600
+          ],
+          [
+            93,
+            58878800
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1017368900,
+        "probes": [
+          [
+            1,
+            1168400
+          ],
+          [
+            43,
+            49663100
+          ],
+          [
+            44,
+            49169200
+          ],
+          [
+            45,
+            49336600
+          ],
+          [
+            46,
+            51188100
+          ],
+          [
+            45,
+            51338500
+          ],
+          [
+            44,
+            50969200
+          ],
+          [
+            44,
+            49934600
+          ],
+          [
+            45,
+            50539500
+          ],
+          [
+            45,
+            50429500
+          ],
+          [
+            45,
+            49382000
+          ],
+          [
+            46,
+            51921300
+          ],
+          [
+            45,
+            51995400
+          ],
+          [
+            44,
+            51865600
+          ],
+          [
+            43,
+            49286800
+          ],
+          [
+            44,
+            50906300
+          ],
+          [
+            44,
+            50920700
+          ],
+          [
+            44,
+            52492200
+          ],
+          [
+            42,
+            48265900
+          ],
+          [
+            44,
+            50855500
+          ],
+          [
+            44,
+            55740500
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for P2.",
+      "quality_recipe": "P2"
+    },
+    "P3": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 46400,
+        "first_fill_ns": 379800,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "9c9a11d815af97814bcb64af869bfb2660cdf5d2d723b155b48ae91c8bc653d2",
+            "range": [
+              -0.7919926047325134,
+              0.6812661290168762
+            ],
+            "mean": 0.019982865956868462,
+            "std": 0.3226558750154983
+          },
+          "1337": {
+            "sha256": "ed0e158e63096ccabfa04c0416f8ea893c75e3a1867455a045badb24b3b6b075",
+            "range": [
+              -0.3833077549934387,
+              0.7381819486618042
+            ],
+            "mean": 0.2829994351187141,
+            "std": 0.2370014575776547
+          },
+          "-1729": {
+            "sha256": "9c2106a338be81a362052fbb20dcf8b24238e64d51a0a6cd85b13f1b998dc9c7",
+            "range": [
+              -0.444299578666687,
+              0.39934226870536804
+            ],
+            "mean": -0.10657697457079673,
+            "std": 0.15086272892733532
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 19400,
+        "first_fill_ns": 1289900,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "5b89ddfbdf7728b46d7509f0f0ea83a1d6164ddabb0a5ff8cfd0c62134eeea8d",
+            "range": [
+              -0.5371783971786499,
+              0.5124168395996094
+            ],
+            "mean": -0.1421446288666175,
+            "std": 0.23939513685413613
+          },
+          "1337": {
+            "sha256": "efd27c918612155a2cf04ddbc47a438f0827ebf4d4e3ce1fccd009019e868434",
+            "range": [
+              -0.6536144018173218,
+              0.38954341411590576
+            ],
+            "mean": -0.16992389093479687,
+            "std": 0.2289310981780718
+          },
+          "-1729": {
+            "sha256": "d42209d896fc66d619e831085a8149d628e8ca15ef77466501836c9babf1bb19",
+            "range": [
+              -0.6298842430114746,
+              0.5147786140441895
+            ],
+            "mean": -0.025827174433743494,
+            "std": 0.28365480298068774
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1027980700,
+        "probes": [
+          [
+            1,
+            1051400
+          ],
+          [
+            48,
+            45044100
+          ],
+          [
+            54,
+            52188300
+          ],
+          [
+            52,
+            52673400
+          ],
+          [
+            50,
+            46641000
+          ],
+          [
+            54,
+            47725400
+          ],
+          [
+            57,
+            47633500
+          ],
+          [
+            60,
+            52205000
+          ],
+          [
+            58,
+            50536100
+          ],
+          [
+            58,
+            55591300
+          ],
+          [
+            53,
+            48980500
+          ],
+          [
+            55,
+            49947000
+          ],
+          [
+            56,
+            51538500
+          ],
+          [
+            55,
+            48729400
+          ],
+          [
+            57,
+            51531000
+          ],
+          [
+            56,
+            53138400
+          ],
+          [
+            53,
+            50155000
+          ],
+          [
+            53,
+            56122400
+          ],
+          [
+            48,
+            166549000
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1051464400,
+        "probes": [
+          [
+            1,
+            3358900
+          ],
+          [
+            15,
+            41664700
+          ],
+          [
+            19,
+            54732100
+          ],
+          [
+            18,
+            70113600
+          ],
+          [
+            13,
+            149320500
+          ],
+          [
+            5,
+            17288500
+          ],
+          [
+            15,
+            58603500
+          ],
+          [
+            13,
+            46694200
+          ],
+          [
+            14,
+            49323900
+          ],
+          [
+            15,
+            52096300
+          ],
+          [
+            15,
+            50285400
+          ],
+          [
+            15,
+            53391200
+          ],
+          [
+            15,
+            51730400
+          ],
+          [
+            15,
+            50972200
+          ],
+          [
+            15,
+            49105800
+          ],
+          [
+            16,
+            48068600
+          ],
+          [
+            17,
+            45034800
+          ],
+          [
+            19,
+            51167500
+          ],
+          [
+            19,
+            56283100
+          ],
+          [
+            17,
+            52229200
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for P3.",
+      "quality_recipe": "P3"
+    },
+    "S2": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 29900,
+        "first_fill_ns": 377700,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "c1f31bd26c75f6af144ba805d3cdd1356906bd211db325ad2ac507c041504db5",
+            "range": [
+              -0.9995837807655334,
+              0.99957275390625
+            ],
+            "mean": 0.007264057852735185,
+            "std": 0.5492637712457242
+          },
+          "1337": {
+            "sha256": "1aaf135369763d52b2bd443fa5d3b0ace31ed69934b59e8bec67fa9b38772841",
+            "range": [
+              -0.9995197057723999,
+              0.9948160648345947
+            ],
+            "mean": 0.004588653041375464,
+            "std": 0.5367744348289643
+          },
+          "-1729": {
+            "sha256": "c933278689b349c985cdd227dc9cb7cea46325fb97474c454f1aafb6909404e9",
+            "range": [
+              -0.9995940923690796,
+              0.9995841383934021
+            ],
+            "mean": 0.01304435881854879,
+            "std": 0.5456691458168473
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 14400,
+        "first_fill_ns": 372500,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "664d23ba8bcc44917b9171d04dfd9a6d960cb96907fb02be346cf4baecc2d5a8",
+            "range": [
+              -0.9999933242797852,
+              0.9998106956481934
+            ],
+            "mean": -0.006095911089914807,
+            "std": 0.5408527629652323
+          },
+          "1337": {
+            "sha256": "5caa704f1d7594ff9e9977762eb70948ec70211153d2cdc3c85a9efa07371c12",
+            "range": [
+              -0.9999828934669495,
+              0.9999828338623047
+            ],
+            "mean": -0.0010122138260157953,
+            "std": 0.5391677169488036
+          },
+          "-1729": {
+            "sha256": "e823774c2ac138d62c8970901ec742027d911dd643385701d31fb86f9c6cf081",
+            "range": [
+              -0.9999521374702454,
+              0.9999828338623047
+            ],
+            "mean": -0.004547355955764942,
+            "std": 0.5505332486225614
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1009939200,
+        "probes": [
+          [
+            1,
+            923300
+          ],
+          [
+            55,
+            49265000
+          ],
+          [
+            56,
+            49052700
+          ],
+          [
+            58,
+            51960900
+          ],
+          [
+            56,
+            56728900
+          ],
+          [
+            50,
+            44061400
+          ],
+          [
+            57,
+            50962300
+          ],
+          [
+            56,
+            47963000
+          ],
+          [
+            59,
+            52281100
+          ],
+          [
+            57,
+            52147700
+          ],
+          [
+            55,
+            50931500
+          ],
+          [
+            54,
+            49185500
+          ],
+          [
+            55,
+            48395500
+          ],
+          [
+            57,
+            50417000
+          ],
+          [
+            57,
+            55258700
+          ],
+          [
+            52,
+            45814400
+          ],
+          [
+            57,
+            51079500
+          ],
+          [
+            56,
+            50751400
+          ],
+          [
+            56,
+            49560000
+          ],
+          [
+            57,
+            50810100
+          ],
+          [
+            57,
+            52389300
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1050514900,
+        "probes": [
+          [
+            1,
+            1166800
+          ],
+          [
+            43,
+            47336900
+          ],
+          [
+            46,
+            50701500
+          ],
+          [
+            46,
+            50588100
+          ],
+          [
+            46,
+            49798600
+          ],
+          [
+            47,
+            54972600
+          ],
+          [
+            43,
+            47478400
+          ],
+          [
+            46,
+            61753700
+          ],
+          [
+            38,
+            51537000
+          ],
+          [
+            37,
+            48092400
+          ],
+          [
+            39,
+            55346300
+          ],
+          [
+            36,
+            47764400
+          ],
+          [
+            38,
+            50441400
+          ],
+          [
+            38,
+            50072000
+          ],
+          [
+            38,
+            55183200
+          ],
+          [
+            35,
+            46356300
+          ],
+          [
+            38,
+            49787500
+          ],
+          [
+            39,
+            51295100
+          ],
+          [
+            39,
+            53453300
+          ],
+          [
+            37,
+            50461100
+          ],
+          [
+            37,
+            76928300
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for S2.",
+      "quality_recipe": "S2"
+    },
+    "S3": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 43500,
+        "first_fill_ns": 766300,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "8ac10f740fd3f1e49be893153a9b1b193a5521e0a8762756dd8563bf3e83e25a",
+            "range": [
+              -0.9628331661224365,
+              0.9506908059120178
+            ],
+            "mean": -0.11540218297568941,
+            "std": 0.4037681612683679
+          },
+          "1337": {
+            "sha256": "5156ad2582d2955abb06d91666957f31d1b154111bad16f4adb3d4483217d745",
+            "range": [
+              -0.932612955570221,
+              0.97348952293396
+            ],
+            "mean": 0.15103808753781572,
+            "std": 0.40422210704074474
+          },
+          "-1729": {
+            "sha256": "a42680b9d09b9514420151bb2bede3cddc2ca25be34c9a997fcfbdd1ec666751",
+            "range": [
+              -0.9507454633712769,
+              0.9730051755905151
+            ],
+            "mean": 0.005076405231601265,
+            "std": 0.3937297789117059
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 19700,
+        "first_fill_ns": 1183600,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "bc14a3d5117562180b6a6809e54e6046a065ecb9b5025a3a747e61a8a8835412",
+            "range": [
+              -0.9824605584144592,
+              0.9561307430267334
+            ],
+            "mean": -0.10808825532922128,
+            "std": 0.4023680517520032
+          },
+          "1337": {
+            "sha256": "fe77713f7d28c7b73e7f01a5a3bc9cce957dc65a21b5da6d35e31f3ef3330ee0",
+            "range": [
+              -0.9944033622741699,
+              0.9992270469665527
+            ],
+            "mean": -0.022090331350455017,
+            "std": 0.44436400162999834
+          },
+          "-1729": {
+            "sha256": "f39e637b749623b61afa402fa7f447edaf7a729ac85f4cf31753b92624d888f1",
+            "range": [
+              -0.9529443979263306,
+              0.9792646169662476
+            ],
+            "mean": -0.0029885481603741937,
+            "std": 0.4016696304525604
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1013716700,
+        "probes": [
+          [
+            1,
+            1975500
+          ],
+          [
+            26,
+            48310600
+          ],
+          [
+            27,
+            53003300
+          ],
+          [
+            26,
+            47671100
+          ],
+          [
+            28,
+            48767400
+          ],
+          [
+            29,
+            49614500
+          ],
+          [
+            30,
+            51910200
+          ],
+          [
+            29,
+            52117300
+          ],
+          [
+            28,
+            48044700
+          ],
+          [
+            30,
+            52493400
+          ],
+          [
+            29,
+            51084400
+          ],
+          [
+            29,
+            50734200
+          ],
+          [
+            29,
+            50113100
+          ],
+          [
+            29,
+            49583100
+          ],
+          [
+            30,
+            52300700
+          ],
+          [
+            29,
+            55013700
+          ],
+          [
+            27,
+            46089000
+          ],
+          [
+            30,
+            50920000
+          ],
+          [
+            30,
+            52352600
+          ],
+          [
+            29,
+            51075800
+          ],
+          [
+            29,
+            50542100
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1003982900,
+        "probes": [
+          [
+            1,
+            2382400
+          ],
+          [
+            21,
+            49767500
+          ],
+          [
+            22,
+            52540800
+          ],
+          [
+            21,
+            65129500
+          ],
+          [
+            17,
+            57825300
+          ],
+          [
+            15,
+            51619700
+          ],
+          [
+            15,
+            52018900
+          ],
+          [
+            15,
+            51668400
+          ],
+          [
+            15,
+            50770800
+          ],
+          [
+            15,
+            51049900
+          ],
+          [
+            15,
+            51085600
+          ],
+          [
+            15,
+            50907600
+          ],
+          [
+            15,
+            50079300
+          ],
+          [
+            15,
+            51837400
+          ],
+          [
+            15,
+            57220600
+          ],
+          [
+            14,
+            48538400
+          ],
+          [
+            15,
+            52462700
+          ],
+          [
+            15,
+            52627500
+          ],
+          [
+            15,
+            52303600
+          ],
+          [
+            15,
+            52147000
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for S3.",
+      "quality_recipe": "S3"
+    },
+    "F2": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 30600,
+        "first_fill_ns": 592100,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "70b69685f161a2475b9cfc1b1c4ce50bff6936fb796978496d7999487ddc52b3",
+            "range": [
+              -0.7156931757926941,
+              0.9125068783760071
+            ],
+            "mean": 0.12139246453650254,
+            "std": 0.306698099555091
+          },
+          "1337": {
+            "sha256": "f97efed2d18747fb080fa420e33df722d025d5bc01c2e5ae9754ef4e37a6b82a",
+            "range": [
+              -0.8679305911064148,
+              1.0564357042312622
+            ],
+            "mean": 0.03250509136518551,
+            "std": 0.38181807310242727
+          },
+          "-1729": {
+            "sha256": "08bf858619432fe9c39599c22adc6278943113ae1a74375c44d063f16c15833e",
+            "range": [
+              -1.1729061603546143,
+              1.039384365081787
+            ],
+            "mean": -0.06758996587735218,
+            "std": 0.4009056021358292
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 24500,
+        "first_fill_ns": 1878700,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "d7b8fbaf2bf610aedec3c9879ac0a00ae5074204b9b166c67c71cdf07580b348",
+            "range": [
+              -0.998898983001709,
+              0.8839337825775146
+            ],
+            "mean": 0.012315376499081765,
+            "std": 0.33164734263774526
+          },
+          "1337": {
+            "sha256": "5927d0c6bfaec5ea06302de144b867389041a452e231a05afaffe423935bbc03",
+            "range": [
+              -0.7987246513366699,
+              1.0021507740020752
+            ],
+            "mean": 0.12312908317810667,
+            "std": 0.3634557870180066
+          },
+          "-1729": {
+            "sha256": "cb433c9d886f353512afdfa493a3f0697033fd419d514600d0e553b392a860da",
+            "range": [
+              -1.0646696090698242,
+              1.2071399688720703
+            ],
+            "mean": -0.06903891131673845,
+            "std": 0.43863474366713123
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1050954000,
+        "probes": [
+          [
+            1,
+            1675300
+          ],
+          [
+            30,
+            49985200
+          ],
+          [
+            31,
+            51269600
+          ],
+          [
+            31,
+            51276100
+          ],
+          [
+            31,
+            51214700
+          ],
+          [
+            31,
+            50959600
+          ],
+          [
+            31,
+            51040300
+          ],
+          [
+            31,
+            50882000
+          ],
+          [
+            31,
+            51606300
+          ],
+          [
+            31,
+            73230300
+          ],
+          [
+            22,
+            55457700
+          ],
+          [
+            20,
+            52204100
+          ],
+          [
+            20,
+            54904600
+          ],
+          [
+            19,
+            46683000
+          ],
+          [
+            21,
+            49523600
+          ],
+          [
+            22,
+            51772400
+          ],
+          [
+            22,
+            50828500
+          ],
+          [
+            22,
+            51849200
+          ],
+          [
+            22,
+            50546900
+          ],
+          [
+            22,
+            52569900
+          ],
+          [
+            21,
+            51474700
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1028794400,
+        "probes": [
+          [
+            1,
+            7871200
+          ],
+          [
+            7,
+            58868500
+          ],
+          [
+            6,
+            50367100
+          ],
+          [
+            6,
+            47846900
+          ],
+          [
+            7,
+            57330200
+          ],
+          [
+            7,
+            57419100
+          ],
+          [
+            7,
+            55913200
+          ],
+          [
+            7,
+            50129900
+          ],
+          [
+            7,
+            41400700
+          ],
+          [
+            9,
+            50367300
+          ],
+          [
+            9,
+            53948900
+          ],
+          [
+            9,
+            72504800
+          ],
+          [
+            7,
+            58824300
+          ],
+          [
+            6,
+            45871200
+          ],
+          [
+            7,
+            52598600
+          ],
+          [
+            7,
+            54212000
+          ],
+          [
+            7,
+            52691600
+          ],
+          [
+            7,
+            54337200
+          ],
+          [
+            7,
+            45707400
+          ],
+          [
+            8,
+            60584300
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for F2.",
+      "quality_recipe": "F2"
+    },
+    "F3": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 42200,
+        "first_fill_ns": 964200,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "d8578c79431208d55702a4b09b89e7b76ed3bcf4001379e0ba366238132a0995",
+            "range": [
+              -0.39416465163230896,
+              0.5941176414489746
+            ],
+            "mean": -0.016289333619929514,
+            "std": 0.1609132666924814
+          },
+          "1337": {
+            "sha256": "4754b7bab6ac1858058e4f18798b175fc47003377302e0d27d6cb3469639df09",
+            "range": [
+              -0.4696543216705322,
+              0.5305612087249756
+            ],
+            "mean": 0.028112282961750362,
+            "std": 0.1973150509810581
+          },
+          "-1729": {
+            "sha256": "7c203bb3976d6f3d9d1af927d8db52815b35f5728c8e581e41db5c67e40240db",
+            "range": [
+              -0.20255035161972046,
+              0.49031221866607666
+            ],
+            "mean": 0.20192393816640009,
+            "std": 0.11870128473673813
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 24800,
+        "first_fill_ns": 4675000,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "14c9213e6a22c66a188fce69488f0f138a241301ede978e0a2482ad992afa5a9",
+            "range": [
+              -0.7785869836807251,
+              0.13015741109848022
+            ],
+            "mean": -0.44856858378730635,
+            "std": 0.1423379308604046
+          },
+          "1337": {
+            "sha256": "166616428bde9b875ca56bcf0c9dc02e9ee36aad9d0c497f39b146af7197a451",
+            "range": [
+              -0.6822042465209961,
+              0.3138635456562042
+            ],
+            "mean": -0.11651417873241598,
+            "std": 0.18437617547135254
+          },
+          "-1729": {
+            "sha256": "4476c04f5304296ea0f3c4139a93b7df56ed90422ee3718ab34c6745b53d066d",
+            "range": [
+              -0.3655729293823242,
+              0.8268464803695679
+            ],
+            "mean": 0.31542626032080534,
+            "std": 0.1909463602915859
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1041578700,
+        "probes": [
+          [
+            1,
+            2763200
+          ],
+          [
+            19,
+            52920100
+          ],
+          [
+            18,
+            49287200
+          ],
+          [
+            19,
+            43189400
+          ],
+          [
+            22,
+            59102000
+          ],
+          [
+            19,
+            48251900
+          ],
+          [
+            20,
+            46744900
+          ],
+          [
+            22,
+            61603000
+          ],
+          [
+            18,
+            54550600
+          ],
+          [
+            17,
+            49385500
+          ],
+          [
+            18,
+            51888500
+          ],
+          [
+            18,
+            48579600
+          ],
+          [
+            19,
+            49367900
+          ],
+          [
+            20,
+            50257300
+          ],
+          [
+            20,
+            47735700
+          ],
+          [
+            21,
+            60658500
+          ],
+          [
+            18,
+            52799000
+          ],
+          [
+            18,
+            50794200
+          ],
+          [
+            18,
+            51886800
+          ],
+          [
+            18,
+            55400200
+          ],
+          [
+            17,
+            54413200
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1042464900,
+        "probes": [
+          [
+            1,
+            13834000
+          ],
+          [
+            4,
+            54040600
+          ],
+          [
+            4,
+            49284000
+          ],
+          [
+            5,
+            57271700
+          ],
+          [
+            5,
+            64875500
+          ],
+          [
+            4,
+            49218900
+          ],
+          [
+            5,
+            69792700
+          ],
+          [
+            4,
+            53694200
+          ],
+          [
+            4,
+            54185900
+          ],
+          [
+            4,
+            56481300
+          ],
+          [
+            4,
+            53548700
+          ],
+          [
+            4,
+            48076400
+          ],
+          [
+            5,
+            62423100
+          ],
+          [
+            5,
+            66383900
+          ],
+          [
+            4,
+            38551700
+          ],
+          [
+            6,
+            70714400
+          ],
+          [
+            5,
+            49342000
+          ],
+          [
+            6,
+            59279800
+          ],
+          [
+            6,
+            71466100
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for F3.",
+      "quality_recipe": "F3"
+    },
+    "R3": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 52600,
+        "first_fill_ns": 782400,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "343b0763483bf721f6f3d09151666e41ab4d2f36a47c01f406a6c6f575146d0a",
+            "range": [
+              0.4143742322921753,
+              1.8983595371246338
+            ],
+            "mean": 1.247014331199125,
+            "std": 0.2407251713036592
+          },
+          "1337": {
+            "sha256": "c8e2d375fc858d09ae05a229e580cd9e5e0446297f9b5ebc1f7e706b71e5ef02",
+            "range": [
+              0.46501588821411133,
+              1.8864850997924805
+            ],
+            "mean": 1.2633279049634893,
+            "std": 0.2448670618240372
+          },
+          "-1729": {
+            "sha256": "d695b9c6343e322892b652f0a4538532d448f0b3e533904912a72407f0546fe4",
+            "range": [
+              0.3662458062171936,
+              1.9114809036254883
+            ],
+            "mean": 1.1377245098756248,
+            "std": 0.25061496220643775
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 39000,
+        "first_fill_ns": 2841900,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "db625130878197a22498593829ada5d90b54273549b1adbe771263da9d85c757",
+            "range": [
+              0.3250885009765625,
+              1.622027039527893
+            ],
+            "mean": 0.8493875919650691,
+            "std": 0.24465420459011514
+          },
+          "1337": {
+            "sha256": "74907c7c4dedd7700a8125453b5784aa5f8e73f4ad8f3c603266e19154d6a9fd",
+            "range": [
+              0.44852036237716675,
+              1.903862714767456
+            ],
+            "mean": 1.2261343229115482,
+            "std": 0.2523248142722756
+          },
+          "-1729": {
+            "sha256": "bf57b873a0bd15760165a816250a5588adf548646c3f81e9ec60082aaae640bc",
+            "range": [
+              0.4101939797401428,
+              1.8704346418380737
+            ],
+            "mean": 1.13640953927802,
+            "std": 0.2846972095018117
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1022162300,
+        "probes": [
+          [
+            1,
+            1959500
+          ],
+          [
+            26,
+            53374000
+          ],
+          [
+            25,
+            47621200
+          ],
+          [
+            27,
+            55023200
+          ],
+          [
+            25,
+            48584600
+          ],
+          [
+            26,
+            50769200
+          ],
+          [
+            26,
+            50431700
+          ],
+          [
+            26,
+            50362900
+          ],
+          [
+            26,
+            51013600
+          ],
+          [
+            26,
+            49237500
+          ],
+          [
+            27,
+            57290700
+          ],
+          [
+            24,
+            48199600
+          ],
+          [
+            25,
+            48246900
+          ],
+          [
+            26,
+            49433900
+          ],
+          [
+            27,
+            51991000
+          ],
+          [
+            26,
+            49187900
+          ],
+          [
+            27,
+            55987600
+          ],
+          [
+            25,
+            52779000
+          ],
+          [
+            24,
+            47654900
+          ],
+          [
+            26,
+            53048100
+          ],
+          [
+            25,
+            49965300
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1044912600,
+        "probes": [
+          [
+            1,
+            8319600
+          ],
+          [
+            7,
+            58786200
+          ],
+          [
+            6,
+            51267600
+          ],
+          [
+            6,
+            50547900
+          ],
+          [
+            6,
+            49103500
+          ],
+          [
+            7,
+            55937500
+          ],
+          [
+            7,
+            57005500
+          ],
+          [
+            7,
+            58155400
+          ],
+          [
+            7,
+            58898400
+          ],
+          [
+            6,
+            53078300
+          ],
+          [
+            6,
+            51285000
+          ],
+          [
+            6,
+            47997700
+          ],
+          [
+            7,
+            58503700
+          ],
+          [
+            6,
+            49192800
+          ],
+          [
+            7,
+            55843600
+          ],
+          [
+            7,
+            55400200
+          ],
+          [
+            7,
+            56221600
+          ],
+          [
+            7,
+            56104200
+          ],
+          [
+            7,
+            58022800
+          ],
+          [
+            7,
+            55241100
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for R3.",
+      "quality_recipe": "R3"
+    },
+    "T2": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 31600,
+        "first_fill_ns": 8900,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "47427b082628632359ab62c15626bcb15b223961a25c771a75c9ce0d0c2b12c5",
+            "range": [
+              0.6967267990112305,
+              0.7732461094856262
+            ],
+            "mean": 0.7315447158180177,
+            "std": 0.02005741650157776
+          },
+          "1337": {
+            "sha256": "14ae4d753a0da015e80b6e28997ee086fa580ee3e6bd3e5b1a60b4f1564ba182",
+            "range": [
+              -0.21891933679580688,
+              -0.01864580437541008
+            ],
+            "mean": -0.13097192437999183,
+            "std": 0.06126285867589414
+          },
+          "-1729": {
+            "sha256": "962f426c4c3574801a59ad4ba72ef5afaeec59fc4579a6df9b20a510a9dae110",
+            "range": [
+              0.22658947110176086,
+              0.4306546747684479
+            ],
+            "mean": 0.3507123300805688,
+            "std": 0.06122215698774265
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 24200,
+        "first_fill_ns": 7500,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "b6cc1c2b339330194e11ba66f77073b93d2e0f001e360a229259949577d26a3c",
+            "range": [
+              0.37823235988616943,
+              0.6181822419166565
+            ],
+            "mean": 0.5214584091445431,
+            "std": 0.06089191188536182
+          },
+          "1337": {
+            "sha256": "1a81fefbe05df905cc69f0b63f56b01685b3a6a7620ad5188f8f3d240903a226",
+            "range": [
+              -0.6209787130355835,
+              -0.32500720024108887
+            ],
+            "mean": -0.45205093000549823,
+            "std": 0.07558720436380943
+          },
+          "-1729": {
+            "sha256": "6c8c7eca405c4177c78f09f673644c6bdb76f11cebf743d9551850dcdf16f4a7",
+            "range": [
+              0.024882376194000244,
+              0.15109476447105408
+            ],
+            "mean": 0.05765356358460849,
+            "std": 0.029989021127349608
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1018997500,
+        "probes": [
+          [
+            1,
+            8600
+          ],
+          [
+            128,
+            259000
+          ],
+          [
+            16384,
+            33823100
+          ],
+          [
+            24221,
+            78441900
+          ],
+          [
+            15439,
+            53867500
+          ],
+          [
+            14331,
+            32471800
+          ],
+          [
+            22067,
+            49374000
+          ],
+          [
+            22347,
+            55134600
+          ],
+          [
+            20266,
+            66621500
+          ],
+          [
+            15210,
+            48158800
+          ],
+          [
+            15792,
+            53591300
+          ],
+          [
+            14734,
+            46343200
+          ],
+          [
+            15897,
+            39537500
+          ],
+          [
+            20104,
+            45695500
+          ],
+          [
+            21998,
+            48789400
+          ],
+          [
+            22544,
+            47513500
+          ],
+          [
+            23724,
+            68085700
+          ],
+          [
+            17423,
+            51355600
+          ],
+          [
+            16964,
+            48997600
+          ],
+          [
+            17312,
+            50199700
+          ],
+          [
+            17244,
+            49646600
+          ],
+          [
+            17367,
+            51081100
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1003347800,
+        "probes": [
+          [
+            1,
+            9900
+          ],
+          [
+            128,
+            1035500
+          ],
+          [
+            6181,
+            49281400
+          ],
+          [
+            6272,
+            49536300
+          ],
+          [
+            6331,
+            52077100
+          ],
+          [
+            6079,
+            49619000
+          ],
+          [
+            6126,
+            49462400
+          ],
+          [
+            6193,
+            50209900
+          ],
+          [
+            6168,
+            48752800
+          ],
+          [
+            6326,
+            49970600
+          ],
+          [
+            6330,
+            50841400
+          ],
+          [
+            6226,
+            55555100
+          ],
+          [
+            5604,
+            44223600
+          ],
+          [
+            6336,
+            50299900
+          ],
+          [
+            6299,
+            49282300
+          ],
+          [
+            6391,
+            52759900
+          ],
+          [
+            6057,
+            48528600
+          ],
+          [
+            6241,
+            50227100
+          ],
+          [
+            6213,
+            52786500
+          ],
+          [
+            5886,
+            47228100
+          ],
+          [
+            6232,
+            52046200
+          ],
+          [
+            5987,
+            49614200
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for T2.",
+      "quality_recipe": "F2"
+    },
+    "H2": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 43100,
+        "first_fill_ns": 13800,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "ab6dc6dab436bdb22a3d0735c757c6cc90eccb9c72ae523eb44901182218a2b9",
+            "range": [
+              0.6966124176979065,
+              0.7732461094856262
+            ],
+            "mean": 0.7292200203172888,
+            "std": 0.020289093958430725
+          },
+          "1337": {
+            "sha256": "b04c766efbb96c16d6b4336d89aa3ef777dcf04c490332f3885059dd215fd608",
+            "range": [
+              -0.21891933679580688,
+              -0.0077534751035273075
+            ],
+            "mean": -0.12413978329972464,
+            "std": 0.0637239761650863
+          },
+          "-1729": {
+            "sha256": "d90dba9109db7a510e5385171aee13a55e8e2270581fdd55e2537316fb0cf7a8",
+            "range": [
+              0.22658947110176086,
+              0.4414823055267334
+            ],
+            "mean": 0.3575082685295686,
+            "std": 0.06182463051943424
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 38000,
+        "first_fill_ns": 10700,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "e4ef4f3a3c48768fea4b28a1cdc1e933957d2e3680283603153cefbdd1ed6c4a",
+            "range": [
+              0.37823235988616943,
+              0.6272209882736206
+            ],
+            "mean": 0.5261923866700962,
+            "std": 0.06272083044172666
+          },
+          "1337": {
+            "sha256": "632579136d04bbacb9b4ddeec81840dcf43050e9d4e984d5642ab739f8bc5d0b",
+            "range": [
+              -0.6426470875740051,
+              -0.32500720024108887
+            ],
+            "mean": -0.46267566177671754,
+            "std": 0.08101039271228182
+          },
+          "-1729": {
+            "sha256": "da091e57654473a3aa8fcaf054628c8b613d224c8266fceca14e82d7b6bb2f3f",
+            "range": [
+              0.024882376194000244,
+              0.15109476447105408
+            ],
+            "mean": 0.05718889309151362,
+            "std": 0.02997387031479046
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1048446500,
+        "probes": [
+          [
+            1,
+            13700
+          ],
+          [
+            128,
+            573100
+          ],
+          [
+            11168,
+            46955500
+          ],
+          [
+            11893,
+            49991300
+          ],
+          [
+            11896,
+            52119700
+          ],
+          [
+            11413,
+            53755600
+          ],
+          [
+            10616,
+            46049800
+          ],
+          [
+            11527,
+            49753700
+          ],
+          [
+            11585,
+            50456500
+          ],
+          [
+            11481,
+            51797000
+          ],
+          [
+            11083,
+            46937900
+          ],
+          [
+            11807,
+            51006700
+          ],
+          [
+            11574,
+            51428200
+          ],
+          [
+            11253,
+            50078100
+          ],
+          [
+            11236,
+            47540500
+          ],
+          [
+            11818,
+            49980700
+          ],
+          [
+            11823,
+            54418600
+          ],
+          [
+            10864,
+            46893200
+          ],
+          [
+            11584,
+            50227200
+          ],
+          [
+            11532,
+            49090500
+          ],
+          [
+            11746,
+            48523200
+          ],
+          [
+            12104,
+            51509900
+          ],
+          [
+            11750,
+            49345900
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1003160200,
+        "probes": [
+          [
+            1,
+            11200
+          ],
+          [
+            128,
+            1216400
+          ],
+          [
+            5262,
+            48792000
+          ],
+          [
+            5393,
+            51636800
+          ],
+          [
+            5223,
+            50210800
+          ],
+          [
+            5202,
+            50454900
+          ],
+          [
+            5156,
+            49778400
+          ],
+          [
+            5179,
+            50462200
+          ],
+          [
+            5132,
+            50525400
+          ],
+          [
+            5079,
+            48293400
+          ],
+          [
+            5259,
+            49244900
+          ],
+          [
+            5340,
+            52690900
+          ],
+          [
+            5068,
+            47433100
+          ],
+          [
+            5343,
+            49939700
+          ],
+          [
+            5350,
+            51790600
+          ],
+          [
+            5166,
+            53137600
+          ],
+          [
+            4861,
+            46235000
+          ],
+          [
+            5257,
+            48975100
+          ],
+          [
+            5368,
+            50580900
+          ],
+          [
+            5307,
+            49702300
+          ],
+          [
+            5339,
+            52140000
+          ],
+          [
+            5120,
+            49908600
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for H2.",
+      "quality_recipe": "F2"
+    },
+    "C3": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 30400,
+        "first_fill_ns": 391300,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "f3d8df02b5ac7bf070dd9fedd98cfbcaee735e09a85f2a62b3e9d3081128748c",
+            "range": [
+              -0.46590131521224976,
+              0.6551313400268555
+            ],
+            "mean": 0.10657676219554468,
+            "std": 0.23935282196546215
+          },
+          "1337": {
+            "sha256": "370d6b734a1a3c940a9d4eb6d912e6ffe04b074b74a2b842f01ad782e038d28e",
+            "range": [
+              -1.0309827327728271,
+              0.5481327772140503
+            ],
+            "mean": -0.10600394853375289,
+            "std": 0.3202871353567858
+          },
+          "-1729": {
+            "sha256": "2e9a0cadeb8268e1c04b678b644c6f0c75e28b1831400268bfae26b739493629",
+            "range": [
+              -0.6940986514091492,
+              0.48239076137542725
+            ],
+            "mean": -0.04324121953871135,
+            "std": 0.22932489445836834
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 23400,
+        "first_fill_ns": 1562900,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "6c6b9b55abc2546169f7b97f8424c851467ebad161273511002bfcdb6335a1e1",
+            "range": [
+              -0.5941809415817261,
+              0.7775964736938477
+            ],
+            "mean": -0.012449803749575494,
+            "std": 0.2727780849333588
+          },
+          "1337": {
+            "sha256": "5131e9b3992646da0d5f2ac8f1c5c27a9a81e26de5f4eba84eb057fe2a2af12f",
+            "range": [
+              -0.48871493339538574,
+              0.5248280763626099
+            ],
+            "mean": -0.06893525111513554,
+            "std": 0.1937823997224809
+          },
+          "-1729": {
+            "sha256": "8da973b6de5ad8c92ad2eda5ecf23f95b1c0d8d708da44eac635fcd3824b6013",
+            "range": [
+              -0.2060416340827942,
+              0.6839476823806763
+            ],
+            "mean": 0.19739996532149462,
+            "std": 0.18034704217692604
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1038951700,
+        "probes": [
+          [
+            1,
+            994100
+          ],
+          [
+            51,
+            55755300
+          ],
+          [
+            46,
+            59261600
+          ],
+          [
+            39,
+            52118800
+          ],
+          [
+            38,
+            40617600
+          ],
+          [
+            47,
+            49249200
+          ],
+          [
+            48,
+            48624000
+          ],
+          [
+            50,
+            51260500
+          ],
+          [
+            49,
+            49225600
+          ],
+          [
+            50,
+            50623800
+          ],
+          [
+            50,
+            63590800
+          ],
+          [
+            40,
+            53123500
+          ],
+          [
+            38,
+            47444700
+          ],
+          [
+            41,
+            64237500
+          ],
+          [
+            32,
+            48906800
+          ],
+          [
+            33,
+            44598100
+          ],
+          [
+            37,
+            50492300
+          ],
+          [
+            37,
+            43821700
+          ],
+          [
+            43,
+            58184300
+          ],
+          [
+            37,
+            44829700
+          ],
+          [
+            42,
+            61991800
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1009806600,
+        "probes": [
+          [
+            1,
+            6612300
+          ],
+          [
+            8,
+            51229100
+          ],
+          [
+            8,
+            44628800
+          ],
+          [
+            9,
+            42409100
+          ],
+          [
+            11,
+            49597100
+          ],
+          [
+            12,
+            60768200
+          ],
+          [
+            10,
+            60163100
+          ],
+          [
+            9,
+            48031300
+          ],
+          [
+            10,
+            55165200
+          ],
+          [
+            10,
+            52415500
+          ],
+          [
+            10,
+            54062500
+          ],
+          [
+            10,
+            51028400
+          ],
+          [
+            10,
+            52815000
+          ],
+          [
+            10,
+            60091100
+          ],
+          [
+            9,
+            57658600
+          ],
+          [
+            8,
+            54137600
+          ],
+          [
+            8,
+            53238800
+          ],
+          [
+            8,
+            58028400
+          ],
+          [
+            7,
+            45868000
+          ],
+          [
+            8,
+            51858500
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for C3.",
+      "quality_recipe": "F3"
+    }
+  },
+  "evidence": {
+    "allocation_probe": "probes/evidence.json",
+    "accuracy": "bench/results/adaptive/quality.json and bench/results/adaptive/replay.json",
+    "seams": "tests/tiles.agni, tests/coherence.agni and docs/verification.log",
+    "work_mapping_and_quality": "docs/adaptive-review.md and docs/benchmark-review.md",
+    "raw_timings": "timings.csv",
+    "score_report": "timing-report.json",
+    "other_session": "Single matched AVX2 diagnostic",
+    "issues": "Unlocked frequency, shared host, no thermal telemetry. See bench/results/adaptive/README.md for order, outliers and limitations."
+  }
+}

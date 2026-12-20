@@ -1,0 +1,521 @@
+{
+  "contract": "grain-fn2-v1",
+  "session": "b2-b",
+  "timestamp_utc": "2026-12-20T07:16:45.366323+00:00",
+  "classification": "W, equivalent work. Separate B2 stretch",
+  "host": {
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13900K",
+    "os": "Windows-11-10.0.26300-SP0",
+    "workers": 1,
+    "clock": "unlocked, no frequency control",
+    "memory": 68387885056,
+    "power_affinity": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance), Windows CPU 6, verified mask 0x40",
+    "features": [
+      "MMX",
+      "SSE",
+      "SSE2",
+      "SSE3",
+      "SSSE3",
+      "SSE41",
+      "POPCNT",
+      "SSE42",
+      "X86_V2",
+      "AVX",
+      "F16C",
+      "FMA3",
+      "AVX2",
+      "LAHF",
+      "CX16",
+      "MOVBE",
+      "BMI",
+      "BMI2",
+      "LZCNT",
+      "GFNI",
+      "VPCLMULQDQ",
+      "VAES",
+      "X86_V3"
+    ],
+    "python": "3.13.14 (tags/v3.13.14:fd17997, Jun 10 2026, 13:03:48) [MSC v.1944 64 bit (AMD64)]",
+    "numpy": "2.5.0",
+    "cpu_sets": {
+      "source": "GetSystemCpuSetInformation",
+      "requested": 6,
+      "cpus": [
+        {
+          "logical": 0,
+          "core": 0,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 1,
+          "core": 0,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 2,
+          "core": 2,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 3,
+          "core": 2,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 4,
+          "core": 4,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 5,
+          "core": 4,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 6,
+          "core": 6,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 7,
+          "core": 6,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 8,
+          "core": 8,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 9,
+          "core": 8,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 10,
+          "core": 10,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 11,
+          "core": 10,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 12,
+          "core": 12,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 13,
+          "core": 12,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 14,
+          "core": 14,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 15,
+          "core": 14,
+          "efficiency_class": 1
+        },
+        {
+          "logical": 16,
+          "core": 16,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 17,
+          "core": 17,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 18,
+          "core": 18,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 19,
+          "core": 19,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 20,
+          "core": 20,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 21,
+          "core": 21,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 22,
+          "core": 22,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 23,
+          "core": 23,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 24,
+          "core": 24,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 25,
+          "core": 25,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 26,
+          "core": 26,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 27,
+          "core": 27,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 28,
+          "core": 28,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 29,
+          "core": 29,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 30,
+          "core": 30,
+          "efficiency_class": 0
+        },
+        {
+          "logical": 31,
+          "core": 31,
+          "efficiency_class": 0
+        }
+      ]
+    }
+  },
+  "policy": "best-available",
+  "profile": "fast",
+  "grain": {
+    "revision": "0cf7e25bb7270ab32251e53e5be65d9ef2a498e5",
+    "agni_build": "agni 0.9.0",
+    "stdlib": "matching release archive",
+    "target": "x86_64-pc-windows-msvc",
+    "flags": "--release",
+    "backend": "auto",
+    "build_command": "agni fetch && agni build --release (bench/candidate)",
+    "run_command": "candidate.exe CASE fast auto",
+    "compiler_sha256": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+    "source_sha256": {
+      "src\\bulk.agni": "2ebd9d8faf52788271589f5b003b53bfd221fc04c03a1b602c3a9a14bec9f842",
+      "src\\codec.agni": "4b19b793d0851993c3bdcf406d6dfa6f3df06a06b6bc018e20244747ac0fe035",
+      "src\\cpu.agni": "5c03da9dcbeb487218051db1d35aaad249c520eaa06f8e66114f7f9f72a7004d",
+      "src\\domain.agni": "996badd84dd5dd5c20a0bf49dd935efec2082a19ce346514646113834dacc4c4",
+      "src\\kernel.agni": "3399119c6596c8310139c9f5d044d5549ebda6e1d5c60b2d2ce553a4e449ea68",
+      "src\\lib.agni": "6b1bcf3d3b826e39e041282a6c4f4ee14282cd5819a943f3ec74066c53ff9103",
+      "src\\plan.agni": "71555391905138bd75c35519583aa752520dfd09f1530bd6ccd0172b9c0be918",
+      "src\\plane.agni": "43f9ea4f3ba8c8189822f3dd558a098c39ceb2827e7e4bcb2be31bc45817d115",
+      "src\\recipe.agni": "22b077a7a0a890f221ec9add402122cea769231615ca8fa88b208ad823d17cea",
+      "src\\schedule.agni": "e3e961ae84b8afa95ad79026469aac287183365349ccaec8a69fb1fa78b1bc30",
+      "src\\schedule4.agni": "c679bbe2f05a513d35bfe2b2927f44d0e8ad5a800c9c4a797a2325574409ab0b",
+      "src\\schedule8.agni": "a5b65f6e4724503be3a862e203fee4abb5c4bf6b2ac06838ac6003ab59f797e6",
+      "src\\simplex.agni": "1c8a29cf8e5c0881b97b54e0a411fc062dafeb3b8ff94c241177d33ed7af0dc3",
+      "src\\volume.agni": "ea45a0383196af670f30e0a284c7354f545169374cfe01c88bfd4ca18757b10a",
+      "bench\\candidate\\src\\main.agni": "0f4aa6f7b6431a3f0fef9b079a88cc9e7d6ca864aa0a9e69b7230cc6c281f364"
+    },
+    "sha256": "a44136854ec097a2cc8c78b54a7462811c2aae6545766b6713b0d1a2bb0a373b"
+  },
+  "reference": {
+    "commit": "903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa",
+    "verified_commit": "903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa",
+    "fastsimd": "16450dae9528727e500e7254f635a671f9c7ee2d",
+    "api": "direct C++",
+    "toolchain": "ClangCL, see reference build record",
+    "flags": "Release FASTNOISE2_STRICT_FP=False",
+    "cmake_cache": "bench/results/reference-build.json",
+    "backend": "auto",
+    "build_command": "pwsh -File bench/reference/build.ps1",
+    "run_command": "reference.exe CASE (ISA auto) offset=N",
+    "sha256": "77e9f017abd0a14fca62c1fb87850f572b41a3cd087e25594f1fb9125c3379da"
+  },
+  "protocol": {
+    "input": "uniform-grid-f32",
+    "output": "f32-with-minmax",
+    "seed_order": [
+      0,
+      1337,
+      -1729
+    ],
+    "warmup_seconds_per_side": ">=1",
+    "optimizer_barrier": "hint::black_box / asm memory",
+    "elapsed_timer": "std::time::Instant / steady_clock",
+    "buffer_policy": "one reused per runner, identical residue mod 64"
+  },
+  "case_review": {
+    "B2": {
+      "grain": {
+        "backend": "avx2",
+        "prep_ns": 51900,
+        "first_fill_ns": 1817600,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "15db223a08203df631b959f43e8e4e0a1c45f445f0613cda70fe01cbe2020064",
+            "range": [
+              -1.3187326192855835,
+              1.8012754917144775
+            ],
+            "mean": 0.1394357179889882,
+            "std": 0.4175279778323392
+          },
+          "1337": {
+            "sha256": "1a153fa14f823091b645d1f2352742957deef7e44d31f87dbcc1dbf2cbb7dd21",
+            "range": [
+              -1.611404299736023,
+              1.8328667879104614
+            ],
+            "mean": 0.030932258733554985,
+            "std": 0.565174935636462
+          },
+          "-1729": {
+            "sha256": "7c0f3d4db0e595196292063dd80bfe9a867ac7113c12e23b10ac6c06216e344a",
+            "range": [
+              -2.1632659435272217,
+              2.2934012413024902
+            ],
+            "mean": -0.06718013413284873,
+            "std": 0.5601525706857265
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "reference": {
+        "backend": "AVX2",
+        "prep_ns": 45700,
+        "first_fill_ns": 7279900,
+        "alignment_mod64": 0,
+        "validation": {
+          "0": {
+            "sha256": "d5db9efa9ec934146ff77543facc695cac26fb27cb6466db7c093ec8bbc030b9",
+            "range": [
+              -1.5728060007095337,
+              1.3581116199493408
+            ],
+            "mean": 0.02282395925378855,
+            "std": 0.40437077768727203
+          },
+          "1337": {
+            "sha256": "2423753867713c12d6ed85f9bf154e369f67e99f38dddf16886a193a8c1cc004",
+            "range": [
+              -1.862221121788025,
+              1.9383554458618164
+            ],
+            "mean": 0.13506343892368355,
+            "std": 0.4330669547334972
+          },
+          "-1729": {
+            "sha256": "bf0c8258617b62633f1454cbb49b85a85437f3059540a7c4acdf53532e86bd48",
+            "range": [
+              -1.7016605138778687,
+              1.7077016830444336
+            ],
+            "mean": -0.07706977733009612,
+            "std": 0.5326244305121377
+          }
+        },
+        "affinity_before": "0x40",
+        "affinity_after": "0x40"
+      },
+      "grain_calibration": {
+        "warm_ns": 1046598300,
+        "probes": [
+          [
+            1,
+            5191400
+          ],
+          [
+            10,
+            56519100
+          ],
+          [
+            9,
+            48713600
+          ],
+          [
+            10,
+            52260300
+          ],
+          [
+            10,
+            58305500
+          ],
+          [
+            9,
+            45938300
+          ],
+          [
+            10,
+            50234900
+          ],
+          [
+            10,
+            50187400
+          ],
+          [
+            10,
+            51953500
+          ],
+          [
+            10,
+            56379000
+          ],
+          [
+            9,
+            45896600
+          ],
+          [
+            10,
+            51299200
+          ],
+          [
+            10,
+            52316400
+          ],
+          [
+            10,
+            51808200
+          ],
+          [
+            10,
+            50462700
+          ],
+          [
+            10,
+            53783800
+          ],
+          [
+            10,
+            53848700
+          ],
+          [
+            10,
+            53737600
+          ],
+          [
+            10,
+            54573700
+          ],
+          [
+            10,
+            51912500
+          ],
+          [
+            10,
+            51275900
+          ]
+        ]
+      },
+      "reference_calibration": {
+        "warm_ns": 1028123600,
+        "probes": [
+          [
+            1,
+            15098100
+          ],
+          [
+            4,
+            61178800
+          ],
+          [
+            4,
+            65661400
+          ],
+          [
+            4,
+            59923000
+          ],
+          [
+            4,
+            58983800
+          ],
+          [
+            4,
+            59460200
+          ],
+          [
+            4,
+            59446700
+          ],
+          [
+            4,
+            59972000
+          ],
+          [
+            4,
+            58995500
+          ],
+          [
+            4,
+            60759800
+          ],
+          [
+            4,
+            58832400
+          ],
+          [
+            4,
+            59384800
+          ],
+          [
+            4,
+            57967000
+          ],
+          [
+            4,
+            58015900
+          ],
+          [
+            4,
+            59646400
+          ],
+          [
+            4,
+            59083800
+          ],
+          [
+            4,
+            59106300
+          ],
+          [
+            4,
+            56607700
+          ]
+        ]
+      },
+      "class": "W",
+      "reason": "Equivalent work with distinct lattice mixer, gradient assignment and gains. See docs/adaptive-review.md and docs/benchmark-review.md for B2.",
+      "quality_recipe": "B2"
+    }
+  },
+  "evidence": {
+    "allocation_probe": "probes/evidence.json",
+    "accuracy": "bench/results/adaptive/quality.json and bench/results/adaptive/replay.json",
+    "seams": "tests/tiles.agni, tests/coherence.agni and docs/verification.log",
+    "work_mapping_and_quality": "docs/adaptive-review.md and docs/benchmark-review.md",
+    "raw_timings": "timings.csv",
+    "score_report": "timing-report.json",
+    "other_session": "b2-a",
+    "issues": "Unlocked frequency, shared host, no thermal telemetry. See bench/results/adaptive/README.md for order, outliers and limitations."
+  }
+}
