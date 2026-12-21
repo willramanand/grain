@@ -285,6 +285,13 @@ fn outside_box(options: g::Options, field: &g::Noise) fails g::Error {
 
 fn suite(options: g::Options) fails g::Error {
     try dense(&g::value(1.7), options, 1337);
+    try dense(&g::white(1.7), options, -1729);
+    let source = g::perlin(1.375);
+    let vector = g::vector(1.875, .gradient);
+    let layers = g::Fractal { octaves: 3, gain: 0.65, lacunarity: 1.7 };
+    try dense(&source.warp(&vector, 2.5), options, 1337);
+    try dense(&source.warp_independent(&vector, -2.0, layers), options, 0);
+    try dense(&source.warp_progressive(&vector, 1.75, layers), options, -1729);
     let settings = g::Cellular { metric: .squared, jitter: 1.0 };
     try outside_box(options, &g::cellular_distance(1.0, settings));
     try outside_box(options, &g::cellular_value(1.0, settings));

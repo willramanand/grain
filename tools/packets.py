@@ -38,12 +38,16 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     *out=sx+sy;
         return;
     }
-    let x=h.lanes_lt(u32xN.splat(0x40000000)).select(d[1],d[0]);
-    let y=h.lanes_lt(u32xN.splat(0x80000000)).select(d[2],d[1]);
-    let z=h.lanes_lt(u32xN.splat(0xc0000000)).select(d[3],d[2]);
-    let sx=memory::bitcast<f32xN>(memory::bitcast<u32xN>(x)^((h&1)<<31));
-    let sy=memory::bitcast<f32xN>(memory::bitcast<u32xN>(y)^((h&2)<<30));
-    let sz=memory::bitcast<f32xN>(memory::bitcast<u32xN>(z)^((h&4)<<29));
+    // Move the independent gradient sign bits to the binary32 sign position.
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32xN.splat(0);
+    let x = memory::bitcast<i32xN>(h | (h << 1)).lanes_lt(sign).select(d[0],d[1]);
+    let y = memory::bitcast<i32xN>(h).lanes_lt(sign).select(d[1],d[2]);
+    let z = memory::bitcast<i32xN>(h & (h << 1)).lanes_lt(sign).select(d[2],d[3]);
+    let sx = memory::bitcast<f32xN>(memory::bitcast<u32xN>(x) ^ (h << 31));
+    let sy = memory::bitcast<f32xN>(memory::bitcast<u32xN>(y) ^ ((h & 2) << 30));
+    let sz = memory::bitcast<f32xN>(memory::bitcast<u32xN>(z) ^ ((h & 4) << 29));
     *out=sx+sy+sz;
 }
 

@@ -368,8 +368,7 @@ fn magnitude_bounds() fails g::Error {
 
 // Exercise repeated rows, changes of lattice cell on every axis,
 // and the overlapping final packet for nonmultiples of eight.
-fn dense_value() fails g::Error {
-    let field = g::value(1.7);
+fn dense(field: &g::Noise) fails g::Error {
     let scalar = try field.prepare4({ backend: .scalar });
     let fast = try field.prepare4({ backend: .avx2 });
     let widths: usize[4] = [8, 9, 16, 17];
@@ -398,7 +397,13 @@ fn dense_value() fails g::Error {
 
 fn checks() fails g::Error {
     if (g::Backend.avx2.available()) {
-        try dense_value();
+        try dense(&g::value(1.7));
+        let source = g::simplex(5.125);
+        let vector = g::vector(2.75, .gradient);
+        let layers = g::Fractal { octaves: 5, gain: 0.7, lacunarity: 1.9 };
+        try dense(&source.warp(&vector, -1.75));
+        try dense(&source.warp_independent(&vector, 1.75, layers));
+        try dense(&source.warp_progressive(&vector, -2.125, layers));
     }
     try magnitude_bounds();
     try rounded();

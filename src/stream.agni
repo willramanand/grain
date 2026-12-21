@@ -372,3 +372,107 @@ pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut 
         },
     }
 }
+
+/// Walk bounded strips of packets one octave at a time. Keep the
+/// original and displaced coordinates separate for independent layers.
+@codegen::target_feature("avx2")
+pub(pkg) fn dense_grid<const D: usize>(
+    p: &Pipeline,
+    g: Grid4,
+    seed: i32,
+    data: SliceMut<f32>
+): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let zero = f32x8.splat(0.0);
+    var low = f32x8.splat(3.4028234e38);
+    var high = -low;
+    let width = g.x.count;
+    let height = g.y.count;
+    let depth: usize = if (D >= 3) { g.z.count } else { 1 };
+    let rows = data.len() / width;
+    let f = p.root.fractal;
+    let progressive = p.root.op == .progressive;
+    var input: Point[32] = [[zero; 4]; 32];
+    var moved: Point[32] = [[zero; 4]; 32];
+    var corners: Point[16] = [[zero; 4]; 16];
+    var col: usize = 0;
+    while (col < width) {
+        col = col.min(width - 8);
+        let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
+        let x = (lanes + start) * g.x.step + g.x.offset;
+        var offset: usize = 0;
+        while (offset < rows) {
+            let n = (rows - offset).min(input.len());
+            for (j in 0..n) {
+                let row = offset + j;
+                input[j][0] = x;
+                input[j][1] = f32x8.splat(g.y.at(row % height));
+                if (D >= 3) {
+                    input[j][2] = f32x8.splat(g.z.at(row / height % depth));
+                }
+                if (D == 4) {
+                    input[j][3] = f32x8.splat(g.w.at(row / height / depth));
+                }
+                moved[j] = input[j];
+            }
+            var frequency: f32 = 1.0;
+            var amp = p.root.p / p.divisor;
+            var point: Point = [zero; 4];
+            var delta: Point = [zero; 4];
+            for (i in 0..f.octaves) {
+                var last = u32x8.splat(0);
+                for (j in 0..n) {
+                    if (progressive) {
+                        scaled<D>(&moved[j], frequency, &mut point);
+                    } else {
+                        scaled<D>(&input[j], frequency, &mut point);
+                    }
+                    for (axis in 0..D) {
+                        point[axis] = point[axis] * p.warp_scale + 0.0;
+                    }
+                    if (D >= 3 && progressive && i > 0) {
+                        support::vector8(
+                            &point,
+                            D,
+                            seed +% (i * 4),
+                            p.basis,
+                            &mut delta
+                        );
+                    } else {
+                        support::strip8<D>(
+                            &point,
+                            seed +% (i * 4),
+                            j == 0,
+                            &mut last,
+                            &mut corners,
+                            &mut delta
+                        );
+                    }
+                    for (axis in 0..D) {
+                        moved[j][axis] += delta[axis] * amp;
+                    }
+                }
+                amp *= f.gain;
+                frequency *= f.lacunarity;
+            }
+            for (j in 0..n) {
+                scaled<D>(&moved[j], p.scale, &mut point);
+                var value = zero;
+                noise<D>(p.source, &point, seed, &mut value);
+                value += 0.0;
+                value.store(data[..], (offset + j) * width + col);
+                low = hw::_mm256_min_ps(
+                    hw::M256.from_repr(low),
+                    hw::M256.from_repr(value)
+                ).repr();
+                high = hw::_mm256_max_ps(
+                    hw::M256.from_repr(high),
+                    hw::M256.from_repr(value)
+                ).repr();
+            }
+            offset += n;
+        }
+        col += 8;
+    }
+    return { min: low.reduce_min(), max: high.reduce_max() };
+}

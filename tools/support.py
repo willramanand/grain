@@ -68,6 +68,55 @@ AVX_CUBE_CALL = """    let first = base.lanes_eq(u32x8.splat(base[0]));
     }
 """
 
+REUSE = """
+/// Reuse a complete set of corner directions when only weights change.
+/// The strip caller starts a fresh key at each octave and seed.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+pub(pkg) fn strip8<const D:usize>(pos:&f32x8[4], seed:i32, first:bool, last:&mut u32x8, corners:&mut f32x8[4][16],out:&mut f32x8[4]){
+    let zero=f32x8.splat(0.0);
+    var base=u32x8.splat(seed.cast_unsigned());
+    var weights:f32x8[4]=[zero;4];
+    for (i in 0..D){
+        let floor=hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
+        var index=u32x8.splat(0);
+        cpu::lattice8(&floor,&mut index);
+        base=base +% index *% PRIME[i];
+        let t=pos[i]-floor;
+        weights[i]=t*t*(3.0-2.0*t);
+    }
+    let count:usize=1<<D;
+    if(first || !base.lanes_eq(*last).all()){
+        for(k in 0..count){
+            var key=base;
+            for(i in 0..D){
+                if(((k>>i)&1)!=0){key=key +% PRIME[i];}
+            }
+            direction8<D>(&key,&mut corners[k]);
+        }
+        *last=base;
+    }
+    let u=weights[0];
+    let v=weights[1];
+    let a=1.0-u;
+    let b=1.0-v;
+    let xy:f32x8[4]=[a*b,u*b,a*v,u*v];
+    var value:f32x8[4]=[zero;4];
+    let layers:usize=1<<(D-2);
+    for(layer in 0..layers){
+        var factors=xy;
+        for(i in 2..D){
+            let weight=if(((layer>>(i-2))&1)!=0){weights[i]}else{1.0-weights[i]};
+            for(j in 0..4){factors[j]*=weight;}
+        }
+        for(k in 0..4){
+            for(i in 0..D){value[i]+=factors[k]*corners[layer*4+k][i];}
+        }
+    }
+    *out=value;
+}
+"""
+
 AVX_CUBE = """// A common lattice code means every corner code also agrees. Compute
 // eight directions in parallel, once per xyz cube, then broadcast each
 // corner to all sample lanes. Keep the original accumulation order.
@@ -180,6 +229,46 @@ UNROLLED_GRID_CORNERS = "".join(f"""        var normal{j}:f32xN[4] = [zero;4];
             value[i] += normal{j}[i] * factors[{j}];
         }}
 """ for j in range(4))
+
+PLANAR_VECTOR = """    if (D == 2) {
+        // The two mixers differ by a constant before the xor-shift. Share
+        // that linear stage and normalize the two bytes as in direction8.
+        let first = *key ^ (*key >> 16);
+        let salt:u32 = 0xA24BAED5;
+        let na = (first ^ (salt ^ (salt >> 16))) *% 0x7FEB352D;
+        let nb = (na ^ (na >> 15)) *% 0x846CA68B;
+        let word = nb ^ (nb >> 16);
+        // Masking limits each integer conversion to [0,255].
+        let nx = (memory::bitcast<i32x8>(word & 255) as f32x8) - 127.5;
+        let ny = (memory::bitcast<i32x8>((word >> 8) & 255) as f32x8) - 127.5;
+        let scale = f32x8.splat(1.0) / (nx*nx + ny*ny).sqrt();
+        let u = nx * scale;
+        let v = ny * scale;
+        let ha = first *% 0x7FEB352D;
+        let hb = (ha ^ (ha >> 15)) *% 0x846CA68B;
+        let h = hb ^ (hb >> 16);
+        if (MODE == 2) {
+            // Match the sign and axis ordering in cpu::gradient8.
+            let a = kernel::LONG;
+            let b = kernel::SHORT;
+            let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
+            let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
+            let indices = memory::bitcast<hw::M256i>(h);
+            let sx = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gx), indices).repr();
+            let sy = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), indices).repr();
+            let product = d[0]*sx + d[1]*sy;
+            out[0] += factor * (u * product);
+            out[1] += factor * (v * product);
+        } else {
+            let reflection = 2.0 * (zero + u*d[0] + v*d[1]);
+            let x = memory::bitcast<u32x8>(d[0] - reflection*u) ^ (h << 31);
+            let y = memory::bitcast<u32x8>(d[1] - reflection*v) ^ ((h & 2) << 30);
+            out[0] += factor * memory::bitcast<f32x8>(x);
+            out[1] += factor * memory::bitcast<f32x8>(y);
+        }
+        return;
+    }
+"""
 
 BODY = """
 @ATTR
@@ -317,6 +406,7 @@ fn cornerN<const D:usize, const MODE:usize>(
         out[0] += factor * projection;
         return;
     }
+@PLANAR_VECTOR
     var normal:f32xN[4] = [zero;4];
     let code = *key ^ 0xA24BAED5;
     directionN<D>(&code,&mut normal);
@@ -495,12 +585,11 @@ fn prefixN<const D:usize, const MODE:usize, const K:usize>(
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
-// Separate the larger 3D/4D prefix and full-support traversals so each
-// has its own register allocation. Share the smaller 2D setup and choose
-// at runtime, avoiding another pair of specialized functions.
+// A separate specialization for each traversal keeps the full-support
+// search out of the prefix kernel's register allocation.
 @ATTR
 fn latticeN<const D:usize, const MODE:usize, const FULL:usize>(
-    pos:&f32xN[4], seed:i32, smooth:bool, out:&mut f32xN[4]
+    pos:&f32xN[4], seed:i32, out:&mut f32xN[4]
 ) {
     let skew:f32 = if (D == 2) {kernel::SKEW2} else if (D == 3) {kernel::SKEW3} else {0.30901699437494745};
     let inverse:f32 = if (D == 2) {kernel::UNSKEW2} else if (D == 3) {0.5} else {0.1381966011250105};
@@ -527,7 +616,7 @@ fn latticeN<const D:usize, const MODE:usize, const FULL:usize>(
         }
     }
     var value:f32xN[4] = [zero;4];
-    if (MODE != 0 && (FULL == 0 || (D == 2 && !smooth))) {
+    if (FULL == 0) {
         cornerN<D,MODE>(&key,&local,inverse,&f32xN.splat(radius),&mut value);
         prefixN<D,MODE,1>(&key,&local,&rank,inverse,radius,&mut value);
         prefixN<D,MODE,2>(&key,&local,&rank,inverse,radius,&mut value);
@@ -583,11 +672,11 @@ fn latticeN<const D:usize, const MODE:usize, const FULL:usize>(
 pub(pkg) fn smoothN(pos:&f32xN[4], dim:usize, seed:i32, out:&mut f32xN) {
     var value:f32xN[4] = [f32xN.splat(0.0);4];
     if (dim == 2) {
-        latticeN<2,0,1>(pos,seed,true,&mut value);
+        latticeN<2,0,1>(pos,seed,&mut value);
     } else if (dim == 3) {
-        latticeN<3,0,1>(pos,seed,true,&mut value);
+        latticeN<3,0,1>(pos,seed,&mut value);
     } else {
-        latticeN<4,0,1>(pos,seed,true,&mut value);
+        latticeN<4,0,1>(pos,seed,&mut value);
     }
     *out = value[0];
 }
@@ -597,20 +686,14 @@ pub(pkg) fn smoothN(pos:&f32xN[4], dim:usize, seed:i32, out:&mut f32xN) {
 fn basisN<const D:usize>(pos:&f32xN[4], seed:i32, kind:i32, out:&mut f32xN[4]) {
     if (kind == 0) {
         gridN<D>(pos,seed,out);
-    } else if (D == 2) {
-        if (kind == 2 || kind == 4) {
-            latticeN<D,2,1>(pos,seed,kind == 4,out);
-        } else {
-            latticeN<D,1,1>(pos,seed,kind == 3,out);
-        }
     } else if (kind == 2) {
-        latticeN<D,2,0>(pos,seed,false,out);
+        latticeN<D,2,0>(pos,seed,out);
     } else if (kind == 4) {
-        latticeN<D,2,1>(pos,seed,true,out);
+        latticeN<D,2,1>(pos,seed,out);
     } else if (kind == 3) {
-        latticeN<D,1,1>(pos,seed,true,out);
+        latticeN<D,1,1>(pos,seed,out);
     } else {
-        latticeN<D,1,0>(pos,seed,false,out);
+        latticeN<D,1,0>(pos,seed,out);
     }
 }
 
@@ -670,11 +753,12 @@ def source():
         body = body.replace('@ATTR\n', guard + '\n' if guard else '')
         body = body.replace('@AVX_PLANE\n', AVX_PLANE if width == 8 else '')
         body = body.replace('@PLANE\n', '' if width == 8 else PLANE)
+        body = body.replace('@PLANAR_VECTOR\n', PLANAR_VECTOR if width == 8 else '')
         body = body.replace('@SUBSETS', subsets())
         body = body.replace('@FLOOR', 'hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr()' if width == 8 else 'x.floor()')
         body = body.replace('@INDEX', AVX_INDEX if width == 8 else INDEX)
         body = body.replace('@GRID_FLOOR', AVX_GRID_FLOOR if width == 8 else 'pos[i].floor()')
-        body = body.replace('@CUBE\n', AVX_CUBE if width == 8 else '')
+        body = body.replace('@CUBE\n', REUSE + AVX_CUBE if width == 8 else '')
         body = body.replace('@CUBE_CALL\n', AVX_CUBE_CALL if width == 8 else PLANE_CALL if width == 4 else '')
         body = body.replace('@GRID_CORNERS\n', UNROLLED_GRID_CORNERS if width in (4, 8) else GRID_CORNERS)
         for prefix in ('x', 'mix', 'dot', 'direction', 'grid', 'shared_planes', 'corner', 'roots',

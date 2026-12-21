@@ -1282,6 +1282,14 @@ fn regular<const D: usize>(
     seed: i32
 ): Range {
     match p.path.root.op {
+        .warp | .independent | .progressive => {
+            if (
+                xs.is_empty() && p.path.basis == 0 && g.y.count >= 4 &&
+                    g.y.step * p.path.warp_scale < 0.25
+            ) {
+                return stream::dense_grid<D>(&p.path, g, seed, out);
+            }
+        },
         .cellular_distance | .cellular_value | .cellular_lookup => {
             let n = p.path.root;
             // Amortize site construction over at least four dense rows.
@@ -1311,6 +1319,9 @@ fn regular<const D: usize>(
             return direct<D, CHECKER>(&p.path, out, g, xs, ys, zs, ws, seed);
         },
         .white => {
+            if (D >= 3 && xs.is_empty() && g.z.count >= 2) {
+                return white_grid<D>(&p.path, out, g, seed);
+            }
             return direct<D, WHITE>(&p.path, out, g, xs, ys, zs, ws, seed);
         },
         .value => {
@@ -1644,4 +1655,75 @@ fn regular_grid<
         col += count;
     }
     return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+// Extend x, y, z hash chains over the remaining dimensions.
+// Each extra z sample needs only the final mix in three dimensions.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn white_grid<const D: usize>(
+    p: &Pipeline,
+    out: SliceMut<f32>,
+    g: Grid4,
+    seed: i32
+): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let zero = u32x8.splat(0);
+    var low = f32x8.splat(3.4028234e38);
+    var high = -low;
+    let width = g.x.count;
+    let plane = width * g.y.count;
+    let cube = plane * g.z.count;
+    let frames: usize = if (D == 4) { g.w.count } else { 1 };
+    var col: usize = 0;
+    while (col < width) {
+        col = col.min(width - 8);
+        let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
+        let x = (lanes + start) * g.x.step + g.x.offset;
+        var word = zero;
+        term<WHITE>(&x, p.scale, 0.0, kernel::X_PRIME, &mut word);
+        var a = zero;
+        cpu::mix8(&(word +% seed.cast_unsigned()), &mut a);
+        for (j in 0..g.y.count) {
+            term<WHITE>(
+                &f32x8.splat(g.y.at(j)),
+                p.scale,
+                0.0,
+                kernel::Y_PRIME,
+                &mut word
+            );
+            var b = zero;
+            append<WHITE>(&a, &word, &mut b);
+            for (k in 0..g.z.count) {
+                term<WHITE>(
+                    &f32x8.splat(g.z.at(k)),
+                    p.scale,
+                    0.0,
+                    kernel::Z_PRIME,
+                    &mut word
+                );
+                var c = zero;
+                append<WHITE>(&b, &word, &mut c);
+                for (l in 0..frames) {
+                    var d = c;
+                    if (D == 4) {
+                        term<WHITE>(
+                            &f32x8.splat(g.w.at(l)),
+                            p.scale,
+                            0.0,
+                            0x27D4EB2F,
+                            &mut word
+                        );
+                        append<WHITE>(&c, &word, &mut d);
+                    }
+                    var v = f32x8.splat(0.0);
+                    finish<WHITE>(&d, &mut v);
+                    v.store(out[..], col + j * width + k * plane + l * cube);
+                    include8(&mut low, &mut high, &v);
+                }
+            }
+        }
+        col += 8;
+    }
+    return { min: low.reduce_min(), max: high.reduce_max() };
 }

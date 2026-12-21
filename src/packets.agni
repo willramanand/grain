@@ -23,10 +23,14 @@ fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
         *out = sx + sy;
         return;
     }
-    let x = h.lanes_lt(u32x4.splat(0x40000000)).select(d[1], d[0]);
-    let y = h.lanes_lt(u32x4.splat(0x80000000)).select(d[2], d[1]);
-    let z = h.lanes_lt(u32x4.splat(0xc0000000)).select(d[3], d[2]);
-    let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ ((h & 1) << 31));
+    // Move the independent gradient sign bits to the binary32 sign position.
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32x4.splat(0);
+    let x = memory::bitcast<i32x4>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+    let y = memory::bitcast<i32x4>(h).lanes_lt(sign).select(d[1], d[2]);
+    let z = memory::bitcast<i32x4>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
+    let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ (h << 31));
     let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x4>(memory::bitcast<u32x4>(z) ^ ((h & 4) << 29));
     *out = sx + sy + sz;
@@ -197,10 +201,14 @@ fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
         *out = sx + sy;
         return;
     }
-    let x = h.lanes_lt(u32x8.splat(0x40000000)).select(d[1], d[0]);
-    let y = h.lanes_lt(u32x8.splat(0x80000000)).select(d[2], d[1]);
-    let z = h.lanes_lt(u32x8.splat(0xc0000000)).select(d[3], d[2]);
-    let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ ((h & 1) << 31));
+    // Move the independent gradient sign bits to the binary32 sign position.
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32x8.splat(0);
+    let x = memory::bitcast<i32x8>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+    let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
+    let z = memory::bitcast<i32x8>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
+    let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ (h << 31));
     let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x8>(memory::bitcast<u32x8>(z) ^ ((h & 4) << 29));
     *out = sx + sy + sz;
@@ -381,10 +389,14 @@ fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
         *out = sx + sy;
         return;
     }
-    let x = h.lanes_lt(u32x16.splat(0x40000000)).select(d[1], d[0]);
-    let y = h.lanes_lt(u32x16.splat(0x80000000)).select(d[2], d[1]);
-    let z = h.lanes_lt(u32x16.splat(0xc0000000)).select(d[3], d[2]);
-    let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ ((h & 1) << 31));
+    // Move the independent gradient sign bits to the binary32 sign position.
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32x16.splat(0);
+    let x = memory::bitcast<i32x16>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+    let y = memory::bitcast<i32x16>(h).lanes_lt(sign).select(d[1], d[2]);
+    let z = memory::bitcast<i32x16>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
+    let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ (h << 31));
     let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x16>(memory::bitcast<u32x16>(z) ^ ((h & 4) << 29));
     *out = sx + sy + sz;
