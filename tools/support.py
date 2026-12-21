@@ -394,27 +394,6 @@ fn rootsN<const MODE:usize>(key:&u32xN, center:&f32xN[4], inverse:f32, out:&mut 
     for (i in 0..4) {out[i] += valid.select(roots[i],zero);}
 }
 
-// Keep one bit per possible subset, in the traversal order used by
-// scalar SuperSimplex. A packet can now evaluate a different subset
-// in every lane without changing any lane's accumulation order.
-@ATTR
-@codegen::inline
-fn subsetN<const D:usize,const MASK:usize>(
-    residual:&f32xN[4], cutoff:&f32xN, pending:&mut u32xN, negative:&mut u32xN
-) {
-    let zero = f32xN.splat(0.0);
-    let none = u32xN.splat(0);
-    let bit = u32xN.splat(1 << MASK);
-    var score = zero;
-    for (i in 0..D) {
-        if (((MASK >> i) & 1) != 0) {
-            score += residual[i];
-        }
-    }
-    *pending |= score.abs().lanes_gt(*cutoff).select(bit,none);
-    *negative |= score.lanes_lt(zero).select(bit,none);
-}
-
 // Of opposite subset steps at most one contributes. Preserve the scalar
 // projection and subset traversal order even at a zero score.
 @ATTR
@@ -464,16 +443,17 @@ fn neighborsN<const D:usize, const MODE:usize>(
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
     let none = u32xN.splat(0);
     var pending = none;
-    var negative = none;
 @SUBSETS
-    // Bit M of axes[i] is set iff subset M includes axis i.
-    let axes:u32[4] = [0xAAAA,0xCCCC,0xF0F0,0xFF00];
+    // Each subset m has two slots, 2m and 2m+1. The projection sign
+    // selects one of them. Each axis mask covers both slots for every
+    // subset that moves the axis.
+    let axes:u32[4] = [0xCCCCCCCC,0xF0F0F0F0,0xFF00FF00,0xFFFF0000];
     let one = f32xN.splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
         pending ^= bit;
-        let backwards = (negative & bit).lanes_ne(none);
+        let backwards = (bit & 0xAAAAAAAA).lanes_ne(none);
         let step = backwards.select(-one,one);
         var local = *center;
         var offset = none;
@@ -515,8 +495,11 @@ fn prefixN<const D:usize, const MODE:usize, const K:usize>(
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
+// Separate the larger 3D/4D prefix and full-support traversals so each
+// has its own register allocation. Share the smaller 2D setup and choose
+// at runtime, avoiding another pair of specialized functions.
 @ATTR
-fn latticeN<const D:usize, const MODE:usize>(
+fn latticeN<const D:usize, const MODE:usize, const FULL:usize>(
     pos:&f32xN[4], seed:i32, smooth:bool, out:&mut f32xN[4]
 ) {
     let skew:f32 = if (D == 2) {kernel::SKEW2} else if (D == 3) {kernel::SKEW3} else {0.30901699437494745};
@@ -538,16 +521,13 @@ fn latticeN<const D:usize, const MODE:usize>(
         key = key +% (index *% PRIME[i]);
         rank[i] = f32xN.splat(i as f32);
         for (j in 0..i) {
-            // Fractions in [0,1] have ordered nonnegative binary32 words.
-            // Promote the later axis only on strict inequality.
-            let delta = memory::bitcast<i32xN>(local[j]) -% memory::bitcast<i32xN>(local[i]);
-            let later = memory::bitcast<f32xN>((delta >> 31) & 0x3f800000);
+            let later = local[i].lanes_gt(local[j]).select(one,zero);
             rank[i] -= later;
             rank[j] += later;
         }
     }
     var value:f32xN[4] = [zero;4];
-    if (MODE != 0 && !smooth) {
+    if (MODE != 0 && (FULL == 0 || (D == 2 && !smooth))) {
         cornerN<D,MODE>(&key,&local,inverse,&f32xN.splat(radius),&mut value);
         prefixN<D,MODE,1>(&key,&local,&rank,inverse,radius,&mut value);
         prefixN<D,MODE,2>(&key,&local,&rank,inverse,radius,&mut value);
@@ -569,7 +549,10 @@ fn latticeN<const D:usize, const MODE:usize>(
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
-            let delta = local[i] - rank[i].lanes_lt(length).select(one,zero);
+            // The endpoints move no axes and all axes respectively.
+            let delta = if (k == 0) {local[i]} else if (k == D) {local[i] - one} else {
+                local[i] - rank[i].lanes_lt(length).select(one,zero)
+            };
             squares += delta * delta;
             total += delta;
         }
@@ -600,11 +583,11 @@ fn latticeN<const D:usize, const MODE:usize>(
 pub(pkg) fn smoothN(pos:&f32xN[4], dim:usize, seed:i32, out:&mut f32xN) {
     var value:f32xN[4] = [f32xN.splat(0.0);4];
     if (dim == 2) {
-        latticeN<2,0>(pos,seed,true,&mut value);
+        latticeN<2,0,1>(pos,seed,true,&mut value);
     } else if (dim == 3) {
-        latticeN<3,0>(pos,seed,true,&mut value);
+        latticeN<3,0,1>(pos,seed,true,&mut value);
     } else {
-        latticeN<4,0>(pos,seed,true,&mut value);
+        latticeN<4,0,1>(pos,seed,true,&mut value);
     }
     *out = value[0];
 }
@@ -614,10 +597,20 @@ pub(pkg) fn smoothN(pos:&f32xN[4], dim:usize, seed:i32, out:&mut f32xN) {
 fn basisN<const D:usize>(pos:&f32xN[4], seed:i32, kind:i32, out:&mut f32xN[4]) {
     if (kind == 0) {
         gridN<D>(pos,seed,out);
-    } else if (kind == 2 || kind == 4) {
-        latticeN<D,2>(pos,seed,kind == 4,out);
+    } else if (D == 2) {
+        if (kind == 2 || kind == 4) {
+            latticeN<D,2,1>(pos,seed,kind == 4,out);
+        } else {
+            latticeN<D,1,1>(pos,seed,kind == 3,out);
+        }
+    } else if (kind == 2) {
+        latticeN<D,2,0>(pos,seed,false,out);
+    } else if (kind == 4) {
+        latticeN<D,2,1>(pos,seed,true,out);
+    } else if (kind == 3) {
+        latticeN<D,1,1>(pos,seed,true,out);
     } else {
-        latticeN<D,1>(pos,seed,kind == 3,out);
+        latticeN<D,1,0>(pos,seed,false,out);
     }
 }
 
@@ -650,7 +643,20 @@ def subsets():
             bound = 'cutoff'
         else:
             bound = 'pair'
-        lines.append(f'    subsetN<D,{mask}>(&residual,&{bound},&mut pending,&mut negative);')
+        # Drop the last axis to reuse the previous partial sum without
+        # changing any scalar addition order. Only abs and < 0 observe it,
+        # so a leading -0 is equivalent to +0.
+        top = mask.bit_length() - 1
+        rest = mask ^ (1 << top)
+        score = (f'score{rest} + ' if rest else '') + f'residual[{top}]'
+        forward = 1 << (2 * mask)
+        backward = forward << 1
+        lines.extend([
+            f'    let score{mask} = {score};',
+            f'    let slot{mask} = score{mask}.lanes_lt(zero).select('
+            f'u32xN.splat({backward:#010x}), u32xN.splat({forward:#010x}));',
+            f'    pending |= score{mask}.abs().lanes_gt({bound}).select(slot{mask},none);',
+        ])
     lines.append('    }')
     return '\n'.join(lines)
 
@@ -672,7 +678,7 @@ def source():
         body = body.replace('@CUBE_CALL\n', AVX_CUBE_CALL if width == 8 else PLANE_CALL if width == 4 else '')
         body = body.replace('@GRID_CORNERS\n', UNROLLED_GRID_CORNERS if width in (4, 8) else GRID_CORNERS)
         for prefix in ('x', 'mix', 'dot', 'direction', 'grid', 'shared_planes', 'corner', 'roots',
-                       'subset', 'neighbors', 'prefix', 'lattice', 'smooth', 'basis', 'vector'):
+                       'neighbors', 'prefix', 'lattice', 'smooth', 'basis', 'vector'):
             body = body.replace(prefix + 'N', prefix + str(width))
         result += body
     return result

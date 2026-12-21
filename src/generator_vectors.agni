@@ -5,6 +5,8 @@ import std::memory;
 @target::arch("x86_64")
 import std::arch::x86_64 as hw;
 import kernel;
+@target::arch("x86_64")
+import domain::{Grid4, Range};
 import cpu;
 
 const W_PRIME: u32 = 0x27D4EB2F;
@@ -302,4 +304,110 @@ pub(pkg) fn value8(
     plane8(&(next +% kernel::Z_PRIME), &a, &b, &mut q);
     let hi = p + c * (q - p);
     *out = lo + d * (hi - lo) + 0.0;
+}
+
+@target::arch("x86_64")
+@codegen::inline
+fn axis(t: f32, prime: u32, code: &mut u32): f32 {
+    let floor = t.floor();
+    let cell = floor as i32; // Checked integral lattice coordinate.
+    *code = *code +% cell.cast_unsigned() *% prime;
+    let u = t - floor;
+    return u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+}
+
+/// For fixed x, each edge interpolation is shared by all rows with
+/// the same higher-axis lattice key. Keep one such set per packet.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+pub(pkg) fn dense_value<const D: usize>(
+    g: Grid4,
+    scale: f32,
+    seed: i32,
+    out: SliceMut<f32>
+): Range {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let zero = f32x8.splat(0.0);
+    var low = f32x8.splat(3.4028234e38);
+    var high = -low;
+    let width = g.x.count;
+    let frames: usize = if (D == 4) { g.w.count } else { 1 };
+    let layers: usize = if (D >= 3) { g.z.count } else { 1 };
+    var col: usize = 0;
+    while (col < width) {
+        col = col.min(width - 8);
+        let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
+        let x = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
+        var column = u32x8.splat(seed.cast_unsigned());
+        var a = zero;
+        add_axis8(&x, kernel::X_PRIME, &mut column, &mut a);
+        var edge: f32x8[8] = [zero; 8];
+        var prev: u32 = 0;
+        var index = col;
+        for (l in 0..frames) {
+            var frame: u32 = 0;
+            let d = if (D == 4) {
+                axis(g.w.at(l) * scale + 0.0, W_PRIME, &mut frame)
+            } else {
+                0.0
+            };
+            for (k in 0..layers) {
+                var layer = frame;
+                let c = if (D >= 3) {
+                    axis(g.z.at(k) * scale + 0.0, kernel::Z_PRIME, &mut layer)
+                } else {
+                    0.0
+                };
+                for (j in 0..g.y.count) {
+                    var row = layer;
+                    let b = axis(g.y.at(j) * scale + 0.0, kernel::Y_PRIME, &mut row);
+                    if (index == col || row != prev) {
+                        let edges: usize = 1 << (D - 1);
+                        for (i in 0..edges) {
+                            var key = column +% row;
+                            if ((i & 1) != 0) {
+                                key = key +% kernel::Y_PRIME;
+                            }
+                            if ((i & 2) != 0) {
+                                key = key +% kernel::Z_PRIME;
+                            }
+                            if ((i & 4) != 0) {
+                                key = key +% W_PRIME;
+                            }
+                            var p = zero;
+                            var q = zero;
+                            corner8(&key, &mut p);
+                            corner8(&(key +% kernel::X_PRIME), &mut q);
+                            edge[i] = p + a * (q - p);
+                        }
+                        prev = row;
+                    }
+                    var value = edge[0] + b * (edge[1] - edge[0]);
+                    if (D >= 3) {
+                        let y = edge[2] + b * (edge[3] - edge[2]);
+                        value += c * (y - value);
+                    }
+                    if (D == 4) {
+                        let y = edge[4] + b * (edge[5] - edge[4]);
+                        let z = edge[6] + b * (edge[7] - edge[6]);
+                        let v = y + c * (z - y);
+                        value += d * (v - value);
+                    }
+                    value += 0.0;
+                    value.store(out[..], index);
+                    low = hw::_mm256_min_ps(
+                        hw::M256.from_repr(low),
+                        hw::M256.from_repr(value)
+                    ).repr();
+                    high = hw::_mm256_max_ps(
+                        hw::M256.from_repr(high),
+                        hw::M256.from_repr(value)
+                    ).repr();
+                    index += width;
+                }
+            }
+        }
+        col += 8;
+    }
+    return { min: low.reduce_min(), max: high.reduce_max() };
 }

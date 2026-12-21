@@ -262,7 +262,36 @@ fn dense(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
     return ok();
 }
 
+// At (0.5, 0, ...), the closer box contains offsets 0 and +1
+// along x. For these seeds the winner is at x offset -1 in 3D
+// and 4D respectively. One unresolved lane must trigger a full scan.
+fn outside_box(options: g::Options, field: &g::Noise) fails g::Error {
+    let plane = try field.prepare2(options);
+    let volume = try field.prepare3(options);
+    let space = try field.prepare4(options);
+    var x: f32[N] = [0.5; N];
+    var y: f32[N] = [0.5; N];
+    for (i in 0..N) {
+        x[i] = if (i % 2 == 0) { 0.45 } else { 0.55 };
+    }
+    x[7] = 0.5;
+    y[7] = 0.0;
+    let seeds: i32[2] = [332, 31676];
+    for (seed in seeds) {
+        try compare_positions(&plane, &volume, &space, &x, &y, &y, &y, *seed);
+    }
+    return ok();
+}
+
 fn suite(options: g::Options) fails g::Error {
+    try dense(&g::value(1.7), options, 1337);
+    let settings = g::Cellular { metric: .squared, jitter: 1.0 };
+    try outside_box(options, &g::cellular_distance(1.0, settings));
+    try outside_box(options, &g::cellular_value(1.0, settings));
+    try outside_box(
+        options,
+        &g::cellular_lookup(1.0, settings, &g::gradient({ x: 1.0 }))
+    );
     try outer_ring(options);
     // Multiple searches in a single graph must not share site coordinates.
     let axes_mix = g::gradient({ x: 1.0, y: -2.0, z: 3.0, w: -4.0 });

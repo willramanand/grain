@@ -316,27 +316,6 @@ fn roots4<const MODE: usize>(
     }
 }
 
-// Keep one bit per possible subset, in the traversal order used by
-// scalar SuperSimplex. A packet can now evaluate a different subset
-// in every lane without changing any lane's accumulation order.
-@codegen::inline
-fn subset4<
-    const D: usize,
-    const MASK: usize
->(residual: &f32x4[4], cutoff: &f32x4, pending: &mut u32x4, negative: &mut u32x4) {
-    let zero = f32x4.splat(0.0);
-    let none = u32x4.splat(0);
-    let bit = u32x4.splat(1 << MASK);
-    var score = zero;
-    for (i in 0..D) {
-        if (((MASK >> i) & 1) != 0) {
-            score += residual[i];
-        }
-    }
-    *pending |= score.abs().lanes_gt(*cutoff).select(bit, none);
-    *negative |= score.lanes_lt(zero).select(bit, none);
-}
-
 // Of opposite subset steps at most one contributes. Preserve the scalar
 // projection and subset traversal order even at a zero score.
 fn neighbors4<
@@ -397,33 +376,101 @@ fn neighbors4<
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
     let none = u32x4.splat(0);
     var pending = none;
-    var negative = none;
-    subset4<D, 1>(&residual, &cutoff, &mut pending, &mut negative);
-    subset4<D, 2>(&residual, &cutoff, &mut pending, &mut negative);
-    subset4<D, 3>(&residual, &pair, &mut pending, &mut negative);
-    subset4<D, 4>(&residual, &cutoff, &mut pending, &mut negative);
-    subset4<D, 5>(&residual, &pair, &mut pending, &mut negative);
-    subset4<D, 6>(&residual, &pair, &mut pending, &mut negative);
+    let score1 = residual[0];
+    let slot1 = score1.lanes_lt(zero).select(
+        u32x4.splat(0x00000008),
+        u32x4.splat(0x00000004)
+    );
+    pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
+    let score2 = residual[1];
+    let slot2 = score2.lanes_lt(zero).select(
+        u32x4.splat(0x00000020),
+        u32x4.splat(0x00000010)
+    );
+    pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
+    let score3 = score1 + residual[1];
+    let slot3 = score3.lanes_lt(zero).select(
+        u32x4.splat(0x00000080),
+        u32x4.splat(0x00000040)
+    );
+    pending |= score3.abs().lanes_gt(pair).select(slot3, none);
+    let score4 = residual[2];
+    let slot4 = score4.lanes_lt(zero).select(
+        u32x4.splat(0x00000200),
+        u32x4.splat(0x00000100)
+    );
+    pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
+    let score5 = score1 + residual[2];
+    let slot5 = score5.lanes_lt(zero).select(
+        u32x4.splat(0x00000800),
+        u32x4.splat(0x00000400)
+    );
+    pending |= score5.abs().lanes_gt(pair).select(slot5, none);
+    let score6 = score2 + residual[2];
+    let slot6 = score6.lanes_lt(zero).select(
+        u32x4.splat(0x00002000),
+        u32x4.splat(0x00001000)
+    );
+    pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
-    subset4<D, 7>(&residual, &triple, &mut pending, &mut negative);
+    let score7 = score3 + residual[2];
+    let slot7 = score7.lanes_lt(zero).select(
+        u32x4.splat(0x00008000),
+        u32x4.splat(0x00004000)
+    );
+    pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
-        subset4<D, 8>(&residual, &cutoff, &mut pending, &mut negative);
-        subset4<D, 9>(&residual, &pair, &mut pending, &mut negative);
-        subset4<D, 10>(&residual, &pair, &mut pending, &mut negative);
-        subset4<D, 11>(&residual, &pair, &mut pending, &mut negative);
-        subset4<D, 12>(&residual, &pair, &mut pending, &mut negative);
-        subset4<D, 13>(&residual, &pair, &mut pending, &mut negative);
-        subset4<D, 14>(&residual, &pair, &mut pending, &mut negative);
-        subset4<D, 15>(&residual, &cutoff, &mut pending, &mut negative);
+        let score8 = residual[3];
+        let slot8 = score8.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x00020000), u32x4.splat(0x00010000));
+        pending |= score8.abs().lanes_gt(cutoff).select(slot8, none);
+        let score9 = score1 + residual[3];
+        let slot9 = score9.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x00080000), u32x4.splat(0x00040000));
+        pending |= score9.abs().lanes_gt(pair).select(slot9, none);
+        let score10 = score2 + residual[3];
+        let slot10 = score10.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x00200000), u32x4.splat(0x00100000));
+        pending |= score10.abs().lanes_gt(pair).select(slot10, none);
+        let score11 = score3 + residual[3];
+        let slot11 = score11.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x00800000), u32x4.splat(0x00400000));
+        pending |= score11.abs().lanes_gt(pair).select(slot11, none);
+        let score12 = score4 + residual[3];
+        let slot12 = score12.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x02000000), u32x4.splat(0x01000000));
+        pending |= score12.abs().lanes_gt(pair).select(slot12, none);
+        let score13 = score5 + residual[3];
+        let slot13 = score13.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x08000000), u32x4.splat(0x04000000));
+        pending |= score13.abs().lanes_gt(pair).select(slot13, none);
+        let score14 = score6 + residual[3];
+        let slot14 = score14.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x20000000), u32x4.splat(0x10000000));
+        pending |= score14.abs().lanes_gt(pair).select(slot14, none);
+        let score15 = score7 + residual[3];
+        let slot15 = score15.lanes_lt(
+            zero
+        ).select(u32x4.splat(0x80000000), u32x4.splat(0x40000000));
+        pending |= score15.abs().lanes_gt(cutoff).select(slot15, none);
     }
-    // Bit M of axes[i] is set iff subset M includes axis i.
-    let axes: u32[4] = [0xAAAA, 0xCCCC, 0xF0F0, 0xFF00];
+    // Each subset m has two slots, 2m and 2m+1. The projection sign
+    // selects one of them. Each axis mask covers both slots for every
+    // subset that moves the axis.
+    let axes: u32[4] = [0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000];
     let one = f32x4.splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
         pending ^= bit;
-        let backwards = (negative & bit).lanes_ne(none);
+        let backwards = (bit & 0xAAAAAAAA).lanes_ne(none);
         let step = backwards.select(-one, one);
         var local = *center;
         var offset = none;
@@ -475,9 +522,13 @@ fn prefix4<
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
+// Separate the larger 3D/4D prefix and full-support traversals so each
+// has its own register allocation. Share the smaller 2D setup and choose
+// at runtime, avoiding another pair of specialized functions.
 fn lattice4<
     const D: usize,
-    const MODE: usize
+    const MODE: usize,
+    const FULL: usize
 >(pos: &f32x4[4], seed: i32, smooth: bool, out: &mut f32x4[4]) {
     let skew: f32 = if (D == 2) {
         kernel::SKEW2
@@ -513,16 +564,13 @@ fn lattice4<
         key = key +% (index *% PRIME[i]);
         rank[i] = f32x4.splat(i as f32);
         for (j in 0..i) {
-            // Fractions in [0,1] have ordered nonnegative binary32 words.
-            // Promote the later axis only on strict inequality.
-            let delta = memory::bitcast<i32x4>(local[j]) -% memory::bitcast<i32x4>(local[i]);
-            let later = memory::bitcast<f32x4>((delta >> 31) & 0x3f800000);
+            let later = local[i].lanes_gt(local[j]).select(one, zero);
             rank[i] -= later;
             rank[j] += later;
         }
     }
     var value: f32x4[4] = [zero; 4];
-    if (MODE != 0 && !smooth) {
+    if (MODE != 0 && (FULL == 0 || (D == 2 && !smooth))) {
         corner4<D, MODE>(&key, &local, inverse, &f32x4.splat(radius), &mut value);
         prefix4<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
         prefix4<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
@@ -550,7 +598,14 @@ fn lattice4<
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
-            let delta = local[i] - rank[i].lanes_lt(length).select(one, zero);
+            // The endpoints move no axes and all axes respectively.
+            let delta = if (k == 0) {
+                local[i]
+            } else if (k == D) {
+                local[i] - one
+            } else {
+                local[i] - rank[i].lanes_lt(length).select(one, zero)
+            };
             squares += delta * delta;
             total += delta;
         }
@@ -582,11 +637,11 @@ fn lattice4<
 pub(pkg) fn smooth4(pos: &f32x4[4], dim: usize, seed: i32, out: &mut f32x4) {
     var value: f32x4[4] = [f32x4.splat(0.0); 4];
     if (dim == 2) {
-        lattice4<2, 0>(pos, seed, true, &mut value);
+        lattice4<2, 0, 1>(pos, seed, true, &mut value);
     } else if (dim == 3) {
-        lattice4<3, 0>(pos, seed, true, &mut value);
+        lattice4<3, 0, 1>(pos, seed, true, &mut value);
     } else {
-        lattice4<4, 0>(pos, seed, true, &mut value);
+        lattice4<4, 0, 1>(pos, seed, true, &mut value);
     }
     *out = value[0];
 }
@@ -600,10 +655,20 @@ fn basis4<const D: usize>(
 ) {
     if (kind == 0) {
         grid4<D>(pos, seed, out);
-    } else if (kind == 2 || kind == 4) {
-        lattice4<D, 2>(pos, seed, kind == 4, out);
+    } else if (D == 2) {
+        if (kind == 2 || kind == 4) {
+            lattice4<D, 2, 1>(pos, seed, kind == 4, out);
+        } else {
+            lattice4<D, 1, 1>(pos, seed, kind == 3, out);
+        }
+    } else if (kind == 2) {
+        lattice4<D, 2, 0>(pos, seed, false, out);
+    } else if (kind == 4) {
+        lattice4<D, 2, 1>(pos, seed, true, out);
+    } else if (kind == 3) {
+        lattice4<D, 1, 1>(pos, seed, true, out);
     } else {
-        lattice4<D, 1>(pos, seed, kind == 3, out);
+        lattice4<D, 1, 0>(pos, seed, false, out);
     }
 }
 
@@ -1015,29 +1080,6 @@ fn roots8<const MODE: usize>(
     }
 }
 
-// Keep one bit per possible subset, in the traversal order used by
-// scalar SuperSimplex. A packet can now evaluate a different subset
-// in every lane without changing any lane's accumulation order.
-@target::arch("x86_64")
-@codegen::target_feature("avx2")
-@codegen::inline
-fn subset8<
-    const D: usize,
-    const MASK: usize
->(residual: &f32x8[4], cutoff: &f32x8, pending: &mut u32x8, negative: &mut u32x8) {
-    let zero = f32x8.splat(0.0);
-    let none = u32x8.splat(0);
-    let bit = u32x8.splat(1 << MASK);
-    var score = zero;
-    for (i in 0..D) {
-        if (((MASK >> i) & 1) != 0) {
-            score += residual[i];
-        }
-    }
-    *pending |= score.abs().lanes_gt(*cutoff).select(bit, none);
-    *negative |= score.lanes_lt(zero).select(bit, none);
-}
-
 // Of opposite subset steps at most one contributes. Preserve the scalar
 // projection and subset traversal order even at a zero score.
 @target::arch("x86_64")
@@ -1100,33 +1142,101 @@ fn neighbors8<
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
     let none = u32x8.splat(0);
     var pending = none;
-    var negative = none;
-    subset8<D, 1>(&residual, &cutoff, &mut pending, &mut negative);
-    subset8<D, 2>(&residual, &cutoff, &mut pending, &mut negative);
-    subset8<D, 3>(&residual, &pair, &mut pending, &mut negative);
-    subset8<D, 4>(&residual, &cutoff, &mut pending, &mut negative);
-    subset8<D, 5>(&residual, &pair, &mut pending, &mut negative);
-    subset8<D, 6>(&residual, &pair, &mut pending, &mut negative);
+    let score1 = residual[0];
+    let slot1 = score1.lanes_lt(zero).select(
+        u32x8.splat(0x00000008),
+        u32x8.splat(0x00000004)
+    );
+    pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
+    let score2 = residual[1];
+    let slot2 = score2.lanes_lt(zero).select(
+        u32x8.splat(0x00000020),
+        u32x8.splat(0x00000010)
+    );
+    pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
+    let score3 = score1 + residual[1];
+    let slot3 = score3.lanes_lt(zero).select(
+        u32x8.splat(0x00000080),
+        u32x8.splat(0x00000040)
+    );
+    pending |= score3.abs().lanes_gt(pair).select(slot3, none);
+    let score4 = residual[2];
+    let slot4 = score4.lanes_lt(zero).select(
+        u32x8.splat(0x00000200),
+        u32x8.splat(0x00000100)
+    );
+    pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
+    let score5 = score1 + residual[2];
+    let slot5 = score5.lanes_lt(zero).select(
+        u32x8.splat(0x00000800),
+        u32x8.splat(0x00000400)
+    );
+    pending |= score5.abs().lanes_gt(pair).select(slot5, none);
+    let score6 = score2 + residual[2];
+    let slot6 = score6.lanes_lt(zero).select(
+        u32x8.splat(0x00002000),
+        u32x8.splat(0x00001000)
+    );
+    pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
-    subset8<D, 7>(&residual, &triple, &mut pending, &mut negative);
+    let score7 = score3 + residual[2];
+    let slot7 = score7.lanes_lt(zero).select(
+        u32x8.splat(0x00008000),
+        u32x8.splat(0x00004000)
+    );
+    pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
-        subset8<D, 8>(&residual, &cutoff, &mut pending, &mut negative);
-        subset8<D, 9>(&residual, &pair, &mut pending, &mut negative);
-        subset8<D, 10>(&residual, &pair, &mut pending, &mut negative);
-        subset8<D, 11>(&residual, &pair, &mut pending, &mut negative);
-        subset8<D, 12>(&residual, &pair, &mut pending, &mut negative);
-        subset8<D, 13>(&residual, &pair, &mut pending, &mut negative);
-        subset8<D, 14>(&residual, &pair, &mut pending, &mut negative);
-        subset8<D, 15>(&residual, &cutoff, &mut pending, &mut negative);
+        let score8 = residual[3];
+        let slot8 = score8.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x00020000), u32x8.splat(0x00010000));
+        pending |= score8.abs().lanes_gt(cutoff).select(slot8, none);
+        let score9 = score1 + residual[3];
+        let slot9 = score9.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x00080000), u32x8.splat(0x00040000));
+        pending |= score9.abs().lanes_gt(pair).select(slot9, none);
+        let score10 = score2 + residual[3];
+        let slot10 = score10.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x00200000), u32x8.splat(0x00100000));
+        pending |= score10.abs().lanes_gt(pair).select(slot10, none);
+        let score11 = score3 + residual[3];
+        let slot11 = score11.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x00800000), u32x8.splat(0x00400000));
+        pending |= score11.abs().lanes_gt(pair).select(slot11, none);
+        let score12 = score4 + residual[3];
+        let slot12 = score12.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x02000000), u32x8.splat(0x01000000));
+        pending |= score12.abs().lanes_gt(pair).select(slot12, none);
+        let score13 = score5 + residual[3];
+        let slot13 = score13.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x08000000), u32x8.splat(0x04000000));
+        pending |= score13.abs().lanes_gt(pair).select(slot13, none);
+        let score14 = score6 + residual[3];
+        let slot14 = score14.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x20000000), u32x8.splat(0x10000000));
+        pending |= score14.abs().lanes_gt(pair).select(slot14, none);
+        let score15 = score7 + residual[3];
+        let slot15 = score15.lanes_lt(
+            zero
+        ).select(u32x8.splat(0x80000000), u32x8.splat(0x40000000));
+        pending |= score15.abs().lanes_gt(cutoff).select(slot15, none);
     }
-    // Bit M of axes[i] is set iff subset M includes axis i.
-    let axes: u32[4] = [0xAAAA, 0xCCCC, 0xF0F0, 0xFF00];
+    // Each subset m has two slots, 2m and 2m+1. The projection sign
+    // selects one of them. Each axis mask covers both slots for every
+    // subset that moves the axis.
+    let axes: u32[4] = [0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000];
     let one = f32x8.splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
         pending ^= bit;
-        let backwards = (negative & bit).lanes_ne(none);
+        let backwards = (bit & 0xAAAAAAAA).lanes_ne(none);
         let step = backwards.select(-one, one);
         var local = *center;
         var offset = none;
@@ -1180,11 +1290,15 @@ fn prefix8<
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
+// Separate the larger 3D/4D prefix and full-support traversals so each
+// has its own register allocation. Share the smaller 2D setup and choose
+// at runtime, avoiding another pair of specialized functions.
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn lattice8<
     const D: usize,
-    const MODE: usize
+    const MODE: usize,
+    const FULL: usize
 >(pos: &f32x8[4], seed: i32, smooth: bool, out: &mut f32x8[4]) {
     let skew: f32 = if (D == 2) {
         kernel::SKEW2
@@ -1220,16 +1334,13 @@ fn lattice8<
         key = key +% (index *% PRIME[i]);
         rank[i] = f32x8.splat(i as f32);
         for (j in 0..i) {
-            // Fractions in [0,1] have ordered nonnegative binary32 words.
-            // Promote the later axis only on strict inequality.
-            let delta = memory::bitcast<i32x8>(local[j]) -% memory::bitcast<i32x8>(local[i]);
-            let later = memory::bitcast<f32x8>((delta >> 31) & 0x3f800000);
+            let later = local[i].lanes_gt(local[j]).select(one, zero);
             rank[i] -= later;
             rank[j] += later;
         }
     }
     var value: f32x8[4] = [zero; 4];
-    if (MODE != 0 && !smooth) {
+    if (MODE != 0 && (FULL == 0 || (D == 2 && !smooth))) {
         corner8<D, MODE>(&key, &local, inverse, &f32x8.splat(radius), &mut value);
         prefix8<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
         prefix8<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
@@ -1257,7 +1368,14 @@ fn lattice8<
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
-            let delta = local[i] - rank[i].lanes_lt(length).select(one, zero);
+            // The endpoints move no axes and all axes respectively.
+            let delta = if (k == 0) {
+                local[i]
+            } else if (k == D) {
+                local[i] - one
+            } else {
+                local[i] - rank[i].lanes_lt(length).select(one, zero)
+            };
             squares += delta * delta;
             total += delta;
         }
@@ -1291,11 +1409,11 @@ fn lattice8<
 pub(pkg) fn smooth8(pos: &f32x8[4], dim: usize, seed: i32, out: &mut f32x8) {
     var value: f32x8[4] = [f32x8.splat(0.0); 4];
     if (dim == 2) {
-        lattice8<2, 0>(pos, seed, true, &mut value);
+        lattice8<2, 0, 1>(pos, seed, true, &mut value);
     } else if (dim == 3) {
-        lattice8<3, 0>(pos, seed, true, &mut value);
+        lattice8<3, 0, 1>(pos, seed, true, &mut value);
     } else {
-        lattice8<4, 0>(pos, seed, true, &mut value);
+        lattice8<4, 0, 1>(pos, seed, true, &mut value);
     }
     *out = value[0];
 }
@@ -1311,10 +1429,20 @@ fn basis8<const D: usize>(
 ) {
     if (kind == 0) {
         grid8<D>(pos, seed, out);
-    } else if (kind == 2 || kind == 4) {
-        lattice8<D, 2>(pos, seed, kind == 4, out);
+    } else if (D == 2) {
+        if (kind == 2 || kind == 4) {
+            lattice8<D, 2, 1>(pos, seed, kind == 4, out);
+        } else {
+            lattice8<D, 1, 1>(pos, seed, kind == 3, out);
+        }
+    } else if (kind == 2) {
+        lattice8<D, 2, 0>(pos, seed, false, out);
+    } else if (kind == 4) {
+        lattice8<D, 2, 1>(pos, seed, true, out);
+    } else if (kind == 3) {
+        lattice8<D, 1, 1>(pos, seed, true, out);
     } else {
-        lattice8<D, 1>(pos, seed, kind == 3, out);
+        lattice8<D, 1, 0>(pos, seed, false, out);
     }
 }
 
@@ -1602,34 +1730,6 @@ fn roots16<const MODE: usize>(
     }
 }
 
-// Keep one bit per possible subset, in the traversal order used by
-// scalar SuperSimplex. A packet can now evaluate a different subset
-// in every lane without changing any lane's accumulation order.
-@target::arch("x86_64")
-@codegen::target_feature("avx512f")
-@codegen::inline
-fn subset16<
-    const D: usize,
-    const MASK: usize
->(
-    residual: &f32x16[4],
-    cutoff: &f32x16,
-    pending: &mut u32x16,
-    negative: &mut u32x16
-) {
-    let zero = f32x16.splat(0.0);
-    let none = u32x16.splat(0);
-    let bit = u32x16.splat(1 << MASK);
-    var score = zero;
-    for (i in 0..D) {
-        if (((MASK >> i) & 1) != 0) {
-            score += residual[i];
-        }
-    }
-    *pending |= score.abs().lanes_gt(*cutoff).select(bit, none);
-    *negative |= score.lanes_lt(zero).select(bit, none);
-}
-
 // Of opposite subset steps at most one contributes. Preserve the scalar
 // projection and subset traversal order even at a zero score.
 @target::arch("x86_64")
@@ -1692,33 +1792,94 @@ fn neighbors16<
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
     let none = u32x16.splat(0);
     var pending = none;
-    var negative = none;
-    subset16<D, 1>(&residual, &cutoff, &mut pending, &mut negative);
-    subset16<D, 2>(&residual, &cutoff, &mut pending, &mut negative);
-    subset16<D, 3>(&residual, &pair, &mut pending, &mut negative);
-    subset16<D, 4>(&residual, &cutoff, &mut pending, &mut negative);
-    subset16<D, 5>(&residual, &pair, &mut pending, &mut negative);
-    subset16<D, 6>(&residual, &pair, &mut pending, &mut negative);
+    let score1 = residual[0];
+    let slot1 = score1.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00000008), u32x16.splat(0x00000004));
+    pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
+    let score2 = residual[1];
+    let slot2 = score2.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00000020), u32x16.splat(0x00000010));
+    pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
+    let score3 = score1 + residual[1];
+    let slot3 = score3.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00000080), u32x16.splat(0x00000040));
+    pending |= score3.abs().lanes_gt(pair).select(slot3, none);
+    let score4 = residual[2];
+    let slot4 = score4.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00000200), u32x16.splat(0x00000100));
+    pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
+    let score5 = score1 + residual[2];
+    let slot5 = score5.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00000800), u32x16.splat(0x00000400));
+    pending |= score5.abs().lanes_gt(pair).select(slot5, none);
+    let score6 = score2 + residual[2];
+    let slot6 = score6.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00002000), u32x16.splat(0x00001000));
+    pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
-    subset16<D, 7>(&residual, &triple, &mut pending, &mut negative);
+    let score7 = score3 + residual[2];
+    let slot7 = score7.lanes_lt(
+        zero
+    ).select(u32x16.splat(0x00008000), u32x16.splat(0x00004000));
+    pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
-        subset16<D, 8>(&residual, &cutoff, &mut pending, &mut negative);
-        subset16<D, 9>(&residual, &pair, &mut pending, &mut negative);
-        subset16<D, 10>(&residual, &pair, &mut pending, &mut negative);
-        subset16<D, 11>(&residual, &pair, &mut pending, &mut negative);
-        subset16<D, 12>(&residual, &pair, &mut pending, &mut negative);
-        subset16<D, 13>(&residual, &pair, &mut pending, &mut negative);
-        subset16<D, 14>(&residual, &pair, &mut pending, &mut negative);
-        subset16<D, 15>(&residual, &cutoff, &mut pending, &mut negative);
+        let score8 = residual[3];
+        let slot8 = score8.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x00020000), u32x16.splat(0x00010000));
+        pending |= score8.abs().lanes_gt(cutoff).select(slot8, none);
+        let score9 = score1 + residual[3];
+        let slot9 = score9.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x00080000), u32x16.splat(0x00040000));
+        pending |= score9.abs().lanes_gt(pair).select(slot9, none);
+        let score10 = score2 + residual[3];
+        let slot10 = score10.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x00200000), u32x16.splat(0x00100000));
+        pending |= score10.abs().lanes_gt(pair).select(slot10, none);
+        let score11 = score3 + residual[3];
+        let slot11 = score11.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x00800000), u32x16.splat(0x00400000));
+        pending |= score11.abs().lanes_gt(pair).select(slot11, none);
+        let score12 = score4 + residual[3];
+        let slot12 = score12.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x02000000), u32x16.splat(0x01000000));
+        pending |= score12.abs().lanes_gt(pair).select(slot12, none);
+        let score13 = score5 + residual[3];
+        let slot13 = score13.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x08000000), u32x16.splat(0x04000000));
+        pending |= score13.abs().lanes_gt(pair).select(slot13, none);
+        let score14 = score6 + residual[3];
+        let slot14 = score14.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x20000000), u32x16.splat(0x10000000));
+        pending |= score14.abs().lanes_gt(pair).select(slot14, none);
+        let score15 = score7 + residual[3];
+        let slot15 = score15.lanes_lt(
+            zero
+        ).select(u32x16.splat(0x80000000), u32x16.splat(0x40000000));
+        pending |= score15.abs().lanes_gt(cutoff).select(slot15, none);
     }
-    // Bit M of axes[i] is set iff subset M includes axis i.
-    let axes: u32[4] = [0xAAAA, 0xCCCC, 0xF0F0, 0xFF00];
+    // Each subset m has two slots, 2m and 2m+1. The projection sign
+    // selects one of them. Each axis mask covers both slots for every
+    // subset that moves the axis.
+    let axes: u32[4] = [0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000];
     let one = f32x16.splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
         pending ^= bit;
-        let backwards = (negative & bit).lanes_ne(none);
+        let backwards = (bit & 0xAAAAAAAA).lanes_ne(none);
         let step = backwards.select(-one, one);
         var local = *center;
         var offset = none;
@@ -1772,11 +1933,15 @@ fn prefix16<
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
+// Separate the larger 3D/4D prefix and full-support traversals so each
+// has its own register allocation. Share the smaller 2D setup and choose
+// at runtime, avoiding another pair of specialized functions.
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 fn lattice16<
     const D: usize,
-    const MODE: usize
+    const MODE: usize,
+    const FULL: usize
 >(pos: &f32x16[4], seed: i32, smooth: bool, out: &mut f32x16[4]) {
     let skew: f32 = if (D == 2) {
         kernel::SKEW2
@@ -1812,18 +1977,13 @@ fn lattice16<
         key = key +% (index *% PRIME[i]);
         rank[i] = f32x16.splat(i as f32);
         for (j in 0..i) {
-            // Fractions in [0,1] have ordered nonnegative binary32 words.
-            // Promote the later axis only on strict inequality.
-            let delta = memory::bitcast<i32x16>(
-                local[j]
-            ) -% memory::bitcast<i32x16>(local[i]);
-            let later = memory::bitcast<f32x16>((delta >> 31) & 0x3f800000);
+            let later = local[i].lanes_gt(local[j]).select(one, zero);
             rank[i] -= later;
             rank[j] += later;
         }
     }
     var value: f32x16[4] = [zero; 4];
-    if (MODE != 0 && !smooth) {
+    if (MODE != 0 && (FULL == 0 || (D == 2 && !smooth))) {
         corner16<D, MODE>(&key, &local, inverse, &f32x16.splat(radius), &mut value);
         prefix16<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
         prefix16<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
@@ -1851,7 +2011,14 @@ fn lattice16<
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
-            let delta = local[i] - rank[i].lanes_lt(length).select(one, zero);
+            // The endpoints move no axes and all axes respectively.
+            let delta = if (k == 0) {
+                local[i]
+            } else if (k == D) {
+                local[i] - one
+            } else {
+                local[i] - rank[i].lanes_lt(length).select(one, zero)
+            };
             squares += delta * delta;
             total += delta;
         }
@@ -1885,11 +2052,11 @@ fn lattice16<
 pub(pkg) fn smooth16(pos: &f32x16[4], dim: usize, seed: i32, out: &mut f32x16) {
     var value: f32x16[4] = [f32x16.splat(0.0); 4];
     if (dim == 2) {
-        lattice16<2, 0>(pos, seed, true, &mut value);
+        lattice16<2, 0, 1>(pos, seed, true, &mut value);
     } else if (dim == 3) {
-        lattice16<3, 0>(pos, seed, true, &mut value);
+        lattice16<3, 0, 1>(pos, seed, true, &mut value);
     } else {
-        lattice16<4, 0>(pos, seed, true, &mut value);
+        lattice16<4, 0, 1>(pos, seed, true, &mut value);
     }
     *out = value[0];
 }
@@ -1905,10 +2072,20 @@ fn basis16<const D: usize>(
 ) {
     if (kind == 0) {
         grid16<D>(pos, seed, out);
-    } else if (kind == 2 || kind == 4) {
-        lattice16<D, 2>(pos, seed, kind == 4, out);
+    } else if (D == 2) {
+        if (kind == 2 || kind == 4) {
+            lattice16<D, 2, 1>(pos, seed, kind == 4, out);
+        } else {
+            lattice16<D, 1, 1>(pos, seed, kind == 3, out);
+        }
+    } else if (kind == 2) {
+        lattice16<D, 2, 0>(pos, seed, false, out);
+    } else if (kind == 4) {
+        lattice16<D, 2, 1>(pos, seed, true, out);
+    } else if (kind == 3) {
+        lattice16<D, 1, 1>(pos, seed, true, out);
     } else {
-        lattice16<D, 1>(pos, seed, kind == 3, out);
+        lattice16<D, 1, 0>(pos, seed, false, out);
     }
 }
 

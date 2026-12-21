@@ -44,7 +44,7 @@ SITE = """let key = row +% x.cast_unsigned() *% PRIME[0];
 let offset: i32[4] = [x, y, z, w];
 var cost = f32xN.splat(0.0);
 for (i in 0..D) {
-    let d = (local[i] - (offset[i] as f32)) - shift[i];
+    let d = (local[i] - @STEP(offset[i] as f32)) - shift[i];
     if (M == 4) {
         cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
     } else if (M == 3) {
@@ -75,7 +75,7 @@ first = first.lanes_lt(cost).select(first, cost);
 
 
 def row():
-    return 'let row = plane +% y.cast_unsigned() *% PRIME[1];\n' + ''.join(
+    return 'let row = if (y==0) {plane} else if (y==1) {plane +% stride[1]} else {plane -% stride[1]};\n' + ''.join(
         '{\nlet x:i32 = ' + str(x) + ';\n' + SITE + '}\n' for x in (-1, 0, 1)
     )
 
@@ -214,16 +214,17 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
     let depth: i32 = if (D > 2) { 1 } else { 0 };
     let frames: i32 = if (D > 3) { 1 } else { 0 };
     var shift: f32xN[4] = [f32xN.splat(0.0); 4];
+@ORIENT
     // Visit the containing row first in 3D and 4D so partial distances
     // can exclude subsequent whole rows. Preserve the x-fastest tie
     // breaker independently of this traversal.
 @PREFIX
     for (l in (-frames)..(frames + 1)) {
         let w = if (D >= 3 && l < 1) { -frames - l } else { l };
-        let cube = base +% w.cast_unsigned() *% PRIME[3];
+        let cube = @WKEY;
         for (k in (-depth)..(depth + 1)) {
             let z = if (D >= 3 && k < 1) { -depth - k } else { k };
-            let plane = cube +% z.cast_unsigned() *% PRIME[2];
+            let plane = @ZKEY;
             for (j in -1..2) {
                 let y = if (D >= 3 && j < 1) { -1 - j } else { j };
                 if (D>=3) {
@@ -234,7 +235,7 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
                     var center = f32xN.splat(0.0);
                     var square = center;
                     for (i in 0..D) {
-                        let d = local[i] - (delta[i] as f32);
+                        let d = local[i] - @STEP(delta[i] as f32);
                         if (M == 4) {
                             center = center.lanes_gt(d.abs()).select(center, d.abs());
                         } else {
@@ -362,6 +363,90 @@ pub(pkg) fn applyN(n: Instruction, pos: &f32xN[4], seed: i32, sites: &mut f32xN[
 """
 
 
+ORIENT = """    // For distance-only queries, orient the higher axes so the side
+    // nearer the query comes first in every lane. Opposite sides can
+    // then be rejected across a whole packet by the existing row bound.
+    let orient = KIND == 2 && CACHED == 0 && D >= 3;
+    let zero_step = u32xN.splat(0);
+    var step:f32xN[4]=[f32xN.splat(1.0);4];
+    var stride:u32xN[4]=[zero_step;4];
+    for (i in 1..D) {
+        let prime=u32xN.splat(PRIME[i]);
+        stride[i]=prime;
+        if (orient) {
+            let sign=local[i].lanes_ge(f32xN.splat(0.0));
+            step[i]=sign.select(f32xN.splat(-1.0),f32xN.splat(1.0));
+            stride[i]=sign.select(zero_step -% prime,prime);
+        }
+    }
+"""
+
+BOX = """
+// For each lane choose offsets (-1, 0) or (0, 1) per axis. Enumerate
+// these corners in x-fastest order, so a strict comparison keeps the
+// scalar tie winner even when neighboring lanes straddle a cell center.
+@ATTR
+fn box8<const D:usize,const KIND:usize>(
+    base:&u32x8, local:&f32x8[4], radius:f32, first:&mut f32x8, winner:&mut u32x8, order:&mut u32x8
+):bool {
+    let zero=f32x8.splat(0.0);
+    let none=u32x8.splat(0);
+    var least=f32x8.splat(1.0);
+    var square=zero;
+    var low=*local;
+    var high=*local;
+    var origin=*base;
+    var digits=u32x8.splat(0x55);
+    for (i in 0..D) {
+        let negative=local[i].lanes_lt(zero);
+        low[i]=negative.select(local[i]+1.0,local[i]);
+        high[i]=negative.select(local[i],local[i]-1.0);
+        origin=origin -% negative.select(u32x8.splat(PRIME[i]),none);
+        digits=digits -% negative.select(u32x8.splat(1<<(2*i)),none);
+        square+=local[i]*local[i];
+        least=least.min(local[i].abs());
+    }
+    // Any omitted center adds at least 1 + 2*min(abs(local)) to
+    // the squared distance. Jitter moves it by at most radius.
+    // With |local| <= 0.5 and radius <= 0.35, the 0.001 length
+    // margin exceeds rounding in the shifts, costs and bound.
+    let bound=(square+1.0+least*2.0).sqrt()-radius-0.001;
+    let rows:usize=1<<(D-2);
+    for (row in 0..rows) {
+@CORNERS
+    }
+    return first.lanes_lt(bound*bound).all();
+}
+"""
+
+CORNER = """{
+    let mask:usize=row*4+@XY;
+    var key=origin;
+    var delta=low;
+    var code=digits;
+    for (i in 0..D) {
+        if (((mask>>i)&1)!=0) {
+            key=key +% PRIME[i];
+            code=code +% u32x8.splat(1<<(2*i));
+            delta[i]=high[i];
+        }
+    }
+    var shift:f32x8[4]=[zero;4];
+    displacement8<D>(&key,radius,&mut shift);
+    var cost=zero;
+    for (i in 0..D) {
+        let d=delta[i]-shift[i];
+        cost+=d*d;
+    }
+    let closer=cost.lanes_lt(*first);
+    if (KIND==0) {
+        *winner=closer.select(key,*winner);
+        *order=closer.select(code,*order);
+    }
+    *first=closer.select(cost,*first);
+}
+"""
+
 CACHE = """
 /// Fill the first-ring displacements in x-fastest order. The caller holds
 /// x fixed and rebuilds this table at every change of y or z cell.
@@ -404,11 +489,32 @@ def specialization(width, feature):
     guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")\n'
              if feature else '')
     compact = 'let row = plane +% y.cast_unsigned() *% PRIME[1];\nfor (x in -1..2) {\n' + SITE + '}'
-    text = (BODY + (CACHE if width == 8 else '')).replace('@ATTR\n', guard)
+    corners = ''.join(CORNER.replace('@XY', str(xy)) for xy in range(4))
+    box = BOX.replace('@CORNERS', corners)
+    text = (BODY + (box + CACHE if width == 8 else '')).replace('@ATTR\n', guard)
     start = 'if (D == 2) {\n' + plane() + '} else {'
-    text = text.replace('@PREFIX', start if width == 8 else '')
-    text = text.replace('@SUFFIX', '}' if width == 8 else '')
+    check = """var resolved=false;
+    if (CACHED==0 && M==0 && KIND<=1 && D>=3) {
+        resolved=box8<D,KIND>(&base,&local,radius,&mut first,&mut winner,&mut order);
+        if (!resolved) {
+            first=f32x8.splat(12.0);
+            winner=base;
+            order=u32x8.splat(0);
+        }
+    }
+    if (!resolved) {
+    """
+    text = text.replace('@PREFIX', check + start if width == 8 else '')
+    text = text.replace('@SUFFIX', '}}' if width == 8 else '')
     text = text.replace('@ROW', row() if width == 8 else compact)
+    text = text.replace('@ORIENT', ORIENT if width == 8 else '')
+    text = text.replace('@STEP', 'step[i] * ' if width == 8 else '')
+    for i, axis, base in ((2, 'z', 'cube'), (3, 'w', 'base')):
+        key = f'{base} +% {axis}.cast_unsigned() *% PRIME[{i}]'
+        if width == 8:
+            key = (f'if ({axis}==0) {{{base}}} else if ({axis}==1) '
+                   f'{{{base} +% stride[{i}]}} else {{{base} -% stride[{i}]}}')
+        text = text.replace('@' + axis.upper() + 'KEY', key)
     # In AVX2 the compact rank specialization handles exactly zero jitter,
     # so all sites omit their mixer and normalization at compile time.
     # Other widths use the same compact rank mode for all radii.

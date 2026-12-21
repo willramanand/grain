@@ -1317,6 +1317,11 @@ fn regular<const D: usize>(
             if (!xs.is_empty()) {
                 return direct<D, VALUE>(&p.path, out, g, xs, ys, zs, ws, seed);
             }
+            if (
+                g.x.count >= 8 && g.y.count >= 4 && g.y.step < p.path.root.p * 0.25
+            ) {
+                return generator_vectors::dense_value<D>(g, p.path.scale, seed, out);
+            }
         },
         _ => {},
     }

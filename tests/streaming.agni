@@ -304,7 +304,103 @@ fn direct(graph: &g::Noise) fails g::Error {
     return ok();
 }
 
+// The packet scan may see a larger invalid magnitude at a later point.
+// Report the first invalid coordinate and do not touch output on failure.
+fn magnitude_bounds() fails g::Error {
+    let graph = g::constant(0.625);
+    let three = try graph.prepare3({ backend: .auto });
+    let four = try graph.prepare4({ backend: .auto });
+    var values: f32[19] = [91.0; 19];
+    var x: f32[17] = [0.0; 17];
+    var y: f32[17] = [-0.0; 17];
+    var z: f32[17] = [0.0; 17];
+    var w: f32[17] = [0.0; 17];
+    let invalid: u32[5] = [0x7f800000, 0xff800000, 0x7fc00001, 0xffc00001, 0xff800001];
+    for (bits in invalid) {
+        z[8] = f32.from_bits(*bits);
+        w[7] = z[8];
+        match three.fill_positions(values[1..18], x[..], y[..], z[..], -1) {
+            err(.domain_out_of_range { axis }) => {
+                assert(axis == 2);
+            },
+            _ => {
+                assert(false);
+            },
+        }
+        match four.fill_positions(
+            values[1..18],
+            x[..],
+            y[..],
+            z[..],
+            w[..],
+            -1
+        ) {
+            err(.domain_out_of_range { axis }) => {
+                assert(axis == 3);
+            },
+            _ => {
+                assert(false);
+            },
+        }
+    }
+    x[16] = f32.from_bits(0x7fffffff);
+    y[7] = -f32.from_bits(four.describe().input_limit.to_bits() + 1);
+    match four.fill_positions(
+        values[1..18],
+        x[..],
+        y[..],
+        z[..],
+        w[..],
+        -1
+    ) {
+        err(.domain_out_of_range { axis }) => {
+            assert(axis == 1);
+        },
+        _ => {
+            assert(false);
+        },
+    }
+    for (value in values) {
+        assert(*value == 91.0);
+    }
+    return ok();
+}
+
+// Exercise repeated rows, changes of lattice cell on every axis,
+// and the overlapping final packet for nonmultiples of eight.
+fn dense_value() fails g::Error {
+    let field = g::value(1.7);
+    let scalar = try field.prepare4({ backend: .scalar });
+    let fast = try field.prepare4({ backend: .avx2 });
+    let widths: usize[4] = [8, 9, 16, 17];
+    for (width in widths) {
+        let grid = g::Grid4 {
+            x: { count: *width, origin: -7, step: 0.7, offset: 0.025 },
+            y: { count: 9, origin: -2, step: 0.375 },
+            z: { count: 3, origin: -1, step: 1.125 },
+            w: { count: 2, origin: -1, step: 2.25 }
+        };
+        let end = *width * 54 + 1;
+        var a: f32[920] = [91.0; 920];
+        var b: f32[920] = [92.0; 920];
+        let range = try fast.fill_grid(a[1..end], grid, -2147483648);
+        let reference = try scalar.fill_grid(b[1..end], grid, -2147483648);
+        equal(
+            a[1..end],
+            b[1..end],
+            range.expect("dense"),
+            reference.expect("scalar")
+        );
+        assert(a[0] == 91.0 && a[end] == 91.0);
+    }
+    return ok();
+}
+
 fn checks() fails g::Error {
+    if (g::Backend.avx2.available()) {
+        try dense_value();
+    }
+    try magnitude_bounds();
     try rounded();
     let f = g::Fractal { octaves: 3, gain: 0.625, lacunarity: 1.73, normalized: false };
     let base = g::simplex(17.125);

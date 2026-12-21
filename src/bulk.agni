@@ -3,6 +3,8 @@ module bulk;
 import std::math;
 @target::arch("x86_64")
 import std::arch;
+@target::arch("x86_64")
+import std::memory;
 import std::slice;
 import domain;
 import domain::{Grid3, Range, Error};
@@ -158,32 +160,32 @@ fn valid_prefix<const D: usize>(
     ws: Slice<f32>,
     limit: f32
 ): usize {
-    let bound = f32x8.splat(limit);
     if (xs.len() < 8) {
         return 0;
     }
-    // Start with a full packet, then align the remaining packet count to
-    // the end of the input. No access reaches beyond the validated lengths.
+    // Positive IEEE 754 encodings follow magnitude order, with every
+    // infinity and NaN above a finite bound. Defer horizontal reduction
+    // to the end. On failure replay in point order to report the first axis.
+    var x = u32x8.splat(0);
+    var y = x;
+    var z = x;
+    var w = x;
     var index: usize = 0;
     var step = (xs.len() - 1) % 8 + 1;
     while (index + 8 <= xs.len()) {
-        let x = f32x8.load(xs, index).abs().lanes_le(bound);
-        let y = f32x8.load(ys, index).abs().lanes_le(bound);
+        x = x.max(memory::bitcast<u32x8>(f32x8.load(xs, index).abs()));
+        y = y.max(memory::bitcast<u32x8>(f32x8.load(ys, index).abs()));
         if (D >= 3) {
-            let z = f32x8.load(zs, index).abs().lanes_le(bound);
-            if (D == 4) {
-                let w = f32x8.load(ws, index).abs().lanes_le(bound);
-                if (!(x & y & z & w).all()) {
-                    break;
-                }
-            } else if (!(x & y & z).all()) {
-                break;
-            }
-        } else if (!(x & y).all()) {
-            break;
+            z = z.max(memory::bitcast<u32x8>(f32x8.load(zs, index).abs()));
+        }
+        if (D == 4) {
+            w = w.max(memory::bitcast<u32x8>(f32x8.load(ws, index).abs()));
         }
         index += step;
         step = 8;
+    }
+    if (x.max(y).max(z.max(w)).reduce_max() > limit.to_bits()) {
+        return 0;
     }
     return index;
 }
