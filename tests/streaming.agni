@@ -395,6 +395,89 @@ fn dense(field: &g::Noise) fails g::Error {
     return ok();
 }
 
+// Cross the 48-packet strip boundary. Odd rows exercise carries and
+// overlapping position tails, including negative coordinates and seed wrap.
+fn layer_strips(graph: &g::Noise) fails g::Error {
+    let plane = try graph.prepare2({ backend: .auto });
+    let scalar2 = try graph.prepare2({ backend: .scalar });
+    let volume = try graph.prepare3({ backend: .auto });
+    let scalar3 = try graph.prepare3({ backend: .scalar });
+    let seed: i32 = 2147483646;
+    var x: f32[400] = [0.0; 400];
+    var y: f32[400] = [0.0; 400];
+    var z: f32[400] = [0.0; 400];
+    var actual: f32[402] = [91.0; 402];
+    var expected: f32[400] = [0.0; 400];
+    for (i in 0..400) {
+        x[i] = ((i * 13 % 37) as f32) * 0.375 - 7.0;
+        y[i] = ((i * 19 % 43) as f32) * 0.25 - 5.5;
+        z[i] = ((i * 7 % 17) as f32) * 0.5 - 3.5;
+    }
+    x[384] = 77.125;
+    for (n in 383..394) {
+        actual[n + 1] = 91.0;
+        let a = try plane.fill_positions(actual[1..n + 1], x[..n], y[..n], seed);
+        let b = try scalar2.fill_positions(expected[..n], x[..n], y[..n], seed);
+        equal(
+            actual[1..n + 1],
+            expected[..n],
+            a.expect("positions"),
+            b.expect("reference")
+        );
+        assert(actual[0] == 91.0 && actual[n + 1] == 91.0);
+        let c = try volume.fill_positions(
+            actual[1..n + 1],
+            x[..n],
+            y[..n],
+            z[..n],
+            seed
+        );
+        let d = try scalar3.fill_positions(
+            expected[..n],
+            x[..n],
+            y[..n],
+            z[..n],
+            seed
+        );
+        equal(
+            actual[1..n + 1],
+            expected[..n],
+            c.expect("positions"),
+            d.expect("reference")
+        );
+        assert(actual[0] == 91.0 && actual[n + 1] == 91.0);
+    }
+    let grid = g::Grid2 {
+        x: { count: 11, origin: -5, step: 0.375 },
+        y: { count: 35, origin: -17, step: 0.525 }
+    };
+    actual[386] = 91.0;
+    let a = try plane.fill_grid(actual[1..386], grid, seed);
+    let b = try scalar2.fill_grid(expected[..385], grid, seed);
+    equal(
+        actual[1..386],
+        expected[..385],
+        a.expect("grid"),
+        b.expect("reference")
+    );
+    assert(actual[0] == 91.0 && actual[386] == 91.0);
+    let grid3 = g::Grid3 {
+        x: grid.x,
+        y: { count: 7, origin: -3, step: 1.125 },
+        z: { count: 5, origin: -3, step: 1.375 }
+    };
+    let c = try volume.fill_grid(actual[1..386], grid3, seed);
+    let d = try scalar3.fill_grid(expected[..385], grid3, seed);
+    equal(
+        actual[1..386],
+        expected[..385],
+        c.expect("grid"),
+        d.expect("reference")
+    );
+    assert(actual[0] == 91.0 && actual[386] == 91.0);
+    return ok();
+}
+
 fn checks() fails g::Error {
     if (g::Backend.avx2.available()) {
         try dense(&g::value(1.7));
@@ -413,6 +496,8 @@ fn checks() fails g::Error {
     let grid = g::vector(1.0, .gradient);
     let settings = g::Fractal { octaves: 4, gain: 0.625, lacunarity: 1.875 };
     let outer = g::vector(2.875, .super_outer);
+    try layer_strips(&base.fbm(f));
+    try layer_strips(&base.ridged(settings));
     try portable_positions(&base.warp_progressive(&grid, -2.5, settings));
     try portable_positions(&base.warp_progressive(&outer, 4.5, settings));
     try portable_positions(&g::continuous(23.0).warp_independent(&outer, -3.5, f));

@@ -149,7 +149,7 @@ def codegen(cdb):
         "run4", "run8", "run16", "ranked", "simplex4", "simplex8", "simplex16",
         "packed", "periodic", "sine_grid", "warp", "fractal", "noise",
         "direct", "regular_grid", "dense_cells", "dense_value", "dense_grid", "white_grid", "strip8",
-        "box8", "populate8", "cached8", "warp_by", "cube8", "simplex_layers", "layers", "table8",
+        "box8", "populate8", "cached8", "warp_by", "cube8", "simplex_layers", "layers", "square_table",
         "apply8", "scan8", "smooth8", "vector8", "lattice8",
         "norm", "sine", "sine4", "power4", "cells", "neighbors8", "corner8", "roots8",
         "grid4", "valid_prefix4", "warp4", "shared_planes4", "shared_planes8", "shared_cube",

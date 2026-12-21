@@ -1050,6 +1050,89 @@ fn advance_packet<const D: usize>(index: &mut Point, counts: &Point) {
     }
 }
 
+// Four coordinates and one partial sum per packet stay within CAPACITY.
+@target::arch("x86_64")
+const GROUPS: usize = 48;
+
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn simplex_layers<const D: usize>(
+    p: &Program,
+    out: SliceMut<f32>,
+    g: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    seed: i32
+): Range {
+    let axes: Axis[4] = [g.x, g.y, g.z, g.w];
+    let zero = f32x8.splat(0.0);
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var index: Point = [lanes, zero, zero, zero];
+    var counts: Point = [zero; 4];
+    var origin: Point = [zero; 4];
+    for (i in 0..D) {
+        counts[i] = f32x8.splat(axes[i].count as f32); // Checked axis count below 2^22.
+        origin[i] = f32x8.splat(axes[i].origin as f32); // Checked signed axis origin through 2^20.
+    }
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    let packets = (out.len() + 7) / 8;
+    var strip: Point[GROUPS] = [[zero; 4]; GROUPS];
+    for (group in 0..((packets + GROUPS - 1) / GROUPS)) {
+        let first = group * GROUPS;
+        let count = (packets - first).min(GROUPS);
+        for (packet in 0..count) {
+            var start = (first + packet) * 8;
+            if (xs.is_empty()) {
+                let count = out.len() - start;
+                if (count < 8) {
+                    let active = lanes.lanes_lt(f32x8.splat(count as f32)); // Checked partial packet.
+                    for (i in 0..D) {
+                        index[i] = active.select(index[i], zero);
+                    }
+                }
+                for (i in 0..D) {
+                    strip[packet][i] = (index[i] + origin[i]) * axes[i].step + axes[i].offset;
+                }
+                advance_packet<D>(&mut index, &counts);
+            } else {
+                start = start.min(out.len() - 8);
+                strip[packet][0] = f32x8.load(xs, start);
+                strip[packet][1] = f32x8.load(ys, start);
+                if (D >= 3) {
+                    strip[packet][2] = f32x8.load(zs, start);
+                }
+            }
+        }
+        var sum: f32x8[GROUPS] = [zero; GROUPS];
+        simplex::layers<D>(&p.path, strip[..count], seed, sum[..count]);
+        for (i in 0..count) {
+            let v = sum[i] / p.path.divisor + 0.0;
+            let pos = (first + i) * 8;
+            if (!xs.is_empty()) {
+                let at = pos.min(out.len() - 8);
+                v.store(out[..], at);
+            } else if (pos + 8 <= out.len()) {
+                v.store(out[..], pos);
+            } else {
+                for (lane in 0..out.len() - pos) {
+                    out[pos + lane] = v[lane];
+                }
+            }
+            lo = hw::_mm256_min_ps(
+                hw::M256.from_repr(v),
+                hw::M256.from_repr(lo)
+            ).repr();
+            hi = hw::_mm256_max_ps(
+                hw::M256.from_repr(v),
+                hw::M256.from_repr(hi)
+            ).repr();
+        }
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
 /// Stream complete packets over a validated grid or position arrays.
 /// The last short position packet overlaps its predecessor. For grids
 /// duplicate the origin in any inactive lanes before evaluating them.
@@ -1282,6 +1365,14 @@ fn regular<const D: usize>(
     seed: i32
 ): Range {
     match p.path.root.op {
+        .fractal_sum | .fractal_ridge => {
+            // Staging amortizes the hash work in planes and dense volumes.
+            // Scattered 3D inputs normally span too many cells to share.
+            let reuse = D == 2 || (D == 3 && xs.is_empty());
+            if (reuse && p.path.source == .simplex && out.len() >= 64) {
+                return simplex_layers<D>(p, out, g, xs, ys, zs, seed);
+            }
+        },
         .warp | .independent | .progressive => {
             if (
                 xs.is_empty() && p.path.basis == 0 && g.y.count >= 4 &&

@@ -7,6 +7,8 @@ import std::memory;
 import std::arch::x86_64 as hw;
 import std::math;
 import domain::{Axis, Grid3, Range};
+
+import program::Pipeline;
 import plan::{Plan, TILE_GROUPS, SPARSE_GROUPS};
 import kernel;
 
@@ -829,4 +831,132 @@ pub(pkg) fn positions3(
         span.include(value);
     }
     return span;
+}
+
+@codegen::target_feature("avx2")
+fn square_table(p: Cell, seed: i32, table: &mut u32x8) {
+    let x: u32x8 = [0, 1, 2, 3, 4, 5, 6, 7];
+    var base = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME) +% (p.y.cast_unsigned() *% kernel::Y_PRIME);
+    var bits = u32x8.splat(0);
+    for (_i in 0..8) {
+        var h = u32x8.splat(0);
+        cpu::mix8(&base, &mut h);
+        bits = (bits >> 4) | ((h & 7) << 28);
+        base = base +% kernel::Y_PRIME;
+    }
+    *table = bits;
+}
+
+struct Layer {
+    frequency: f32;
+    scale: f32;
+    amp: f32;
+    ridge: bool;
+    seed: i32;
+}
+
+@codegen::inline
+fn axis_scale(v: f32, p: Layer): f32 => (v * p.frequency + 0.0) * p.scale + 0.0;
+
+@codegen::target_feature("avx2")
+fn accumulate<
+    const D: usize,
+    const SIDE: usize
+>(
+    strip: Slice<f32x8[4]>,
+    sum: SliceMut<f32x8>,
+    p: Layer,
+    bias: u32,
+    table: &u32x8
+) {
+    for (i in 0..strip.len()) {
+        var x: f32x8[3] = [f32x8.splat(0.0); 3];
+        for (axis in 0..D) {
+            x[axis] = (strip[i][axis] * p.frequency + 0.0) * p.scale + 0.0;
+        }
+        var value = f32x8.splat(0.0);
+        if (D == 2) {
+            if (SIDE == 4) {
+                evaluate2(.bytes, 4, table, bias, &x[0], &x[1], &mut value);
+            } else if (SIDE == 8) {
+                evaluate2(.nibbles, 8, table, bias, &x[0], &x[1], &mut value);
+            } else {
+                evaluate2(.direct, 0, table, bias, &x[0], &x[1], &mut value);
+            }
+        } else if (SIDE == 4) {
+            evaluate3(true, table, bias, &x[0], &x[1], &x[2], &mut value);
+        } else {
+            block3(&x[0], &x[1], &x[2], p.seed, &mut value);
+        }
+        if (p.ridge) {
+            value = 1.0 - 2.0 * value.abs();
+        }
+        sum[i] += value * p.amp;
+    }
+}
+
+@codegen::inline
+fn first_cell<const D: usize>(coord: &f32[3], p: Layer): Cell {
+    let x = axis_scale(coord[0], p);
+    let y = axis_scale(coord[1], p);
+    if (D == 2) {
+        return start2(x, y);
+    }
+    return start3(x, y, axis_scale(coord[2], p));
+}
+
+/// Accumulate a 2D or 3D strip into zeroed sums in octave order. The frequency and source scale
+/// are separate rounded operations for both table bounds and samples.
+@codegen::target_feature("avx2")
+pub(pkg) fn layers<const D: usize>(
+    path: &Pipeline,
+    strip: Slice<f32x8[4]>,
+    seed: i32,
+    sum: SliceMut<f32x8>
+) {
+    let f = path.root.fractal;
+    let high = f32x8.splat(3.4028234e38);
+    var lower: f32[3] = [0.0; 3];
+    var upper: f32[3] = [0.0; 3];
+    for (axis in 0..D) {
+        var lo = high;
+        var hi = -high;
+        for (i in 0..strip.len()) {
+            include(&mut lo, &mut hi, &strip[i][axis]);
+        }
+        lower[axis] = lo.reduce_min();
+        upper[axis] = hi.reduce_max();
+    }
+    var p = Layer {
+        frequency: 1.0,
+        scale: path.scale,
+        amp: 1.0,
+        ridge: path.root.op == .fractal_ridge,
+        seed: seed
+    };
+    for (_octave in 0..f.octaves) {
+        var table = u32x8.splat(0);
+        // Positive scales and skew make the endpoint cells monotone.
+        // Skewed lattice indices have magnitude below 2^24, so their
+        // differences fit i32. Allow one upper neighbor on every axis.
+        let first = first_cell<D>(&lower, p);
+        let last = first_cell<D>(&upper, p);
+        if (fits(first, last)) {
+            if (D == 2) {
+                table2(first, p.seed, &mut table);
+            } else {
+                table3(first, p.seed, &mut table);
+            }
+            accumulate<D, 4>(strip, sum[..], p, origin_code(first), &table);
+        } else if (D == 2 && last.x - first.x <= 6 && last.y - first.y <= 6) {
+            square_table(first, p.seed, &mut table);
+            let bias = first.x.cast_unsigned() +% (first.y.cast_unsigned() << 3);
+            accumulate<D, 8>(strip, sum[..], p, bias, &table);
+        } else {
+            accumulate<D, 0>(strip, sum[..], p, p.seed.cast_unsigned(), &table);
+        }
+        p.frequency *= f.lacunarity;
+        p.amp *= f.gain;
+        p.seed = p.seed +% 1;
+    }
 }
