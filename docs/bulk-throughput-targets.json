@@ -1,0 +1,75 @@
+{
+  "compiler": "agni 0.9.0",
+  "compiler_sha256": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63",
+  "stdlib_sha256": "eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9",
+  "sources_sha256": "4feccab88ef55698f259590951c23313ebf3cb68045693db6721c75e4abe9ca8",
+  "objdump": "LLVM (http://llvm.org/):",
+  "checks": [
+    "check --test",
+    "lint --test",
+    "consumer check",
+    "consumer release objects"
+  ],
+  "targets": {
+    "windows-x64": {
+      "objects": 137,
+      "format": "coff-x86-64",
+      "perlin2_instructions": [
+        "mulps %xmm0, %xmm1",
+        "vmulps %ymm2, %ymm2, %ymm0",
+        "vmulps %zmm5, %zmm5, %zmm0"
+      ]
+    },
+    "linux-x64": {
+      "objects": 127,
+      "format": "elf64-x86-64",
+      "perlin2_instructions": [
+        "mulps %xmm0, %xmm2",
+        "vmulps %ymm2, %ymm2, %ymm0",
+        "vmulps %zmm5, %zmm5, %zmm0"
+      ]
+    },
+    "macos-x64": {
+      "objects": 127,
+      "format": "mach-o 64-bit x86-64",
+      "perlin2_instructions": [
+        "mulps %xmm0, %xmm2",
+        "vmulps %ymm2, %ymm2, %ymm0",
+        "vmulps %zmm5, %zmm5, %zmm0"
+      ]
+    },
+    "windows-arm64": {
+      "objects": 106,
+      "format": "coff-arm64",
+      "perlin2_instructions": [
+        "fmul v25.4s, v5.4s, v2.4s"
+      ]
+    },
+    "linux-arm64": {
+      "objects": 102,
+      "format": "elf64-littleaarch64",
+      "perlin2_instructions": [
+        "fmul v25.4s, v5.4s, v2.4s"
+      ]
+    },
+    "macos-arm64": {
+      "objects": 102,
+      "format": "mach-o arm64",
+      "perlin2_instructions": [
+        "fmul.4s v25, v5, v2"
+      ]
+    }
+  },
+  "portable16": {
+    "profile": "strict",
+    "target_feature_removed": true,
+    "test_programs": 15,
+    "families": 69,
+    "cases": 483,
+    "seeds": [
+      0,
+      1337,
+      -1729
+    ]
+  }
+}

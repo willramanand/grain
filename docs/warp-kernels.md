@@ -137,6 +137,21 @@ a root is at most 0.73, the squared distance after that step is at least
 margin. The kernel still evaluates the selected root with the original
 weight calculation if any lane could contribute.
 
+## Single-layer field-controlled warps
+
+[Plan preparation](../src/program.agni) can fuse a single vector warp
+whose amplitude is a constant or an untransformed lattice source. It
+recognizes a range conversion followed by a constant multiplier, either
+of which can be absent. Other control graphs retain the interpreter.
+
+The [AVX2 evaluator](../src/stream.agni) samples the control and vector
+at the original point with the original seed. Range conversion keeps
+the subtraction, division, multiplication and addition in order, even
+for a reversed range. The multiplier applies before each axis coefficient.
+Each vector component multiplies its own coefficient before the offset is
+added to the corresponding coordinate. Only then does the final source
+receive the new point.
+
 ## Sampling the displaced field
 
 [Simplex packets](../src/packets.agni) compute each corner from the
@@ -146,6 +161,16 @@ axis subtracts one from its local coordinate and adds its prime to
 the corner code. Separate prefixes preserve the order of corner
 contributions and remove the dependency on the previous corner's
 updated coordinates.
+
+The [vector bases](../tools/support.py) now use the same independent
+prefix construction. Each fractional coordinate lies in [0, 1] with
+positive zero for exact cancellation. Its binary32 word is therefore
+nonnegative and ordered. The difference of two such words fits in
+a signed 32-bit integer. Its sign promotes the later axis only when
+strictly larger, preserving the earlier axis on ties. The 4D gradient
+omits the axis encoded by the two most significant hash bits. OR, the
+high bit itself and AND distinguish the three thresholds 1, 2 and 3.
+The low three bits still supply the component signs.
 
 [Grid regression tests](../tests/streaming.agni) cover matching and
 mixed codes, layer modes and tails. [Support regression tests](../tests/support_review.agni)
