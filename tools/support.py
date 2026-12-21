@@ -87,12 +87,37 @@ pub(pkg) fn strip8<const D:usize>(pos:&f32x8[4], seed:i32, first:bool, last:&mut
     }
     let count:usize=1<<D;
     if(first || !base.lanes_eq(*last).all()){
-        for(k in 0..count){
-            var key=base;
-            for(i in 0..D){
-                if(((k>>i)&1)!=0){key=key +% PRIME[i];}
+        // Cover up to two distinct codes with one packet of XY corners.
+        let first_cell=base.lanes_eq(u32x8.splat(base[0]));
+        if(D>=3 && (first_cell | base.lanes_eq(u32x8.splat(base[7]))).all()){
+            let x=PRIME[0];
+            let y=PRIME[1];
+            let a=base[0];
+            let b=base[7];
+            let keys:u32x8=[a,a+%x,a+%y,a+%x+%y,b,b+%x,b+%y,b+%x+%y];
+            let start=first_cell.select(u32x8.splat(0),u32x8.splat(4));
+            for(layer in 0..(count/4)){
+                var key=keys;
+                for(i in 2..D){
+                    if(((layer>>(i-2))&1)!=0){key=key+%PRIME[i];}
+                }
+                var normal:f32x8[4]=[zero;4];
+                direction8<D>(&key,&mut normal);
+                for(k in 0..4){
+                    let indices=memory::bitcast<hw::M256i>(start+%(k as u32));
+                    for(i in 0..D){
+                        corners[layer*4+k][i]=hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(normal[i]),indices).repr();
+                    }
+                }
             }
-            direction8<D>(&key,&mut corners[k]);
+        }else{
+            for(k in 0..count){
+                var key=base;
+                for(i in 0..D){
+                    if(((k>>i)&1)!=0){key=key +% PRIME[i];}
+                }
+                direction8<D>(&key,&mut corners[k]);
+            }
         }
         *last=base;
     }
@@ -270,6 +295,106 @@ PLANAR_VECTOR = """    if (D == 2) {
     }
 """
 
+DOT_AXES = """    if (D == 3) {
+        let a = h.lanes_lt(u32xN.splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let b = h.lanes_lt(u32xN.splat(0x55555555)).select(d[1], d[2]);
+        let sx = memory::bitcast<f32xN>(memory::bitcast<u32xN>(a) ^ (h << 31));
+        let sy = memory::bitcast<f32xN>(memory::bitcast<u32xN>(b) ^ ((h & 2) << 30));
+        @DST = sx + sy;
+    } else {
+    // Move the independent gradient sign bits to the binary32 sign position.
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32xN.splat(0);
+    let x = memory::bitcast<i32xN>(h | (h << 1)).lanes_lt(sign).select(d[0],d[1]);
+    let y = memory::bitcast<i32xN>(h).lanes_lt(sign).select(d[1],d[2]);
+    let z = memory::bitcast<i32xN>(h & (h << 1)).lanes_lt(sign).select(d[2],d[3]);
+    let sx = memory::bitcast<f32xN>(memory::bitcast<u32xN>(x) ^ (h << 31));
+    let sy = memory::bitcast<f32xN>(memory::bitcast<u32xN>(y) ^ ((h & 2) << 30));
+    let sz = memory::bitcast<f32xN>(memory::bitcast<u32xN>(z) ^ ((h & 4) << 29));
+    @DST = sx + sy + sz;
+    }"""
+
+NORMALIZE = """    // At most four half-integer squares. Their sum is an exact multiple
+    // of 1/4 below 65536, so the two partial sums can run independently.
+    var xy = f32xN.splat(0.0);
+    var zw = f32xN.splat(0.0);
+    for (i in 0..D) {
+        let octet = memory::bitcast<i32xN>(word & 255);
+        let x = (octet as f32xN) - 127.5;
+        @DST[i] = x;
+        if (i < 2) {xy += x * x;} else {zw += x * x;}
+        word = word >> 8;
+    }
+    let scale = f32xN.splat(1.0) / (xy + zw).sqrt();
+    for (i in 0..D) {
+        @DST[i] *= scale;
+    }"""
+
+# The hot subset loop can evaluate the same corner directly. Keep the
+# support calculation and the order of the projections in one template.
+CORNER = """    var sum = zero;
+    for (i in 0..D) {sum += local[i];}
+    let shift = sum * inverse;
+    var d:f32xN[4] = [zero;4];
+    var weight = @RADIUS;
+    for (i in 0..D) {
+        d[i] = local[i] - shift;
+        weight -= d[i] * d[i];
+    }
+    // Small corners can overlap without a packet-wide branch. In 4D a
+    // missed corner saves enough arithmetic to justify the early exit.
+    if (D == 4 && !weight.lanes_gt(zero).any()) {@EXIT;}
+    let active = weight.max(zero);
+    let sq = active * active;
+    let factor = sq * sq;
+    var projection = zero;
+    if (MODE == 0) {
+        @PRODUCT
+        out[0] += factor * projection;
+        @EXIT;
+    }
+@PLANAR_VECTOR
+    var normal:f32xN[4] = [zero;4];
+    let salt = @CODE ^ 0xA24BAED5;
+    @DIRECTION
+    if (MODE == 2) {
+        let norm:f32 = if (D == 2) {1.0} else if (D == 3) {0.7071067811865475} else {0.5773502691896258};
+        @PRODUCT
+        projection *= norm;
+        for (i in 0..D) {
+            out[i] += factor * (normal[i] * projection);
+        }
+    } else {
+        var hash = u32xN.splat(0);
+        mixN(@KEY,&mut hash);
+        for (i in 0..D) {projection += normal[i] * d[i];}
+        for (i in 0..D) {
+            let v = d[i] - 2.0 * projection * normal[i];
+            let shift_bit = (31-i) as u32; // At most four sign bits, starting at bit 31.
+            let sign = (hash << shift_bit) & 0x80000000;
+            let signed = memory::bitcast<f32xN>(memory::bitcast<u32xN>(v) ^ sign);
+            out[i] += factor * signed;
+        }
+    }"""
+
+
+def corner(in_loop=False):
+    product = 'dotN<D>(key,&d,&mut projection);'
+    direction = 'directionN<D>(&salt,&mut normal);'
+    if in_loop:
+        product = ('var h = u32xN.splat(0); mixN(&code, &mut h);\n'
+                   + DOT_AXES.replace('@DST', 'projection'))
+        direction = ('var word = u32xN.splat(0); mixN(&salt, &mut word);\n'
+                     + NORMALIZE.replace('@DST', 'normal'))
+    return (CORNER.replace('@PRODUCT', product).replace('@DIRECTION', direction)
+            .replace('@RADIUS', 'bound' if in_loop else '*radius')
+            .replace('@EXIT', 'continue' if in_loop else 'return')
+            .replace('@KEY', '&code' if in_loop else 'key')
+            .replace('@CODE', 'code' if in_loop else '*key')
+            .replace('@PLANAR_VECTOR', '' if in_loop else '@PLANAR_VECTOR'))
+
+
 BODY = """
 @ATTR
 @codegen::inline
@@ -286,25 +411,7 @@ fn dotN<const D: usize>(key: &u32xN, d: &f32xN[4], out: &mut f32xN) {
     var h = u32xN.splat(0);
     mixN(key,&mut h);
 @PLANE
-    if (D == 3) {
-        let a = h.lanes_lt(u32xN.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let b = h.lanes_lt(u32xN.splat(0x55555555)).select(d[1], d[2]);
-        let sx = memory::bitcast<f32xN>(memory::bitcast<u32xN>(a) ^ (h << 31));
-        let sy = memory::bitcast<f32xN>(memory::bitcast<u32xN>(b) ^ ((h & 2) << 30));
-        *out = sx + sy;
-        return;
-    }
-    // Move the independent gradient sign bits to the binary32 sign position.
-    // The top two bits give the omitted axis. The three remaining
-    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32xN.splat(0);
-    let x = memory::bitcast<i32xN>(h | (h << 1)).lanes_lt(sign).select(d[0],d[1]);
-    let y = memory::bitcast<i32xN>(h).lanes_lt(sign).select(d[1],d[2]);
-    let z = memory::bitcast<i32xN>(h & (h << 1)).lanes_lt(sign).select(d[2],d[3]);
-    let sx = memory::bitcast<f32xN>(memory::bitcast<u32xN>(x) ^ (h << 31));
-    let sy = memory::bitcast<f32xN>(memory::bitcast<u32xN>(y) ^ ((h & 2) << 30));
-    let sz = memory::bitcast<f32xN>(memory::bitcast<u32xN>(z) ^ ((h & 4) << 29));
-    *out = sx + sy + sz;
+@DOT_AXES
 }
 
 // One normalized, odd-byte direction per lane. No squared length is zero.
@@ -317,21 +424,7 @@ fn directionN<const D: usize>(key:&u32xN, out:&mut f32xN[4]) {
     // binary32 rounding commutes with each power-of-two scaling.
     var word = u32xN.splat(0);
     mixN(key, &mut word);
-    // At most four half-integer squares. Their sum is an exact multiple
-    // of 1/4 below 65536, so the two partial sums can run independently.
-    var xy = f32xN.splat(0.0);
-    var zw = f32xN.splat(0.0);
-    for (i in 0..D) {
-        let octet = memory::bitcast<i32xN>(word & 255);
-        let x = (octet as f32xN) - 127.5;
-        out[i] = x;
-        if (i < 2) {xy += x * x;} else {zw += x * x;}
-        word = word >> 8;
-    }
-    let scale = f32xN.splat(1.0) / (xy + zw).sqrt();
-    for (i in 0..D) {
-        out[i] *= scale;
-    }
+@NORMALIZE
 }
 
 @CUBE
@@ -385,50 +478,7 @@ fn cornerN<const D:usize, const MODE:usize>(
     key:&u32xN, local:&f32xN[4], inverse:f32, radius:&f32xN, out:&mut f32xN[4]
 ) {
     let zero = f32xN.splat(0.0);
-    var sum = zero;
-    for (i in 0..D) {sum += local[i];}
-    let shift = sum * inverse;
-    var d:f32xN[4] = [zero;4];
-    var weight = *radius;
-    for (i in 0..D) {
-        d[i] = local[i] - shift;
-        weight -= d[i] * d[i];
-    }
-    // Small corners can overlap without a packet-wide branch. In 4D a
-    // missed corner saves enough arithmetic to justify the early exit.
-    if (D == 4 && !weight.lanes_gt(zero).any()) {return;}
-    let active = weight.max(zero);
-    let sq = active * active;
-    let factor = sq * sq;
-    var projection = zero;
-    if (MODE == 0) {
-        dotN<D>(key,&d,&mut projection);
-        out[0] += factor * projection;
-        return;
-    }
-@PLANAR_VECTOR
-    var normal:f32xN[4] = [zero;4];
-    let code = *key ^ 0xA24BAED5;
-    directionN<D>(&code,&mut normal);
-    if (MODE == 2) {
-        let norm:f32 = if (D == 2) {1.0} else if (D == 3) {0.7071067811865475} else {0.5773502691896258};
-        dotN<D>(key,&d,&mut projection);
-        projection *= norm;
-        for (i in 0..D) {
-            out[i] += factor * (normal[i] * projection);
-        }
-    } else {
-        var hash = u32xN.splat(0);
-        mixN(key,&mut hash);
-        for (i in 0..D) {projection += normal[i] * d[i];}
-        for (i in 0..D) {
-            let v = d[i] - 2.0 * projection * normal[i];
-            let shift_bit = (31-i) as u32; // At most four sign bits, starting at bit 31.
-            let sign = (hash << shift_bit) & 0x80000000;
-            let signed = memory::bitcast<f32xN>(memory::bitcast<u32xN>(v) ^ sign);
-            out[i] += factor * signed;
-        }
-    }
+@CORNER
 }
 
 // In 4D at most one lifted root e_i-e_j contributes. At a nearest
@@ -555,7 +605,7 @@ fn neighborsN<const D:usize, const MODE:usize>(
         let code = backwards.select(*key -% offset,*key +% offset);
         // Finished lanes use radius zero so their weight cannot be positive.
         let bound = bit.lanes_ne(none).select(f32xN.splat(radius),zero);
-        cornerN<D,MODE>(&code,&local,inverse,&bound,out);
+@NEIGHBOR
     }
     if (D == 4) {rootsN<MODE>(key,center,inverse,out);}
 }
@@ -681,9 +731,10 @@ pub(pkg) fn smoothN(pos:&f32xN[4], dim:usize, seed:i32, out:&mut f32xN) {
     *out = value[0];
 }
 
+/// Compute the vector basis for a statically known dimension.
 @ATTR
 @codegen::inline
-fn basisN<const D:usize>(pos:&f32xN[4], seed:i32, kind:i32, out:&mut f32xN[4]) {
+pub(pkg) fn basisN<const D:usize>(pos:&f32xN[4], seed:i32, kind:i32, out:&mut f32xN[4]) {
     if (kind == 0) {
         gridN<D>(pos,seed,out);
     } else if (kind == 2) {
@@ -750,6 +801,10 @@ def source():
         guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")'
                  if feature else '')
         body = BODY.replace('@PLANES\n', shared_planes(width))
+        body = body.replace('@DOT_AXES', DOT_AXES.replace('@DST', '*out'))
+        body = body.replace('@NORMALIZE', NORMALIZE.replace('@DST', 'out'))
+        neighbor = '        cornerN<D,MODE>(&code,&local,inverse,&bound,out);'
+        body = body.replace('@CORNER', corner()).replace('@NEIGHBOR', corner(True) if width == 8 else neighbor)
         body = body.replace('@ATTR\n', guard + '\n' if guard else '')
         body = body.replace('@AVX_PLANE\n', AVX_PLANE if width == 8 else '')
         body = body.replace('@PLANE\n', '' if width == 8 else PLANE)

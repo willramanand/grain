@@ -33,11 +33,10 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     return volume(out, grid, scale, seed);
 }
 
-// A partial group duplicates the last active coordinate. Its replicated
-// values cannot change the extrema. Only real output lanes are stored.
+/// Update extrema with a complete packet of canonical values.
 @codegen::inline
 @codegen::target_feature("avx2")
-fn include(lo: &mut f32x8, hi: &mut f32x8, values: &f32x8) {
+pub(pkg) fn include(lo: &mut f32x8, hi: &mut f32x8, values: &f32x8) {
     *lo = hw::_mm256_min_ps(
         hw::M256.from_repr(*values),
         hw::M256.from_repr(*lo)
@@ -101,11 +100,11 @@ fn table2(p: Cell, seed: i32, out: &mut u32x8) {
     *out = [h0, h1, h2, h3, h0, h1, h2, h3];
 }
 
-// Each gradient fits a nibble. Bits 0 and 1 negate the two components,
-// bit 2 selects y over x and bit 3 selects z over y.
+/// Each gradient fits a nibble. Bits 0 and 1 negate the two components,
+/// bit 2 selects y over x and bit 3 selects z over y.
 @codegen::inline
 @codegen::target_feature("avx2")
-fn encode3(h: &u32x8, code: &mut u32x8) {
+pub(pkg) fn encode3(h: &u32x8, code: &mut u32x8) {
     let zero = u32x8.splat(0);
     let first = h.lanes_ge(u32x8.splat(0xAAAAAAAA)).select(u32x8.splat(4), zero);
     let second = h.lanes_ge(u32x8.splat(0x55555555)).select(u32x8.splat(8), zero);
@@ -447,6 +446,25 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     return { min: lo.reduce_min(), max: hi.reduce_max() };
 }
 
+/// Dot the low gradient nibble with a displacement, preserving signed zero.
+@codegen::inline
+@codegen::target_feature("avx2")
+pub(pkg) fn decoded_dot3(
+    h: &u32x8,
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    out: &mut f32x8
+) {
+    let a = (*h & 4).lanes_ne(u32x8.splat(0)).select(*y, *x);
+    let b = (*h & 8).lanes_ne(u32x8.splat(0)).select(*z, *y);
+    let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (*h << 31));
+    let signed_b = memory::bitcast<f32x8>(
+        memory::bitcast<u32x8>(b) ^ ((*h & 2) << 30)
+    );
+    *out = signed_a + signed_b;
+}
+
 @codegen::inline
 @codegen::target_feature("avx2")
 fn corner3(
@@ -469,13 +487,7 @@ fn corner3(
     if (cached) {
         var h = u32x8.splat(0);
         nibble(table, code, &mut h);
-        let a = (h & 4).lanes_ne(u32x8.splat(0)).select(y, x);
-        let b = (h & 8).lanes_ne(u32x8.splat(0)).select(z, y);
-        let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
-        let signed_b = memory::bitcast<f32x8>(
-            memory::bitcast<u32x8>(b) ^ ((h & 2) << 30)
-        );
-        ramp = signed_a + signed_b;
+        decoded_dot3(&h, &x, &y, &z, &mut ramp);
     } else {
         cpu::dot3x8(code, &x, &y, &z, &mut ramp);
     }
@@ -669,51 +681,59 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
 }
 
 /// Bounds of all complete groups, excluding any scalar tail.
-pub(pkg) struct Bounds2 impl Copy {
-    x: Range;
-    y: Range;
+pub(pkg) struct Bounds impl Copy {
+    /// Minimum and maximum unscaled x coordinates.
+    pub x: Range;
+    /// Minimum and maximum unscaled y coordinates.
+    pub y: Range;
+    /// Unscaled z range, or zero on a plane.
+    pub z: Range;
 }
 
 /// Use a packed gradient table only when enough points amortize setup.
 pub(pkg) const MIN_TABLE_POINTS: usize = 2048;
 
-/// Validate and bound the same vectors. Record the first unchecked index.
-/// A failed vector is retried in point and axis order by the scalar validator.
+/// Check and bound all complete groups in a single pass.
 @codegen::target_feature("avx2")
-pub(pkg) fn scan2(
+pub(pkg) fn scan<const D: usize>(
     xs: Slice<f32>,
     ys: Slice<f32>,
+    zs: Slice<f32>,
     limit: f32,
     checked: &mut usize
-): Bounds2? {
+): Bounds? {
     let bound = f32x8.splat(limit);
     var lx = f32x8.splat(3.4028234e38);
     var hx = -lx;
     var ly = lx;
     var hy = hx;
+    var lz = lx;
+    var hz = hx;
     let groups = xs.len() / 8;
     for (group in 0..groups) {
         let x = f32x8.load(xs, group * 8);
         let y = f32x8.load(ys, group * 8);
-        // A floating min or max alone can discard NaNs.
-        if (!(x.abs().lanes_le(bound) & y.abs().lanes_le(bound)).all()) {
+        let z = if (D == 3) { f32x8.load(zs, group * 8) } else { f32x8.splat(0.0) };
+        if (!(x.abs().lanes_le(bound) & y.abs().lanes_le(bound) & z.abs().lanes_le(bound)).all()) {
             *checked = group * 8;
             return null;
         }
         include(&mut lx, &mut hx, &x);
         include(&mut ly, &mut hy, &y);
+        include(&mut lz, &mut hz, &z);
     }
     *checked = groups * 8;
-    return Bounds2 {
+    return Bounds {
         x: Range { min: lx.reduce_min(), max: hx.reduce_max() },
-        y: Range { min: ly.reduce_min(), max: hy.reduce_max() }
+        y: Range { min: ly.reduce_min(), max: hy.reduce_max() },
+        z: Range { min: lz.reduce_min(), max: hz.reduce_max() }
     };
 }
 
 // Return the packed row stride or zero to hash each corner directly.
 @codegen::target_feature("avx2")
 fn position_table2(
-    bounds: &Bounds2,
+    bounds: &Bounds,
     scale: f32,
     seed: i32,
     bias: &mut u32,
@@ -760,7 +780,7 @@ pub(pkg) fn positions2(
     out: SliceMut<f32>,
     xs: Slice<f32>,
     ys: Slice<f32>,
-    bounds: Bounds2?,
+    bounds: Bounds?,
     scale: f32,
     seed: i32
 ): Range {
@@ -778,7 +798,7 @@ pub(pkg) fn positions2(
         let x = f32x8.load(xs, index) * scale;
         let y = f32x8.load(ys, index) * scale;
         var values = f32x8.splat(0.0);
-        // scan2 bounds cover only disjoint full groups. Hash an overlapping tail directly.
+        // Scanned bounds cover only disjoint full groups. Hash an overlapping tail directly.
         if (pitch > 0 && group < out.len() / 8) {
             evaluate2(.nibbles, pitch, &table, bias, &x, &y, &mut values);
         } else {

@@ -20,6 +20,8 @@ import evaluate;
 import batches;
 @target::arch("x86_64")
 import simplex;
+@target::arch("x86_64")
+import perlin_positions;
 
 /// Evaluate a validated point using the scalar arithmetic contract.
 pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
@@ -248,15 +250,45 @@ pub(pkg) fn positions(
     @target::arch("x86_64") {
         let limit = p.info.input_limit;
         if (out.len() >= 8 && p.info.backend == .avx2 && arch::has_feature("avx2")) {
-            if (
-                p.info.kind == .simplex && p.info.dimensions == 2 &&
-                    out.len() >= simplex::MIN_TABLE_POINTS
-            ) {
-                let bounds = simplex::scan2(xs, ys, limit, &mut checked);
+            let planar = p.info.dimensions == 2;
+            let perlin = p.info.kind == .perlin || p.info.kind == .fractal;
+            let threshold = if (planar) {
+                perlin_positions::MIN_PLANE
+            } else {
+                perlin_positions::MIN_VOLUME
+            };
+            let use_simplex = planar && p.info.kind == .simplex &&
+                out.len() >= simplex::MIN_TABLE_POINTS;
+            if (use_simplex || (perlin && out.len() >= threshold)) {
+                let bounds = if (planar) {
+                    simplex::scan<2>(xs, ys, zs, limit, &mut checked)
+                } else {
+                    simplex::scan<3>(xs, ys, zs, limit, &mut checked)
+                };
                 try check_tail(p, xs, ys, zs, checked);
-                return ok(
-                    simplex::positions2(out, xs, ys, bounds, p.base.scales[0], seed)
-                );
+                if (use_simplex) {
+                    return ok(
+                        simplex::positions2(
+                            out,
+                            xs,
+                            ys,
+                            bounds,
+                            p.base.scales[0],
+                            seed
+                        )
+                    );
+                }
+                if let rect = bounds {
+                    let result = if (planar) {
+                        perlin_positions::plane(out, xs, ys, &rect, &p.base, seed)
+                    } else {
+                        perlin_positions::volume(out, xs, ys, zs, &rect, &p.base, seed)
+                    };
+                    if let span = result {
+                        return ok(span);
+                    }
+                }
+                return ok(positions8(p, out, xs, ys, zs, seed));
             }
             if (p.info.dimensions == 2) {
                 checked = valid_prefix<2>(xs, ys, zs, xs, limit);

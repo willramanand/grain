@@ -1,0 +1,317 @@
+@target::arch("x86_64")
+module perlin_positions;
+
+import std::memory;
+import std::arch::x86_64 as hw;
+import std::math;
+import domain::Range;
+import cpu;
+import simplex;
+import kernel;
+
+/// Minimum points to amortize packing one register of planar gradients.
+pub(pkg) const MIN_PLANE: usize = 256;
+/// The 3D table computes a full nine-by-eight-by-nine block of vertices.
+pub(pkg) const MIN_VOLUME: usize = 1024;
+
+// Pack ten x coordinates into each of eight y lanes, three bits per
+// gradient. One vector permutation and shift fetch both row neighbors.
+@codegen::target_feature("avx2")
+fn pair_table(x: i32, y: i32, seed: i32, table: &mut u32x8) {
+    let lanes: u32x8 = [0, 1, 2, 3, 4, 5, 6, 7];
+    var key = seed.cast_unsigned() +% ((y.cast_unsigned() +% lanes) *% kernel::Y_PRIME) +% (x.cast_unsigned() +% 9) *% kernel::X_PRIME;
+    var bits = u32x8.splat(0);
+    for (_i in 0..10) {
+        var h = u32x8.splat(0);
+        cpu::mix8(&key, &mut h);
+        bits = (bits << 3) | (h & 7);
+        key = key -% kernel::X_PRIME;
+    }
+    *table = bits;
+}
+
+@codegen::inline
+@codegen::target_feature("avx2")
+fn blend_pair(
+    table: &u32x8,
+    row: &u32x8,
+    shift: &u32x8,
+    u: &f32x8,
+    v: &f32x8,
+    s: &f32x8,
+    out: &mut f32x8
+) {
+    let packed = hw::_mm256_permutevar8x32_epi32(
+        memory::bitcast<hw::M256i>(*table),
+        memory::bitcast<hw::M256i>(*row)
+    );
+    let pair = hw::_mm256_srlv_epi32(packed, memory::bitcast<hw::M256i>(*shift));
+    let right = memory::bitcast<hw::M256i>(memory::bitcast<u32x8>(pair) >> 3);
+    let a = kernel::LONG;
+    let b = kernel::SHORT;
+    let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
+    let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
+    let l = *u * hw::_mm256_permutevar8x32_ps(
+        hw::M256.from_repr(gx),
+        pair
+    ).repr() + *v * hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), pair).repr();
+    let r = (*u - 1.0) * hw::_mm256_permutevar8x32_ps(
+        hw::M256.from_repr(gx),
+        right
+    ).repr() + *v * hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), right).repr();
+    *out = l + *s * (r - l);
+}
+
+/// Evaluate a bounded planar Perlin point set using an on-stack gradient table.
+@codegen::target_feature("avx2")
+pub(pkg) fn plane(
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    bounds: &simplex::Bounds,
+    octaves: &kernel::Octaves,
+    seed: i32
+): Range? {
+    let scale = octaves.scales[0];
+    let lowx = (bounds.x.min * scale).floor() as i32; // Checked integral lattice coordinate.
+    let lowy = (bounds.y.min * scale).floor() as i32; // Checked integral lattice coordinate.
+    let highx = (bounds.x.max * scale).floor() as i32; // Checked integral lattice coordinate.
+    let highy = (bounds.y.max * scale).floor() as i32; // Checked integral lattice coordinate.
+    if (highx - lowx > 8 || highy - lowy > 6) {
+        return null;
+    }
+    var table = u32x8.splat(0);
+    pair_table(lowx, lowy, seed, &mut table);
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    for (group in 0..(out.len() / 8)) {
+        let index = group * 8;
+        let x = f32x8.load(xs, index) * scale;
+        let y = f32x8.load(ys, index) * scale;
+        let i = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
+        let j = hw::_mm256_floor_ps(hw::M256.from_repr(y)).repr();
+        let u = x - i;
+        let v = y - j;
+        let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+        let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+        var ix = u32x8.splat(0);
+        var iy = ix;
+        cpu::lattice8(&i, &mut ix);
+        cpu::lattice8(&j, &mut iy);
+        let shift = (ix -% lowx.cast_unsigned()) *% 3;
+        let row = iy -% lowy.cast_unsigned();
+        var a = f32x8.splat(0.0);
+        var b = a;
+        blend_pair(&table, &row, &shift, &u, &v, &s, &mut a);
+        blend_pair(&table, &(row +% 1), &shift, &u, &(v - 1.0), &s, &mut b);
+        var value = (a + t * (b - a)) * kernel::GAIN2 + 0.0;
+        if (octaves.ridged) {
+            value = 1.0 - 2.0 * value.abs();
+        }
+        value.store(out[..], index);
+        if (octaves.count == 1) {
+            simplex::include(&mut lo, &mut hi, &value);
+        }
+    }
+    return finish<2>(out, xs, ys, xs, octaves, seed, &lo, &hi);
+}
+
+// Stage one xy plane while streaming through z. Two y neighbors supply a
+// pair of nibbles, two x neighbors interleave pairs into a plane, and
+// consecutive planes form a cube. The high y lane wraps but is never read
+// because only cells 0..6 have both y neighbors inside the table.
+@codegen::target_feature("avx2")
+fn cubes(x: i32, y: i32, z: i32, seed: i32, table: &mut u32[512]) {
+    let lanes: u32x8 = [0, 1, 2, 3, 4, 5, 6, 7];
+    let base = seed.cast_unsigned() +% x.cast_unsigned() *% kernel::X_PRIME +% y.cast_unsigned() *% kernel::Y_PRIME +% z.cast_unsigned() *% kernel::Z_PRIME;
+    var key = base +% lanes *% kernel::Y_PRIME;
+    var slice: u32x8[8] = [u32x8.splat(0); 8];
+    let size: usize = 9;
+    for (k in 0..size) {
+        var code = key;
+        var left = u32x8.splat(0);
+        for (i in 0..size) {
+            var hash = u32x8.splat(0);
+            cpu::mix8(&code, &mut hash);
+            var h = u32x8.splat(0);
+            simplex::encode3(&hash, &mut h);
+            let north = hw::_mm256_permutevar8x32_epi32(
+                memory::bitcast<hw::M256i>(h),
+                memory::bitcast<hw::M256i>(lanes +% 1)
+            );
+            let pair = h | (memory::bitcast<u32x8>(north) << 8);
+            if (i > 0) {
+                let row = i - 1;
+                let plane = left | (pair << 4);
+                if (k > 0) {
+                    let cube = slice[row] | (plane << 16);
+                    cube.store(table[..], (k - 1) * 64 + row * 8);
+                }
+                slice[row] = plane;
+            }
+            left = pair;
+            code = code +% kernel::X_PRIME;
+        }
+        key = key +% kernel::Z_PRIME;
+    }
+}
+@codegen::inline
+@codegen::target_feature("avx2")
+fn cube_plane(
+    h: &u32x8,
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    s: &f32x8,
+    t: &f32x8,
+    out: &mut f32x8
+) {
+    var a = f32x8.splat(0.0);
+    var b = a;
+    simplex::decoded_dot3(h, x, y, z, &mut a);
+    simplex::decoded_dot3(&(*h >> 4), &(*x - 1.0), y, z, &mut b);
+    let l = a + *s * (b - a);
+    simplex::decoded_dot3(&(*h >> 8), x, &(*y - 1.0), z, &mut a);
+    simplex::decoded_dot3(&(*h >> 12), &(*x - 1.0), &(*y - 1.0), z, &mut b);
+    let r = a + *s * (b - a);
+    *out = l + *t * (r - l);
+}
+/// Evaluate a volume of Perlin points via a per-cell gradient table.
+@codegen::target_feature("avx2")
+pub(pkg) fn volume(
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    bounds: &simplex::Bounds,
+    octaves: &kernel::Octaves,
+    seed: i32
+): Range? {
+    let scale = octaves.scales[0];
+    let lowx = (bounds.x.min * scale).floor() as i32; // Preflight bounds the floored coordinate to the lattice.
+    let lowy = (bounds.y.min * scale).floor() as i32; // Preflight bounds the floored coordinate to the lattice.
+    let lowz = (bounds.z.min * scale).floor() as i32; // Preflight bounds the floored coordinate to the lattice.
+    let highx = (bounds.x.max * scale).floor() as i32; // Preflight bounds the floored coordinate to the lattice.
+    let highy = (bounds.y.max * scale).floor() as i32; // Preflight bounds the floored coordinate to the lattice.
+    let highz = (bounds.z.max * scale).floor() as i32; // Preflight bounds the floored coordinate to the lattice.
+    if (highx - lowx > 7 || highy - lowy > 6 || highz - lowz > 7) {
+        return null;
+    }
+    var table: u32[512] = [0; 512];
+    cubes(lowx, lowy, lowz, seed, &mut table);
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    for (group in 0..(out.len() / 8)) {
+        let index = group * 8;
+        let x = f32x8.load(xs, index) * scale;
+        let y = f32x8.load(ys, index) * scale;
+        let z = f32x8.load(zs, index) * scale;
+        let i = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
+        let j = hw::_mm256_floor_ps(hw::M256.from_repr(y)).repr();
+        let k = hw::_mm256_floor_ps(hw::M256.from_repr(z)).repr();
+        let u = x - i;
+        let v = y - j;
+        let w = z - k;
+        let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+        let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
+        let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+        var ix = u32x8.splat(0);
+        var iy = ix;
+        var iz = ix;
+        cpu::lattice8(&i, &mut ix);
+        cpu::lattice8(&j, &mut iy);
+        cpu::lattice8(&k, &mut iz);
+        let addr = (iy -% lowy.cast_unsigned()) +% ((ix -% lowx.cast_unsigned()) << 3) +% ((iz -% lowz.cast_unsigned()) << 6);
+        // Bounds prove that each lane is in 0..511. The mask also makes
+        // this invariant visible to the compiler before widening to usize.
+        let codes: u32x8 = [
+            table[(addr[0] & 511) as usize],
+            table[(addr[1] & 511) as usize],
+            table[(addr[2] & 511) as usize],
+            table[(addr[3] & 511) as usize],
+            table[(addr[4] & 511) as usize],
+            table[(addr[5] & 511) as usize],
+            table[(addr[6] & 511) as usize],
+            table[(addr[7] & 511) as usize]
+        ];
+        var a = f32x8.splat(0.0);
+        var b = a;
+        cube_plane(&codes, &u, &v, &w, &s, &t, &mut a);
+        cube_plane(&(codes >> 16), &u, &v, &(w - 1.0), &s, &t, &mut b);
+        var value = (a + r * (b - a)) * kernel::GAIN3 + 0.0;
+        if (octaves.ridged) {
+            value = 1.0 - 2.0 * value.abs();
+        }
+        value.store(out[..], index);
+        if (octaves.count == 1) {
+            simplex::include(&mut lo, &mut hi, &value);
+        }
+    }
+    return finish<3>(out, xs, ys, zs, octaves, seed, &lo, &hi);
+}
+
+// The first octave has unit amplitude. Accumulate remaining layers in
+// caller output, in octave order, and normalize only the final sum.
+// An overlapping final packet may include points outside the table, so
+// evaluate its full octave sequence directly from the original inputs.
+@codegen::target_feature("avx2")
+@codegen::inline
+fn finish<const D: usize>(
+    out: SliceMut<f32>,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    octaves: &kernel::Octaves,
+    seed: i32,
+    lo: &f32x8,
+    hi: &f32x8
+): Range {
+    var low = *lo;
+    var high = *hi;
+    for (layer in 1..octaves.count) {
+        let slot = layer as usize; // Validated count 1..16.
+        let frequency = octaves.scales[slot];
+        for (group in 0..(out.len() / 8)) {
+            let index = group * 8;
+            let x = f32x8.load(xs, index) * frequency;
+            let y = f32x8.load(ys, index) * frequency;
+            var n = f32x8.splat(0.0);
+            if (D == 2) {
+                cpu::block8(&x, &y, seed +% layer, &mut n);
+            } else {
+                let z = f32x8.load(zs, index) * frequency;
+                cpu::perlin3x8(&x, &y, &z, seed +% layer, &mut n);
+            }
+            if (octaves.ridged) {
+                n = 1.0 - 2.0 * n.abs();
+            }
+            var value = f32x8.load(out[..], index) + octaves.amplitudes[slot] * n;
+            if (layer + 1 == octaves.count) {
+                value = value / octaves.divisor + 0.0;
+                simplex::include(&mut low, &mut high, &value);
+            }
+            value.store(out[..], index);
+        }
+    }
+    if (out.len() % 8 != 0) {
+        let tail = out.len() - 8;
+        var value = f32x8.splat(0.0);
+        let x = f32x8.load(xs, tail);
+        let y = f32x8.load(ys, tail);
+        if (D == 2) {
+            cpu::fractal2x8(octaves, &x, &y, seed, &mut value);
+        } else {
+            cpu::fractal3x8(
+                octaves,
+                &x,
+                &y,
+                &f32x8.load(zs, tail),
+                seed,
+                &mut value
+            );
+        }
+        value.store(out[..], tail);
+        simplex::include(&mut low, &mut high, &value);
+    }
+    return Range { min: low.reduce_min(), max: high.reduce_max() };
+}

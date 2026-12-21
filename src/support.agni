@@ -39,19 +39,19 @@ fn dot4<const D: usize>(key: &u32x4, d: &f32x4[4], out: &mut f32x4) {
         let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(a) ^ (h << 31));
         let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
-        return;
+    } else {
+        // Move the independent gradient sign bits to the binary32 sign position.
+        // The top two bits give the omitted axis. The three remaining
+        // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+        let sign = i32x4.splat(0);
+        let x = memory::bitcast<i32x4>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+        let y = memory::bitcast<i32x4>(h).lanes_lt(sign).select(d[1], d[2]);
+        let z = memory::bitcast<i32x4>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
+        let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ (h << 31));
+        let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
+        let sz = memory::bitcast<f32x4>(memory::bitcast<u32x4>(z) ^ ((h & 4) << 29));
+        *out = sx + sy + sz;
     }
-    // Move the independent gradient sign bits to the binary32 sign position.
-    // The top two bits give the omitted axis. The three remaining
-    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32x4.splat(0);
-    let x = memory::bitcast<i32x4>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
-    let y = memory::bitcast<i32x4>(h).lanes_lt(sign).select(d[1], d[2]);
-    let z = memory::bitcast<i32x4>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
-    let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ (h << 31));
-    let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
-    let sz = memory::bitcast<f32x4>(memory::bitcast<u32x4>(z) ^ ((h & 4) << 29));
-    *out = sx + sy + sz;
 }
 
 // One normalized, odd-byte direction per lane. No squared length is zero.
@@ -224,8 +224,8 @@ fn corner4<
         return;
     }
     var normal: f32x4[4] = [zero; 4];
-    let code = *key ^ 0xA24BAED5;
-    direction4<D>(&code, &mut normal);
+    let salt = *key ^ 0xA24BAED5;
+    direction4<D>(&salt, &mut normal);
     if (MODE == 2) {
         let norm: f32 = if (D == 2) {
             1.0
@@ -645,8 +645,9 @@ pub(pkg) fn smooth4(pos: &f32x4[4], dim: usize, seed: i32, out: &mut f32x4) {
     *out = value[0];
 }
 
+/// Compute the vector basis for a statically known dimension.
 @codegen::inline
-fn basis4<const D: usize>(
+pub(pkg) fn basis4<const D: usize>(
     pos: &f32x4[4],
     seed: i32,
     kind: i32,
@@ -707,19 +708,19 @@ fn dot8<const D: usize>(key: &u32x8, d: &f32x8[4], out: &mut f32x8) {
         let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
         let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
-        return;
+    } else {
+        // Move the independent gradient sign bits to the binary32 sign position.
+        // The top two bits give the omitted axis. The three remaining
+        // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+        let sign = i32x8.splat(0);
+        let x = memory::bitcast<i32x8>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+        let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
+        let z = memory::bitcast<i32x8>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
+        let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ (h << 31));
+        let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
+        let sz = memory::bitcast<f32x8>(memory::bitcast<u32x8>(z) ^ ((h & 4) << 29));
+        *out = sx + sy + sz;
     }
-    // Move the independent gradient sign bits to the binary32 sign position.
-    // The top two bits give the omitted axis. The three remaining
-    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32x8.splat(0);
-    let x = memory::bitcast<i32x8>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
-    let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
-    let z = memory::bitcast<i32x8>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
-    let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ (h << 31));
-    let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
-    let sz = memory::bitcast<f32x8>(memory::bitcast<u32x8>(z) ^ ((h & 4) << 29));
-    *out = sx + sy + sz;
 }
 
 // One normalized, odd-byte direction per lane. No squared length is zero.
@@ -779,14 +780,55 @@ pub(pkg) fn strip8<const D: usize>(
     }
     let count: usize = 1 << D;
     if (first || !base.lanes_eq(*last).all()) {
-        for (k in 0..count) {
-            var key = base;
-            for (i in 0..D) {
-                if (((k >> i) & 1) != 0) {
-                    key = key +% PRIME[i];
+        // Cover up to two distinct codes with one packet of XY corners.
+        let first_cell = base.lanes_eq(u32x8.splat(base[0]));
+        if (
+            D >= 3 && (first_cell | base.lanes_eq(u32x8.splat(base[7]))).all()
+        ) {
+            let x = PRIME[0];
+            let y = PRIME[1];
+            let a = base[0];
+            let b = base[7];
+            let keys: u32x8 = [
+                a,
+                a +% x,
+                a +% y,
+                a +% x +% y,
+                b,
+                b +% x,
+                b +% y,
+                b +% x +% y
+            ];
+            let start = first_cell.select(u32x8.splat(0), u32x8.splat(4));
+            for (layer in 0..(count / 4)) {
+                var key = keys;
+                for (i in 2..D) {
+                    if (((layer >> (i - 2)) & 1) != 0) {
+                        key = key +% PRIME[i];
+                    }
+                }
+                var normal: f32x8[4] = [zero; 4];
+                direction8<D>(&key, &mut normal);
+                for (k in 0..4) {
+                    let indices = memory::bitcast<hw::M256i>(start +% (k as u32));
+                    for (i in 0..D) {
+                        corners[layer * 4 + k][i] = hw::_mm256_permutevar8x32_ps(
+                            hw::M256.from_repr(normal[i]),
+                            indices
+                        ).repr();
+                    }
                 }
             }
-            direction8<D>(&key, &mut corners[k]);
+        } else {
+            for (k in 0..count) {
+                var key = base;
+                for (i in 0..D) {
+                    if (((k >> i) & 1) != 0) {
+                        key = key +% PRIME[i];
+                    }
+                }
+                direction8<D>(&key, &mut corners[k]);
+            }
         }
         *last = base;
     }
@@ -1080,8 +1122,8 @@ fn corner8<
         return;
     }
     var normal: f32x8[4] = [zero; 4];
-    let code = *key ^ 0xA24BAED5;
-    direction8<D>(&code, &mut normal);
+    let salt = *key ^ 0xA24BAED5;
+    direction8<D>(&salt, &mut normal);
     if (MODE == 2) {
         let norm: f32 = if (D == 2) {
             1.0
@@ -1342,7 +1384,142 @@ fn neighbors8<
         let code = backwards.select(*key -% offset, *key +% offset);
         // Finished lanes use radius zero so their weight cannot be positive.
         let bound = bit.lanes_ne(none).select(f32x8.splat(radius), zero);
-        corner8<D, MODE>(&code, &local, inverse, &bound, out);
+        var sum = zero;
+        for (i in 0..D) {
+            sum += local[i];
+        }
+        let shift = sum * inverse;
+        var d: f32x8[4] = [zero; 4];
+        var weight = bound;
+        for (i in 0..D) {
+            d[i] = local[i] - shift;
+            weight -= d[i] * d[i];
+        }
+        // Small corners can overlap without a packet-wide branch. In 4D a
+        // missed corner saves enough arithmetic to justify the early exit.
+        if (D == 4 && !weight.lanes_gt(zero).any()) {
+            continue;
+        }
+        let active = weight.max(zero);
+        let sq = active * active;
+        let factor = sq * sq;
+        var projection = zero;
+        if (MODE == 0) {
+            var h = u32x8.splat(0);
+            mix8(&code, &mut h);
+            if (D == 3) {
+                let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
+                let b = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
+                let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
+                let sy = memory::bitcast<f32x8>(
+                    memory::bitcast<u32x8>(b) ^ ((h & 2) << 30)
+                );
+                projection = sx + sy;
+            } else {
+                // Move the independent gradient sign bits to the binary32 sign position.
+                // The top two bits give the omitted axis. The three remaining
+                // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+                let sign = i32x8.splat(0);
+                let x = memory::bitcast<i32x8>(
+                    h | (h << 1)
+                ).lanes_lt(sign).select(d[0], d[1]);
+                let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
+                let z = memory::bitcast<i32x8>(
+                    h & (h << 1)
+                ).lanes_lt(sign).select(d[2], d[3]);
+                let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ (h << 31));
+                let sy = memory::bitcast<f32x8>(
+                    memory::bitcast<u32x8>(y) ^ ((h & 2) << 30)
+                );
+                let sz = memory::bitcast<f32x8>(
+                    memory::bitcast<u32x8>(z) ^ ((h & 4) << 29)
+                );
+                projection = sx + sy + sz;
+            }
+            out[0] += factor * projection;
+            continue;
+        }
+
+        var normal: f32x8[4] = [zero; 4];
+        let salt = code ^ 0xA24BAED5;
+        var word = u32x8.splat(0);
+        mix8(&salt, &mut word);
+        // At most four half-integer squares. Their sum is an exact multiple
+        // of 1/4 below 65536, so the two partial sums can run independently.
+        var xy = f32x8.splat(0.0);
+        var zw = f32x8.splat(0.0);
+        for (i in 0..D) {
+            let octet = memory::bitcast<i32x8>(word & 255);
+            let x = (octet as f32x8) - 127.5;
+            normal[i] = x;
+            if (i < 2) {
+                xy += x * x;
+            } else {
+                zw += x * x;
+            }
+            word = word >> 8;
+        }
+        let scale = f32x8.splat(1.0) / (xy + zw).sqrt();
+        for (i in 0..D) {
+            normal[i] *= scale;
+        }
+        if (MODE == 2) {
+            let norm: f32 = if (D == 2) {
+                1.0
+            } else if (D == 3) {
+                0.7071067811865475
+            } else {
+                0.5773502691896258
+            };
+            var h = u32x8.splat(0);
+            mix8(&code, &mut h);
+            if (D == 3) {
+                let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
+                let b = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
+                let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
+                let sy = memory::bitcast<f32x8>(
+                    memory::bitcast<u32x8>(b) ^ ((h & 2) << 30)
+                );
+                projection = sx + sy;
+            } else {
+                // Move the independent gradient sign bits to the binary32 sign position.
+                // The top two bits give the omitted axis. The three remaining
+                // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+                let sign = i32x8.splat(0);
+                let x = memory::bitcast<i32x8>(
+                    h | (h << 1)
+                ).lanes_lt(sign).select(d[0], d[1]);
+                let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
+                let z = memory::bitcast<i32x8>(
+                    h & (h << 1)
+                ).lanes_lt(sign).select(d[2], d[3]);
+                let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ (h << 31));
+                let sy = memory::bitcast<f32x8>(
+                    memory::bitcast<u32x8>(y) ^ ((h & 2) << 30)
+                );
+                let sz = memory::bitcast<f32x8>(
+                    memory::bitcast<u32x8>(z) ^ ((h & 4) << 29)
+                );
+                projection = sx + sy + sz;
+            }
+            projection *= norm;
+            for (i in 0..D) {
+                out[i] += factor * (normal[i] * projection);
+            }
+        } else {
+            var hash = u32x8.splat(0);
+            mix8(&code, &mut hash);
+            for (i in 0..D) {
+                projection += normal[i] * d[i];
+            }
+            for (i in 0..D) {
+                let v = d[i] - 2.0 * projection * normal[i];
+                let shift_bit = (31 - i) as u32; // At most four sign bits, starting at bit 31.
+                let sign = (hash << shift_bit) & 0x80000000;
+                let signed = memory::bitcast<f32x8>(memory::bitcast<u32x8>(v) ^ sign);
+                out[i] += factor * signed;
+            }
+        }
     }
     if (D == 4) {
         roots8<MODE>(key, center, inverse, out);
@@ -1511,10 +1688,11 @@ pub(pkg) fn smooth8(pos: &f32x8[4], dim: usize, seed: i32, out: &mut f32x8) {
     *out = value[0];
 }
 
+/// Compute the vector basis for a statically known dimension.
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 @codegen::inline
-fn basis8<const D: usize>(
+pub(pkg) fn basis8<const D: usize>(
     pos: &f32x8[4],
     seed: i32,
     kind: i32,
@@ -1585,19 +1763,19 @@ fn dot16<const D: usize>(key: &u32x16, d: &f32x16[4], out: &mut f32x16) {
         let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(a) ^ (h << 31));
         let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
-        return;
+    } else {
+        // Move the independent gradient sign bits to the binary32 sign position.
+        // The top two bits give the omitted axis. The three remaining
+        // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+        let sign = i32x16.splat(0);
+        let x = memory::bitcast<i32x16>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+        let y = memory::bitcast<i32x16>(h).lanes_lt(sign).select(d[1], d[2]);
+        let z = memory::bitcast<i32x16>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
+        let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ (h << 31));
+        let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
+        let sz = memory::bitcast<f32x16>(memory::bitcast<u32x16>(z) ^ ((h & 4) << 29));
+        *out = sx + sy + sz;
     }
-    // Move the independent gradient sign bits to the binary32 sign position.
-    // The top two bits give the omitted axis. The three remaining
-    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32x16.splat(0);
-    let x = memory::bitcast<i32x16>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
-    let y = memory::bitcast<i32x16>(h).lanes_lt(sign).select(d[1], d[2]);
-    let z = memory::bitcast<i32x16>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
-    let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ (h << 31));
-    let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
-    let sz = memory::bitcast<f32x16>(memory::bitcast<u32x16>(z) ^ ((h & 4) << 29));
-    *out = sx + sy + sz;
 }
 
 // One normalized, odd-byte direction per lane. No squared length is zero.
@@ -1723,8 +1901,8 @@ fn corner16<
         return;
     }
     var normal: f32x16[4] = [zero; 4];
-    let code = *key ^ 0xA24BAED5;
-    direction16<D>(&code, &mut normal);
+    let salt = *key ^ 0xA24BAED5;
+    direction16<D>(&salt, &mut normal);
     if (MODE == 2) {
         let norm: f32 = if (D == 2) {
             1.0
@@ -2147,10 +2325,11 @@ pub(pkg) fn smooth16(pos: &f32x16[4], dim: usize, seed: i32, out: &mut f32x16) {
     *out = value[0];
 }
 
+/// Compute the vector basis for a statically known dimension.
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 @codegen::inline
-fn basis16<const D: usize>(
+pub(pkg) fn basis16<const D: usize>(
     pos: &f32x16[4],
     seed: i32,
     kind: i32,

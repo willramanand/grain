@@ -1050,19 +1050,67 @@ fn advance_packet<const D: usize>(index: &mut Point, counts: &Point) {
     }
 }
 
-// Four coordinates and one partial sum per packet stay within CAPACITY.
+// Keep staged coordinates and sums within CAPACITY. A warp also needs
+// the displaced coordinates for its final source and progressive octaves.
 @target::arch("x86_64")
-const GROUPS: usize = 48;
+const SIMPLEX_GROUPS: usize = 48;
+@target::arch("x86_64")
+const WARP_GROUPS: usize = 28;
+@target::arch("x86_64")
+const FRACTAL: usize = 0;
+@target::arch("x86_64")
+const WARP: usize = 1;
+@target::arch("x86_64")
+const TILE_WARP: usize = 2;
+
+// Each packet crosses at most one row. The X/Y tables include a copy
+// of the leading lanes and the final packet wraps Z/W back to row zero.
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn periodic_point(
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    width: usize,
+    row: &mut usize,
+    col: &mut usize,
+    point: &mut Point
+) {
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    point[0] = f32x8.load(xs, *col);
+    point[1] = f32x8.load(ys, *col);
+    point[2] = f32x8.splat(zs[*row]);
+    point[3] = f32x8.splat(ws[*row]);
+    *col += 8;
+    if (*col >= width) {
+        *col -= width;
+        *row += 1;
+        if (*col != 0) {
+            let tail = lanes.lanes_ge(f32x8.splat((8 - *col) as f32)); // Checked lane index.
+            let next: usize = if (*row == zs.len()) { 0 } else { *row };
+            point[2] = tail.select(f32x8.splat(zs[next]), point[2]);
+            point[3] = tail.select(f32x8.splat(ws[next]), point[3]);
+        }
+    }
+}
 
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
-fn simplex_layers<const D: usize>(
+fn layers<
+    const D: usize,
+    const KIND: usize,
+    const GROUPS: usize
+>(
     p: &Program,
     out: SliceMut<f32>,
     g: Grid4,
     xs: Slice<f32>,
     ys: Slice<f32>,
     zs: Slice<f32>,
+    ws: Slice<f32>,
+    width: usize,
     seed: i32
 ): Range {
     let axes: Axis[4] = [g.x, g.y, g.z, g.w];
@@ -1078,13 +1126,26 @@ fn simplex_layers<const D: usize>(
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
     let packets = (out.len() + 7) / 8;
+    var row: usize = 0;
+    var col: usize = 0;
     var strip: Point[GROUPS] = [[zero; 4]; GROUPS];
     for (group in 0..((packets + GROUPS - 1) / GROUPS)) {
         let first = group * GROUPS;
         let count = (packets - first).min(GROUPS);
         for (packet in 0..count) {
             var start = (first + packet) * 8;
-            if (xs.is_empty()) {
+            if (KIND == TILE_WARP) {
+                periodic_point(
+                    xs,
+                    ys,
+                    zs,
+                    ws,
+                    width,
+                    &mut row,
+                    &mut col,
+                    &mut strip[packet]
+                );
+            } else if (xs.is_empty()) {
                 let count = out.len() - start;
                 if (count < 8) {
                     let active = lanes.lanes_lt(f32x8.splat(count as f32)); // Checked partial packet.
@@ -1102,15 +1163,31 @@ fn simplex_layers<const D: usize>(
                 strip[packet][1] = f32x8.load(ys, start);
                 if (D >= 3) {
                     strip[packet][2] = f32x8.load(zs, start);
+                    if (D == 4) {
+                        strip[packet][3] = f32x8.load(ws, start);
+                    }
                 }
             }
         }
         var sum: f32x8[GROUPS] = [zero; GROUPS];
-        simplex::layers<D>(&p.path, strip[..count], seed, sum[..count]);
+        if (KIND != FRACTAL) {
+            stream::warp_strip<D, GROUPS>(
+                &p.path,
+                strip[..count],
+                seed,
+                sum[..count]
+            );
+        } else {
+            simplex::layers<D>(&p.path, strip[..count], seed, sum[..count]);
+        }
         for (i in 0..count) {
-            let v = sum[i] / p.path.divisor + 0.0;
+            let v = if (KIND != FRACTAL) {
+                sum[i] + 0.0
+            } else {
+                sum[i] / p.path.divisor + 0.0
+            };
             let pos = (first + i) * 8;
-            if (!xs.is_empty()) {
+            if (KIND != TILE_WARP && !xs.is_empty()) {
                 let at = pos.min(out.len() - 8);
                 v.store(out[..], at);
             } else if (pos + 8 <= out.len()) {
@@ -1243,6 +1320,39 @@ pub(pkg) fn periodic<const SLOTS: usize>(
             w: { count: 0 }
         };
         match p.path.root.op {
+            .perlin | .fbm | .ridged => {
+                if (width >= 8 && zs.len() >= 4) {
+                    return stream::perlin_rows<1>(
+                        &p.path,
+                        empty,
+                        seed,
+                        out,
+                        width,
+                        xs,
+                        ys,
+                        zs,
+                        ws
+                    );
+                }
+            },
+
+            .warp | .warp_by | .independent | .progressive => {
+                if (
+                    p.path.root.op != .warp_by && p.path.basis == 0 && width >= 8 && zs.len() >= 8
+                ) {
+                    return stream::dense_grid<
+                        4,
+                        1
+                    >(&p.path, empty, seed, out, xs, ys, zs, ws, width);
+                }
+                if (out.len() >= 64) {
+                    return layers<
+                        4,
+                        TILE_WARP,
+                        WARP_GROUPS
+                    >(p, out, empty, xs, ys, zs, ws, width, seed);
+                }
+            },
             .gradient => {
                 return regular_grid<
                     4,
@@ -1276,7 +1386,7 @@ pub(pkg) fn periodic<const SLOTS: usize>(
             _ => {},
         }
     }
-    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    var point: Point = [f32x8.splat(0.0); 4];
     var work: f32x8[SLOTS] = [f32x8.splat(0.0); SLOTS];
     var lo = f32x8.splat(3.4028234e38);
     var hi = -lo;
@@ -1288,27 +1398,12 @@ pub(pkg) fn periodic<const SLOTS: usize>(
     var row: usize = 0;
     var start: usize = 0;
     while (start < out.len()) {
-        let x = f32x8.load(xs, col);
-        let y = f32x8.load(ys, col);
-        var z = f32x8.splat(zs[row]);
-        var w = f32x8.splat(ws[row]);
-        col += 8;
-        if (col >= width) {
-            col -= width;
-            row += 1;
-            if (col != 0) {
-                let tail = lanes.lanes_ge(f32x8.splat((8 - col) as f32)); // Checked lane index.
-                let next: usize = if (row == zs.len()) { 0 } else { row };
-                z = tail.select(f32x8.splat(zs[next]), z);
-                w = tail.select(f32x8.splat(ws[next]), w);
-            }
-        }
+        periodic_point(xs, ys, zs, ws, width, &mut row, &mut col, &mut point);
         var v = f32x8.splat(0.0);
         if (sine) {
             // Tables already hold the individual sines.
-            v = x * y * z * w;
+            v = point[0] * point[1] * point[2] * point[3];
         } else {
-            let point: Point = [x, y, z, w];
             if (SLOTS == CAPACITY) {
                 for (i in 0..4) {
                     work[i] = point[i];
@@ -1365,20 +1460,55 @@ fn regular<const D: usize>(
     seed: i32
 ): Range {
     match p.path.root.op {
+        .perlin | .fbm | .ridged => {
+            if (
+                D == 4 && xs.is_empty() && g.x.count >= 8 && g.z.count * g.w.count >= 4 &&
+                    g.z.step * p.path.scale < 0.25
+            ) {
+                return stream::perlin_rows<0>(
+                    &p.path,
+                    g,
+                    seed,
+                    out,
+                    g.x.count,
+                    xs,
+                    ys,
+                    zs,
+                    ws
+                );
+            }
+        },
+
         .fractal_sum | .fractal_ridge => {
             // Staging amortizes the hash work in planes and dense volumes.
             // Scattered 3D inputs normally span too many cells to share.
             let reuse = D == 2 || (D == 3 && xs.is_empty());
             if (reuse && p.path.source == .simplex && out.len() >= 64) {
-                return simplex_layers<D>(p, out, g, xs, ys, zs, seed);
+                return layers<D, FRACTAL, SIMPLEX_GROUPS>(
+                    p,
+                    out,
+                    g,
+                    xs,
+                    ys,
+                    zs,
+                    ws,
+                    0,
+                    seed
+                );
             }
         },
-        .warp | .independent | .progressive => {
+        .warp | .warp_by | .independent | .progressive => {
             if (
-                xs.is_empty() && p.path.basis == 0 && g.y.count >= 4 &&
-                    g.y.step * p.path.warp_scale < 0.25
+                p.path.root.op != .warp_by && xs.is_empty() && p.path.basis == 0 &&
+                    g.y.count >= 4 && g.y.step * p.path.warp_scale < 0.25
             ) {
-                return stream::dense_grid<D>(&p.path, g, seed, out);
+                return stream::dense_grid<
+                    D,
+                    0
+                >(&p.path, g, seed, out, xs, ys, zs, ws, g.x.count);
+            }
+            if (out.len() >= 64) {
+                return layers<D, WARP, WARP_GROUPS>(p, out, g, xs, ys, zs, ws, 0, seed);
             }
         },
         .cellular_distance | .cellular_value | .cellular_lookup => {
@@ -1465,32 +1595,39 @@ fn simple<
             parity ^= cell;
         }
         finish<CHECKER>(&parity, out);
+    } else if (KIND == WHITE) {
+        // Fold each scaled axis immediately. Canonicalize signed zero once before reading its bits.
+        var h = u32x8.splat(0);
+        let x = memory::bitcast<u32x8>(coords[0] * p.scale + 0.0) *% kernel::X_PRIME;
+        let y = memory::bitcast<u32x8>(coords[1] * p.scale + 0.0) *% kernel::Y_PRIME;
+        cpu::mix8(&(seed.cast_unsigned() +% x), &mut h);
+        let row = h +% y;
+        cpu::mix8(&row, &mut h);
+        if (D >= 3) {
+            let z = memory::bitcast<u32x8>(coords[2] * p.scale + 0.0) *% kernel::Z_PRIME;
+            let plane = h +% z;
+            cpu::mix8(&plane, &mut h);
+        }
+        if (D == 4) {
+            let w = memory::bitcast<u32x8>(coords[3] * p.scale + 0.0) *% 0x27D4EB2F;
+            let cube = h +% w;
+            cpu::mix8(&cube, &mut h);
+        }
+        finish<WHITE>(&h, out);
     } else {
         var pos: Point = [f32x8.splat(0.0); 4];
         for (i in 0..D) {
             pos[i] = coords[i] * p.scale + 0.0;
         }
-        if (KIND == WHITE) {
-            generator_vectors::white8(
-                &pos[0],
-                &pos[1],
-                &pos[2],
-                &pos[3],
-                D,
-                seed,
-                out
-            );
-        } else {
-            generator_vectors::value8(
-                &pos[0],
-                &pos[1],
-                &pos[2],
-                &pos[3],
-                D,
-                seed,
-                out
-            );
-        }
+        generator_vectors::value8(
+            &pos[0],
+            &pos[1],
+            &pos[2],
+            &pos[3],
+            D,
+            seed,
+            out
+        );
     }
 }
 
