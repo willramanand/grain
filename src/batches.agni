@@ -1455,22 +1455,22 @@ fn simple<
             sum += delta * delta;
         }
         *out = sum.sqrt();
+    } else if (KIND == CHECKER) {
+        // Only the floor parity matters. Fold one axis at a time,
+        // using the same coordinate term as the regular grid path.
+        var parity = u32x8.splat(0);
+        for (i in 0..D) {
+            var cell = u32x8.splat(0);
+            term<CHECKER>(&coords[i], p.scale, 0.0, 0, &mut cell);
+            parity ^= cell;
+        }
+        finish<CHECKER>(&parity, out);
     } else {
         var pos: Point = [f32x8.splat(0.0); 4];
         for (i in 0..D) {
             pos[i] = coords[i] * p.scale + 0.0;
         }
-        if (KIND == CHECKER) {
-            generator_vectors::checkerboard8(
-                &pos[0],
-                &pos[1],
-                &pos[2],
-                &pos[3],
-                D,
-                seed,
-                out
-            );
-        } else if (KIND == WHITE) {
+        if (KIND == WHITE) {
             generator_vectors::white8(
                 &pos[0],
                 &pos[1],
