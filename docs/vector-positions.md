@@ -1,6 +1,6 @@
 # Vector warps and scattered positions
 
-[Measurements for all 273 workloads](../bench/results/vector-positions/README.md) · [Library source](https://github.com/willramanand/grain/tree/585f78c) · [Verification log](vector-positions-verification.log)
+[Measurements for all 273 workloads](../bench/results/vector-positions/README.md) · [Library source](https://github.com/willramanand/grain/tree/cf46c40) · [Verification log](vector-positions-verification.log)
 
 ## Vector warps
 
@@ -25,7 +25,11 @@ The 3D stage builds one XY plane at a time. Only seven of the eight Y slots can 
 
 The [white-noise path](../src/batches.agni) canonicalizes zero after scaling each axis and folds the bits into the hash in axis order. This preserves the key for negative zero and for negative inputs that underflow to zero.
 
-## 3D cellular distances
+## Cellular searches
+
+For 2D nearest-site queries with nonzero jitter and a Euclidean or squared-Euclidean cost, the AVX2 search evaluates the four sites in the nearer box. It uses the [same distance bound](sampling-architecture.md#cellular-search) as the 3D and 4D searches. The result is accepted only if every lane beats the conservative lower bound for omitted sites. Otherwise the packet restarts with the full first ring. At (0.5, 0) with seed 184 and full jitter the winner has offsets (−1, −1), outside the initial box. A regression test puts this point in the last lane.
+
+Dense cellular fills use the same vertical remainder traversal as the projection and gradient-grid kernels. The last one to three columns are evaluated directly when at least eight rows are available. The cached horizontal path still handles wider remainders and short grids.
 
 The [search generator](../tools/search.py) specializes uncached AVX2 queries that need both distances. For each lane the first four rows cover the containing and nearer side on Y and Z. Every row visits all three X offsets. Only the five rows on opposite sides use the existing metric-specific lower bound. A row is skipped only when every lane's current second distance is strictly below its bound. Tied costs can still occupy both ranks. All nine rows together enumerate the entire first ring.
 
@@ -47,7 +51,7 @@ The [release inspection](../probes/vector-positions.json) and [previous inspecti
 | Calls to the corner helper in neighbor bodies | 10 | 6 |
 | Vector square roots in neighbor bodies | 10 | 14 |
 | Vector divisions in neighbor bodies | 10 | 14 |
-| Search code size in bytes | 172,719 | 195,794 |
+| Search code size in bytes | 172,719 | 196,769 |
 | Maximum YMM stack stores in one search body | 57 | 102 |
 | Maximum YMM stack reads in one search body | 58 | 182 |
 

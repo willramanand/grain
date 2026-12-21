@@ -14,7 +14,7 @@ def shape(row):
     return row["family"], int(row["dim"]), row["layout"]
 
 
-BUILDS = ("d7c8640", "585f78c")
+BUILDS = ("d7c8640", "cf46c40")
 DRIVER_SHA256 = "8fba6a6e2870c6a60dae1d75fb27178c36530fe35c0974667460264f37d64e48"
 
 
