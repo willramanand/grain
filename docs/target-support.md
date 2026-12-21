@@ -44,7 +44,8 @@ the object formats and inspects the named 2D Perlin functions for packed
 floating-point multiplication. It also checks ARM64 objects for references
 to the x86 Perlin kernel or the wide module.
 
-The [bulk throughput results](bulk-throughput-targets.json),
+The [sampling architecture results](sampling-architecture-targets.json),
+[bulk throughput results](bulk-throughput-targets.json),
 [portable4 and grid results](portable-grid-targets.json),
 [warp results](warps-targets.json), [earlier packet results](streaming-targets.json)
 and [original results](target-evidence.json) cover Agni 0.9.0 compilation

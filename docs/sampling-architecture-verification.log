@@ -1,0 +1,127 @@
+agni 0.9.0 eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9
+SIMD lattice specializations match the formatted source templates
+. strict format, check and lint passed
+examples\basic strict format, check and lint passed
+examples\showcase strict format, check and lint passed
+examples\studio strict format, check and lint passed
+tests\oracle strict format, check and lint passed
+probes\consumer strict format, check and lint passed
+probes\workers strict format, check and lint passed
+bench\candidate strict format, check and lint passed
+bench\diagnostics strict format, check and lint passed
+bench\families strict format, check and lint passed
+bindings\native strict format, check and lint passed
+dev Built C:\repos\grain\.agni\build\dev\tests\grain-tests.exe
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/advanced.agni ... ok
+program tests/bounds.agni ... ok
+program tests/coherence.agni ... ok
+program tests/edge_cases.agni ... ok
+program tests/generators.agni ... ok
+program tests/parity_graphs.agni ... ok
+program tests/partitions.agni ... ok
+program tests/periodic.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/search_review.agni ... ok
+program tests/streaming.agni ... ok
+program tests/support_review.agni ... ok
+program tests/tiles.agni ... ok
+program tests/vector_graphs.agni ... ok
+program result: ok. 15 passed; 0 failed; 0 filtered out
+masked Built C:\repos\grain\.agni\build\dev\tests\grain-tests.exe (cache hit)
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/advanced.agni ... ok
+program tests/bounds.agni ... ok
+program tests/coherence.agni ... ok
+program tests/edge_cases.agni ... ok
+program tests/generators.agni ... ok
+program tests/parity_graphs.agni ... ok
+program tests/partitions.agni ... ok
+program tests/periodic.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/search_review.agni ... ok
+program tests/streaming.agni ... ok
+program tests/support_review.agni ... ok
+program tests/tiles.agni ... ok
+program tests/vector_graphs.agni ... ok
+program result: ok. 15 passed; 0 failed; 0 filtered out
+tiles 32, overlapping comparisons 34848, disagreements 0
+density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
+B2 262144 samples, range -1.6114043..1.8328668, scalar 218037000 ns, fused 11266400 ns, materialized 19261200 ns
+B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
+replayed 33153 samples exactly, rejected generator revision 2
+dev oracle passed, 128 rows
+Built C:\Users\willr\AppData\Local\Temp\tmp5quoum8k\.agni\build\dev\grain.exe
+continuous 3D rank pair absolute delta 2.65426934e-07
+2D passed, 605 point/seed pairs, 9075 basic cellular searches and 58080 ranked queries
+3D passed, 655 point/seed pairs, 9825 basic cellular searches and 62880 ranked queries
+4D passed, 785 point/seed pairs, 11775 basic cellular searches and 75360 ranked queries
+release Built C:\repos\grain\.agni\build\release\tests\grain-tests.exe
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/advanced.agni ... ok
+program tests/bounds.agni ... ok
+program tests/coherence.agni ... ok
+program tests/edge_cases.agni ... ok
+program tests/generators.agni ... ok
+program tests/parity_graphs.agni ... ok
+program tests/partitions.agni ... ok
+program tests/periodic.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/search_review.agni ... ok
+program tests/streaming.agni ... ok
+program tests/support_review.agni ... ok
+program tests/tiles.agni ... ok
+program tests/vector_graphs.agni ... ok
+program result: ok. 15 passed; 0 failed; 0 filtered out
+masked Built C:\repos\grain\.agni\build\release\tests\grain-tests.exe (cache hit)
+test result: ok. 0 passed; 0 failed; 0 skipped; 0 filtered out
+program tests/advanced.agni ... ok
+program tests/bounds.agni ... ok
+program tests/coherence.agni ... ok
+program tests/edge_cases.agni ... ok
+program tests/generators.agni ... ok
+program tests/parity_graphs.agni ... ok
+program tests/partitions.agni ... ok
+program tests/periodic.agni ... ok
+program tests/plans.agni ... ok
+program tests/recipes.agni ... ok
+program tests/search_review.agni ... ok
+program tests/streaming.agni ... ok
+program tests/support_review.agni ... ok
+program tests/tiles.agni ... ok
+program tests/vector_graphs.agni ... ok
+program result: ok. 15 passed; 0 failed; 0 filtered out
+tiles 32, overlapping comparisons 34848, disagreements 0
+density 131072 samples, at or above zero 41291, sign changes 0, boundary rechecks 48
+B2 262144 samples, range -1.6114043..1.8328668, scalar 75599300 ns, fused 3892200 ns, materialized 5068900 ns
+B2 caller scratch 0 bytes, fused intermediates 0 grids, materialized branch buffers 3145728 bytes
+replayed 33153 samples exactly, rejected generator revision 2
+release oracle passed, 128 rows
+Built C:\Users\willr\AppData\Local\Temp\tmp009qkrti\.agni\build\release\grain.exe
+continuous 3D rank pair absolute delta 2.65426934e-07
+2D passed, 605 point/seed pairs, 9075 basic cellular searches and 58080 ranked queries
+3D passed, 655 point/seed pairs, 9825 basic cellular searches and 62880 ranked queries
+4D passed, 785 point/seed pairs, 11775 basic cellular searches and 75360 ranked queries
+Studio sampler and loopback checks passed
+✔ clipboard text is canonical standard base64 of the binary recipe (2.4867ms)
+✔ dual surface and voxel geometry cross one plane along each axis (3.9349ms)
+✔ every contour edge on a closed sphere has two incident faces (6.468ms)
+✔ revision 1 fixture re-encodes byte for byte (0.7854ms)
+✔ all presets round trip with typed sockets in 2D, 3D and 4D (1.5761ms)
+✔ graph constraints, cycle detection and pruning (0.5895ms)
+✔ all records preserve signed offsets, links and parameters (1.752ms)
+✔ native admission and rendering of presets and operation records (3438.6091ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3576.3147
+
+C header, linker, handle lifetime and sampler comparisons passed
+Verification passed

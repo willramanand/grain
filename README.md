@@ -11,9 +11,9 @@ Grain is a procedural noise library for Agni. Build a field from generators, tra
 | Repeating textures, RGBA8 and 4D grids | [Run a texture example](docs/fields.md#a-repeating-terrain-texture) |
 | Binary recipes and compatibility | [Read the wire format](docs/recipes.md) |
 | Native C or foreign language access | [Build a shared library](bindings/native/README.md) · [Use the sampler from Python](tools/studio/README.md#use-from-another-process) |
-| Target support and performance | [CPU dispatch](docs/target-support.md) · [Measured workloads](bench/results/bulk-throughput/README.md) · [Verification](docs/bulk-throughput-verification.log) |
+| Target support and performance | [CPU dispatch](docs/target-support.md) · [Measured workloads](bench/results/sampling-architecture/README.md) · [Verification](docs/sampling-architecture-verification.log) |
 
-Grain uses its own gradients, seeds, numerical conventions and recipe format. On the tested Windows x64 host, Grain recorded a lower pooled median time than FastNoise2 in 82 of 273 small AVX2 comparisons. It won both sessions in 73. Host load varied and the two libraries produce different fields. See [the measurements](bench/results/bulk-throughput/README.md), [offline explorer](bench/results/bulk-throughput/workloads.html), [bulk kernels](docs/bulk-throughput.md), [portable4 results](bench/results/portable-grid/README.md) and [earlier grid qualification](bench/results/streaming/README.md#original-grid-qualification).
+Grain uses its own gradients, seeds, numerical conventions and recipe format. On the tested Windows x64 host, Grain recorded a lower pooled median time than FastNoise2 in 99 of 273 small AVX2 comparisons. It won both sessions in 92. Host load varied and the two libraries produce different fields. See [the measurements](bench/results/sampling-architecture/README.md), [offline explorer](bench/results/sampling-architecture/workloads.html), [sampling architecture](docs/sampling-architecture.md), [prior measurements](bench/results/bulk-throughput/README.md) and [earlier grid qualification](bench/results/streaming/README.md#original-grid-qualification).
 
 ## Run a first tile
 
