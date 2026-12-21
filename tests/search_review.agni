@@ -283,6 +283,39 @@ fn outside_box(options: g::Options, field: &g::Noise) fails g::Error {
     return ok();
 }
 
+// Mix all four y/z orientations in one packet. Cross both sides of
+// the center by one ulp as well as the cell boundary, then verify
+// the second rank and a result that depends on both ranks.
+fn opposite_rows(options: g::Options, metric: g::Metric) fails g::Error {
+    let settings = g::Cellular { metric: metric, jitter: 1.0 };
+    let below = f32.from_bits(0x3effffff);
+    let above = f32.from_bits(0x3f000001);
+    let x: f32[8] = [0.0, 0.5, 1.0, below, above, -0.5, -1.0, 0.75];
+    let y: f32[8] = [below, above, below, above, -0.875, -0.125, -0.875, -0.125];
+    let z: f32[8] = [below, below, above, above, 0.125, 0.125, 0.875, 0.875];
+    let results: g::CellResult[2] = [.second, .difference];
+    for (mode in results) {
+        let field = try g::cellular_distances(1.0, settings, *mode).prepare3(options);
+        var values: f32[8] = [0.0; 8];
+        for (seed in -7..9) {
+            let span = try field.fill_positions(&mut values, &x, &y, &z, seed);
+            let range = span.expect("nonempty packet");
+            var low = values[0];
+            var high = low;
+            for (lane in 0..8) {
+                let sample = try field.sample(x[lane], y[lane], z[lane], seed);
+                assert(sample.to_bits() == values[lane].to_bits());
+                low = low.min(sample);
+                high = high.max(sample);
+            }
+            assert(
+                low.to_bits() == range.min.to_bits() && high.to_bits() == range.max.to_bits()
+            );
+        }
+    }
+    return ok();
+}
+
 fn suite(options: g::Options) fails g::Error {
     try dense(&g::value(1.7), options, 1337);
     try dense(&g::white(1.7), options, -1729);
@@ -326,6 +359,7 @@ fn suite(options: g::Options) fails g::Error {
         .minkowski
     ];
     for (metric in metrics) {
+        try opposite_rows(options, *metric);
         let dense_settings = g::Cellular { metric: *metric, jitter: 0.875 };
         try dense(&g::cellular_distance(1.0, dense_settings), options, 0);
         try dense(

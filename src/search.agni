@@ -223,6 +223,7 @@ fn scan4<
                         clipped * clipped
                     };
                     let rank = if (both) { second } else { first };
+
                     if (rank.lanes_lt(lower).all()) {
                         continue;
                     }
@@ -247,6 +248,7 @@ fn scan4<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -651,6 +653,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -692,6 +695,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -733,6 +737,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -784,6 +789,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -825,6 +831,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -866,6 +873,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -917,6 +925,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -958,6 +967,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -999,6 +1009,7 @@ fn scan8<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);
@@ -1015,6 +1026,938 @@ fn scan8<
                         order = closer.select(code, order);
                     }
                     first = first.lanes_lt(cost).select(first, cost);
+                }
+            }
+        } else if (D == 3 && KIND == 2 && CACHED == 0) {
+            // Visit all four near rows before testing the five opposite rows.
+            {
+                let z: i32 = 0;
+                let y: i32 = 0;
+                let w: i32 = 0;
+                let plane = base;
+                let row = if (y == 0) {
+                    plane
+                } else if (y == 1) {
+                    plane +% stride[1]
+                } else {
+                    plane -% stride[1]
+                };
+                {
+                    let x: i32 = -1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 0;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+            }
+            {
+                let z: i32 = 0;
+                let y: i32 = -1;
+                let w: i32 = 0;
+                let plane = base;
+                let row = if (y == 0) {
+                    plane
+                } else if (y == 1) {
+                    plane +% stride[1]
+                } else {
+                    plane -% stride[1]
+                };
+                {
+                    let x: i32 = -1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 0;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+            }
+            {
+                let z: i32 = -1;
+                let y: i32 = 0;
+                let w: i32 = 0;
+                let plane = base -% stride[2];
+                let row = if (y == 0) {
+                    plane
+                } else if (y == 1) {
+                    plane +% stride[1]
+                } else {
+                    plane -% stride[1]
+                };
+                {
+                    let x: i32 = -1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 0;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+            }
+            {
+                let z: i32 = -1;
+                let y: i32 = -1;
+                let w: i32 = 0;
+                let plane = base -% stride[2];
+                let row = if (y == 0) {
+                    plane
+                } else if (y == 1) {
+                    plane +% stride[1]
+                } else {
+                    plane -% stride[1]
+                };
+                {
+                    let x: i32 = -1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 0;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+                {
+                    let x: i32 = 1;
+                    let key = row +% x.cast_unsigned() *% PRIME[0];
+                    displacement8<3>(&key, radius, &mut shift);
+                    let offset: i32[4] = [x, y, z, w];
+                    var cost = f32x8.splat(0.0);
+                    for (i in 0..D) {
+                        let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                        if (M == 4) {
+                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                        } else if (M == 3) {
+                            cost += d.abs() + d * d;
+                        } else if (M == 2) {
+                            cost += d.abs();
+                        } else {
+                            cost += d * d;
+                        }
+                    }
+
+                    let other = first.lanes_gt(cost).select(first, cost);
+                    second = second.lanes_lt(other).select(second, other);
+
+                    first = first.lanes_lt(cost).select(first, cost);
+                }
+            }
+            {
+                let z: i32 = 0;
+                let y: i32 = 1;
+                let w: i32 = 0;
+                let plane = base;
+                // The x component of the center distance is minimized
+                // at offset zero for every lane. Each jitter shifts
+                // that distance by at most r in L2 and sqrt(D)*r in L1.
+                let delta: i32[4] = [0, y, z, w];
+                var center = f32x8.splat(0.0);
+                var square = center;
+                for (i in 0..D) {
+                    let d = local[i] - step[i] * (delta[i] as f32);
+                    if (M == 4) {
+                        center = center.lanes_gt(d.abs()).select(center, d.abs());
+                    } else {
+                        center += d.abs();
+                        square += d * d;
+                    }
+                }
+                let r = radius + 0.001;
+                let zero = f32x8.splat(0.0);
+                let l2 = square.sqrt() - r;
+                let clipped = l2.lanes_gt(zero).select(l2, zero);
+                let l1 = center - r * (D as f32).sqrt();
+                let lower = if (M == 4) {
+                    center - r
+                } else if (M == 3) {
+                    l1 + clipped * clipped
+                } else if (M == 2) {
+                    l1
+                } else {
+                    clipped * clipped
+                };
+                let rank = if (both) { second } else { first };
+
+                if (!rank.lanes_lt(lower).all()) {
+                    let row = if (y == 0) {
+                        plane
+                    } else if (y == 1) {
+                        plane +% stride[1]
+                    } else {
+                        plane -% stride[1]
+                    };
+                    {
+                        let x: i32 = -1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 0;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                }
+            }
+            {
+                let z: i32 = 1;
+                let y: i32 = 0;
+                let w: i32 = 0;
+                let plane = base +% stride[2];
+                // The x component of the center distance is minimized
+                // at offset zero for every lane. Each jitter shifts
+                // that distance by at most r in L2 and sqrt(D)*r in L1.
+                let delta: i32[4] = [0, y, z, w];
+                var center = f32x8.splat(0.0);
+                var square = center;
+                for (i in 0..D) {
+                    let d = local[i] - step[i] * (delta[i] as f32);
+                    if (M == 4) {
+                        center = center.lanes_gt(d.abs()).select(center, d.abs());
+                    } else {
+                        center += d.abs();
+                        square += d * d;
+                    }
+                }
+                let r = radius + 0.001;
+                let zero = f32x8.splat(0.0);
+                let l2 = square.sqrt() - r;
+                let clipped = l2.lanes_gt(zero).select(l2, zero);
+                let l1 = center - r * (D as f32).sqrt();
+                let lower = if (M == 4) {
+                    center - r
+                } else if (M == 3) {
+                    l1 + clipped * clipped
+                } else if (M == 2) {
+                    l1
+                } else {
+                    clipped * clipped
+                };
+                let rank = if (both) { second } else { first };
+
+                if (!rank.lanes_lt(lower).all()) {
+                    let row = if (y == 0) {
+                        plane
+                    } else if (y == 1) {
+                        plane +% stride[1]
+                    } else {
+                        plane -% stride[1]
+                    };
+                    {
+                        let x: i32 = -1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 0;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                }
+            }
+            {
+                let z: i32 = -1;
+                let y: i32 = 1;
+                let w: i32 = 0;
+                let plane = base -% stride[2];
+                // The x component of the center distance is minimized
+                // at offset zero for every lane. Each jitter shifts
+                // that distance by at most r in L2 and sqrt(D)*r in L1.
+                let delta: i32[4] = [0, y, z, w];
+                var center = f32x8.splat(0.0);
+                var square = center;
+                for (i in 0..D) {
+                    let d = local[i] - step[i] * (delta[i] as f32);
+                    if (M == 4) {
+                        center = center.lanes_gt(d.abs()).select(center, d.abs());
+                    } else {
+                        center += d.abs();
+                        square += d * d;
+                    }
+                }
+                let r = radius + 0.001;
+                let zero = f32x8.splat(0.0);
+                let l2 = square.sqrt() - r;
+                let clipped = l2.lanes_gt(zero).select(l2, zero);
+                let l1 = center - r * (D as f32).sqrt();
+                let lower = if (M == 4) {
+                    center - r
+                } else if (M == 3) {
+                    l1 + clipped * clipped
+                } else if (M == 2) {
+                    l1
+                } else {
+                    clipped * clipped
+                };
+                let rank = if (both) { second } else { first };
+
+                if (!rank.lanes_lt(lower).all()) {
+                    let row = if (y == 0) {
+                        plane
+                    } else if (y == 1) {
+                        plane +% stride[1]
+                    } else {
+                        plane -% stride[1]
+                    };
+                    {
+                        let x: i32 = -1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 0;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                }
+            }
+            {
+                let z: i32 = 1;
+                let y: i32 = -1;
+                let w: i32 = 0;
+                let plane = base +% stride[2];
+                // The x component of the center distance is minimized
+                // at offset zero for every lane. Each jitter shifts
+                // that distance by at most r in L2 and sqrt(D)*r in L1.
+                let delta: i32[4] = [0, y, z, w];
+                var center = f32x8.splat(0.0);
+                var square = center;
+                for (i in 0..D) {
+                    let d = local[i] - step[i] * (delta[i] as f32);
+                    if (M == 4) {
+                        center = center.lanes_gt(d.abs()).select(center, d.abs());
+                    } else {
+                        center += d.abs();
+                        square += d * d;
+                    }
+                }
+                let r = radius + 0.001;
+                let zero = f32x8.splat(0.0);
+                let l2 = square.sqrt() - r;
+                let clipped = l2.lanes_gt(zero).select(l2, zero);
+                let l1 = center - r * (D as f32).sqrt();
+                let lower = if (M == 4) {
+                    center - r
+                } else if (M == 3) {
+                    l1 + clipped * clipped
+                } else if (M == 2) {
+                    l1
+                } else {
+                    clipped * clipped
+                };
+                let rank = if (both) { second } else { first };
+
+                if (!rank.lanes_lt(lower).all()) {
+                    let row = if (y == 0) {
+                        plane
+                    } else if (y == 1) {
+                        plane +% stride[1]
+                    } else {
+                        plane -% stride[1]
+                    };
+                    {
+                        let x: i32 = -1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 0;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                }
+            }
+            {
+                let z: i32 = 1;
+                let y: i32 = 1;
+                let w: i32 = 0;
+                let plane = base +% stride[2];
+                // The x component of the center distance is minimized
+                // at offset zero for every lane. Each jitter shifts
+                // that distance by at most r in L2 and sqrt(D)*r in L1.
+                let delta: i32[4] = [0, y, z, w];
+                var center = f32x8.splat(0.0);
+                var square = center;
+                for (i in 0..D) {
+                    let d = local[i] - step[i] * (delta[i] as f32);
+                    if (M == 4) {
+                        center = center.lanes_gt(d.abs()).select(center, d.abs());
+                    } else {
+                        center += d.abs();
+                        square += d * d;
+                    }
+                }
+                let r = radius + 0.001;
+                let zero = f32x8.splat(0.0);
+                let l2 = square.sqrt() - r;
+                let clipped = l2.lanes_gt(zero).select(l2, zero);
+                let l1 = center - r * (D as f32).sqrt();
+                let lower = if (M == 4) {
+                    center - r
+                } else if (M == 3) {
+                    l1 + clipped * clipped
+                } else if (M == 2) {
+                    l1
+                } else {
+                    clipped * clipped
+                };
+                let rank = if (both) { second } else { first };
+
+                if (!rank.lanes_lt(lower).all()) {
+                    let row = if (y == 0) {
+                        plane
+                    } else if (y == 1) {
+                        plane +% stride[1]
+                    } else {
+                        plane -% stride[1]
+                    };
+                    {
+                        let x: i32 = -1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 0;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
+                    {
+                        let x: i32 = 1;
+                        let key = row +% x.cast_unsigned() *% PRIME[0];
+                        displacement8<3>(&key, radius, &mut shift);
+                        let offset: i32[4] = [x, y, z, w];
+                        var cost = f32x8.splat(0.0);
+                        for (i in 0..D) {
+                            let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
+                            if (M == 4) {
+                                cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+                            } else if (M == 3) {
+                                cost += d.abs() + d * d;
+                            } else if (M == 2) {
+                                cost += d.abs();
+                            } else {
+                                cost += d * d;
+                            }
+                        }
+
+                        let other = first.lanes_gt(cost).select(first, cost);
+                        second = second.lanes_lt(other).select(second, other);
+
+                        first = first.lanes_lt(cost).select(first, cost);
+                    }
                 }
             }
         } else {
@@ -1069,6 +2012,7 @@ fn scan8<
                                 clipped * clipped
                             };
                             let rank = if (both) { second } else { first };
+
                             if (rank.lanes_lt(lower).all()) {
                                 continue;
                             }
@@ -1104,6 +2048,7 @@ fn scan8<
                                     cost += d * d;
                                 }
                             }
+
                             if (distance) {
                                 if (both) {
                                     let other = first.lanes_gt(cost).select(first, cost);
@@ -1145,6 +2090,7 @@ fn scan8<
                                     cost += d * d;
                                 }
                             }
+
                             if (distance) {
                                 if (both) {
                                     let other = first.lanes_gt(cost).select(first, cost);
@@ -1186,6 +2132,7 @@ fn scan8<
                                     cost += d * d;
                                 }
                             }
+
                             if (distance) {
                                 if (both) {
                                     let other = first.lanes_gt(cost).select(first, cost);
@@ -1777,6 +2724,7 @@ fn scan16<
                         clipped * clipped
                     };
                     let rank = if (both) { second } else { first };
+
                     if (rank.lanes_lt(lower).all()) {
                         continue;
                     }
@@ -1801,6 +2749,7 @@ fn scan16<
                             cost += d * d;
                         }
                     }
+
                     if (distance) {
                         if (both) {
                             let other = first.lanes_gt(cost).select(first, cost);

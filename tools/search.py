@@ -39,9 +39,7 @@ const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4
 
 # Expose independent sites to the scheduler. The emitted blocks
 # preserve the x-fastest order and specialize their constant offsets.
-SITE = """let key = row +% x.cast_unsigned() *% PRIME[0];
-@DISPLACE
-let offset: i32[4] = [x, y, z, w];
+COST = """let offset: i32[4] = [x, y, z, w];
 var cost = f32xN.splat(0.0);
 for (i in 0..D) {
     let d = (local[i] - @STEP(offset[i] as f32)) - shift[i];
@@ -55,10 +53,17 @@ for (i in 0..D) {
         cost += d * d;
     }
 }
+"""
+RETAIN = """let other = first.lanes_gt(cost).select(first, cost);
+second = second.lanes_lt(other).select(second, other);
+"""
+
+SITE = """let key = row +% x.cast_unsigned() *% PRIME[0];
+@DISPLACE
+@COST
 if (distance) {
     if (both) {
-        let other = first.lanes_gt(cost).select(first, cost);
-        second = second.lanes_lt(other).select(second, other);
+@RETAIN
     }
 } else {
     let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
@@ -74,9 +79,17 @@ first = first.lanes_lt(cost).select(first, cost);
 """
 
 
-def row():
+RANKED_SITE = """let key = row +% x.cast_unsigned() *% PRIME[0];
+displacement8<3>(&key, radius, &mut shift);
+@COST
+@RETAIN
+first = first.lanes_lt(cost).select(first, cost);
+"""
+
+
+def row(site=SITE):
     return 'let row = if (y==0) {plane} else if (y==1) {plane +% stride[1]} else {plane -% stride[1]};\n' + ''.join(
-        '{\nlet x:i32 = ' + str(x) + ';\n' + SITE + '}\n' for x in (-1, 0, 1)
+        '{\nlet x:i32 = ' + str(x) + ';\n' + site + '}\n' for x in (-1, 0, 1)
     )
 
 
@@ -84,6 +97,48 @@ def plane():
     return 'let plane = base; let z: i32 = 0; let w: i32 = 0;\n' + ''.join(
         '{\nlet y:i32=' + str(y) + ';\n' + row() + '}\n' for y in (-1, 0, 1)
     )
+
+
+ROW_BOUND = """// The x component of the center distance is minimized
+// at offset zero for every lane. Each jitter shifts
+// that distance by at most r in L2 and sqrt(D)*r in L1.
+let delta: i32[4] = [0, y, z, w];
+var center = f32xN.splat(0.0);
+var square = center;
+for (i in 0..D) {
+    let d = local[i] - @STEP(delta[i] as f32);
+    if (M == 4) {
+        center = center.lanes_gt(d.abs()).select(center, d.abs());
+    } else {
+        center += d.abs();
+        square += d * d;
+    }
+}
+let r = radius + 0.001;
+let zero = f32xN.splat(0.0);
+let l2 = square.sqrt() - r;
+let clipped = l2.lanes_gt(zero).select(l2, zero);
+let l1 = center - r * (D as f32).sqrt();
+let lower = if (M == 4) { center - r } else if (M == 3) { l1 + clipped * clipped } else if (M == 2) { l1 } else { clipped * clipped };
+let rank = if (both) { second } else { first };
+"""
+
+
+def ranked_rows():
+    """Orient the first four rows toward each lane's query in 3D."""
+    # Only distances are retained. Their two order statistics do not
+    # depend on row order. Site metadata keeps the general traversal.
+    lines = ['// Visit all four near rows before testing the five opposite rows.']
+    for z, y in ((0, 0), (0, -1), (-1, 0), (-1, -1),
+                 (0, 1), (1, 0), (-1, 1), (1, -1), (1, 1)):
+        origin = {0: 'base', -1: 'base -% stride[2]', 1: 'base +% stride[2]'}[z]
+        lines.append(f'{{let z:i32={z};let y:i32={y};let w:i32=0;let plane={origin};')
+        if y == 1 or z == 1:
+            lines.extend(['@ROW_BOUND', 'if (!rank.lanes_lt(lower).all()) {@ROW}'])
+        else:
+            lines.append('@ROW')
+        lines.append('}')
+    return '\n'.join(lines).replace('@ROW_BOUND', ROW_BOUND).replace('@ROW', row(RANKED_SITE))
 
 
 SELECT = """    if (q.jitter == 0.0) {
@@ -228,28 +283,7 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
             for (j in -1..2) {
                 let y = if (D >= 3 && j < 1) { -1 - j } else { j };
                 if (D>=3) {
-                    // The x component of the center distance is minimized
-                    // at offset zero for every lane. Each jitter shifts
-                    // that distance by at most r in L2 and sqrt(D)*r in L1.
-                    let delta: i32[4] = [0, y, z, w];
-                    var center = f32xN.splat(0.0);
-                    var square = center;
-                    for (i in 0..D) {
-                        let d = local[i] - @STEP(delta[i] as f32);
-                        if (M == 4) {
-                            center = center.lanes_gt(d.abs()).select(center, d.abs());
-                        } else {
-                            center += d.abs();
-                            square += d * d;
-                        }
-                    }
-                    let r = radius + 0.001;
-                    let zero = f32xN.splat(0.0);
-                    let l2 = square.sqrt() - r;
-                    let clipped = l2.lanes_gt(zero).select(l2, zero);
-                    let l1 = center - r * (D as f32).sqrt();
-                    let lower = if (M == 4) { center - r } else if (M == 3) { l1 + clipped * clipped } else if (M == 2) { l1 } else { clipped * clipped };
-                    let rank = if (both) { second } else { first };
+@ROW_BOUND
                     if (rank.lanes_lt(lower).all()) {
                         continue;
                     }
@@ -492,7 +526,9 @@ def specialization(width, feature):
     corners = ''.join(CORNER.replace('@XY', str(xy)) for xy in range(4))
     box = BOX.replace('@CORNERS', corners)
     text = (BODY + (box + CACHE if width == 8 else '')).replace('@ATTR\n', guard)
-    start = 'if (D == 2) {\n' + plane() + '} else {'
+    start = ('if (D == 2) {\n' + plane()
+             + '} else if (D == 3 && KIND == 2 && CACHED == 0) {\n'
+             + ranked_rows() + '} else {')
     check = """var resolved=false;
     if (CACHED==0 && M==0 && KIND<=1 && D>=3) {
         resolved=box8<D,KIND>(&base,&local,radius,&mut first,&mut winner,&mut order);
@@ -506,7 +542,9 @@ def specialization(width, feature):
     """
     text = text.replace('@PREFIX', check + start if width == 8 else '')
     text = text.replace('@SUFFIX', '}}' if width == 8 else '')
+    text = text.replace('@ROW_BOUND', ROW_BOUND)
     text = text.replace('@ROW', row() if width == 8 else compact)
+    text = text.replace('@COST', COST).replace('@RETAIN', RETAIN)
     text = text.replace('@ORIENT', ORIENT if width == 8 else '')
     text = text.replace('@STEP', 'step[i] * ' if width == 8 else '')
     for i, axis, base in ((2, 'z', 'cube'), (3, 'w', 'base')):
