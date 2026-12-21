@@ -438,7 +438,7 @@ fn box8<const D:usize,const KIND:usize>(
         origin=origin -% negative.select(u32x8.splat(PRIME[i]),none);
         digits=digits -% negative.select(u32x8.splat(1<<(2*i)),none);
         square+=local[i]*local[i];
-        least=least.min(local[i].abs());
+        least=least.lanes_lt(local[i].abs()).select(least,local[i].abs());
     }
     // Any omitted center adds at least 1 + 2*min(abs(local)) to
     // the squared distance. Jitter moves it by at most radius.
@@ -530,7 +530,7 @@ def specialization(width, feature):
              + '} else if (D == 3 && KIND == 2 && CACHED == 0) {\n'
              + ranked_rows() + '} else {')
     check = """var resolved=false;
-    if (CACHED==0 && M==0 && KIND<=1 && D>=3) {
+    if (CACHED==0 && M==0 && KIND<=1) {
         resolved=box8<D,KIND>(&base,&local,radius,&mut first,&mut winner,&mut order);
         if (!resolved) {
             first=f32x8.splat(12.0);

@@ -231,7 +231,9 @@ pub(pkg) fn dense_cells<
     var high = -low;
     let width = g.x.count;
     var col: usize = 0;
-    while (col < width) {
+    let rows = data.len() / width;
+    let columns = horizontal_width(width, rows);
+    while (col < columns) {
         col = col.min(width - 8);
         let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
         let x0 = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
@@ -281,6 +283,25 @@ pub(pkg) fn dense_cells<
         }
         col += 8;
     }
+    let empty: f32[0] = [];
+    column_tail<
+        D,
+        0,
+        1
+    >(
+        p,
+        g,
+        seed,
+        data,
+        empty[..],
+        empty[..],
+        empty[..],
+        empty[..],
+        width,
+        columns,
+        &mut low,
+        &mut high
+    );
     return { min: low.reduce_min(), max: high.reduce_max() };
 }
 
@@ -412,8 +433,7 @@ pub(pkg) fn dense_grid<
     var corners: Point[16] = [[zero; 4]; 16];
     // For short row tails, evaluate down the column. This avoids
     // recomputing most of the preceding packet on every grid row.
-    let tail = width % 8;
-    let columns = if (tail <= 3 && rows >= 8) { width - tail } else { width };
+    let columns = horizontal_width(width, rows);
     var col: usize = 0;
     while (col < columns) {
         col = col.min(width - 8);
@@ -714,8 +734,7 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
     var table: Projection[16] = [[zero; 3]; 16];
     let depth = if (TILE == 1) { rows } else { g.z.count * g.w.count };
     var col: usize = 0;
-    let tail = width % 8;
-    let main = if (tail <= 3 && rows >= 8) { width - tail } else { width };
+    let main = horizontal_width(width, rows);
     while (col < main) {
         col = col.min(width - 8);
         var input: Point[32] = [[zero; 4]; 32];
@@ -805,13 +824,18 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
     return { min: low.reduce_min(), max: high.reduce_max() };
 }
 
+fn horizontal_width(width: usize, rows: usize): usize {
+    let tail = width % 8;
+    return if (tail <= 3 && rows >= 8) { width - tail } else { width };
+}
+
 // Process short tails down each column. Overlap the last vertical packet
 // when necessary. Every lane then contributes a real sample to the range.
 @codegen::target_feature("avx2")
 fn column_tail<
     const D: usize,
     const TILE: usize,
-    const PERLIN: usize
+    const GENERAL: usize
 >(
     p: &Pipeline,
     g: Grid4,
@@ -856,8 +880,8 @@ fn column_tail<
                 }
             }
             var v = zero;
-            if (PERLIN == 1) {
-                apply<4>(p, &point, seed, &mut v);
+            if (GENERAL == 1) {
+                apply<D>(p, &point, seed, &mut v);
             } else {
                 warp<D>(p, &point, seed, &mut v);
             }

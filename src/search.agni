@@ -600,7 +600,7 @@ fn scan8<
     // can exclude subsequent whole rows. Preserve the x-fastest tie
     // breaker independently of this traversal.
     var resolved = false;
-    if (CACHED == 0 && M == 0 && KIND <= 1 && D >= 3) {
+    if (CACHED == 0 && M == 0 && KIND <= 1) {
         resolved = box8<D, KIND>(
             &base,
             &local,
@@ -2345,7 +2345,7 @@ fn box8<
         origin = origin -% negative.select(u32x8.splat(PRIME[i]), none);
         digits = digits -% negative.select(u32x8.splat(1 << (2 * i)), none);
         square += local[i] * local[i];
-        least = least.min(local[i].abs());
+        least = least.lanes_lt(local[i].abs()).select(least, local[i].abs());
     }
     // Any omitted center adds at least 1 + 2*min(abs(local)) to
     // the squared distance. Jitter moves it by at most radius.
