@@ -1,6 +1,6 @@
 # Sampling architecture and performance evidence
 
-[All 273 comparisons](../bench/results/sampling-architecture/README.md) · [Source at 11142b6](https://github.com/willramanand/grain/tree/11142b6) · [Verification](sampling-architecture-verification.log)
+[All 273 comparisons](../bench/results/sampling-architecture/README.md) · [Source at 3c4d5ed](https://github.com/willramanand/grain/tree/3c4d5ed) · [Verification](sampling-architecture-verification.log)
 
 ## What changed
 
@@ -13,6 +13,8 @@ The first pass changed position validation, cellular search, dense value interpo
 * [White noise](../src/batches.agni) extends the x and y hash chain across z, then extends the x, y and z chain across w. This trades contiguous row traversal for fewer serial mixer calls in 3D and 4D grids. An overlapping final packet stays within the row and duplicates only previously computed values.
 * [Gradient-grid warps](../src/stream.agni) stage up to 32 packets at a time. A key change in any lane refreshes the full set of directions. Each octave begins with a fresh key. Later progressive layers in 3D and 4D use the general kernel because the moved coordinates can diverge. Each layer still uses its original seed, frequency, amplitude, rounding order and interpolation weights.
 * [Simplex fBm and ridged](../src/simplex.agni) process up to 48 packets in octave order for 2D grids and positions and 3D grids. They bound each strip with the same two rounded scale operations as the samples. They use a 4-wide gradient table on each axis, an 8-wide table for larger 2D rectangles, or direct hashing when a neighbor could fall outside the table. Scattered 3D positions stayed on the direct path after a measured regression in the strip trial.
+
+An alternating-build check exposed a checkerboard regression in 4D positions. The [previous release probe](https://github.com/willramanand/grain/blob/f986fab/probes/sampling-architecture.json) shows four calls to the index helper in the direct loop at 0xd1010. The corrected version at 0xd1b70 computes each axis with the existing grid term, then folds the parity with XOR. The new body contains four vector rounding instructions and no index helper calls. Either sign of zero converts to integer zero.
 
 The caches are local to a single fill. No sample, direction, validation result or input address is retained across calls. The larger gradient-grid strip has two 32 × 4 × 32-byte coordinate arrays and 16 × 4 × 32 bytes of corner storage. These total 10 KiB before other locals and compiler spills.
 
@@ -30,7 +32,7 @@ The packet uses a 0.001 length margin. The sum of four squared odd bytes is at m
 
 The [support generator](../tools/support.py) separates ordinary simplex prefixes from SuperSimplex support. A two-bit entry records the direction of each pending subset step. Traversal consumes these entries in the original order. The 2D matrix and outer-product kernels share the linear first xor-shift of two salted hashes. The [4D gradient selector](../tools/packets.py) uses the high hash bits to identify the omitted component while retaining the order of the three signed additions.
 
-The [Grain debugger report](../probes/sampling-architecture.json) contains 290 inspected procedures. The two 2D ordinary vector bodies at offsets 0x7d2b0 and 0x9ed20 contain 278 and 254 instructions, respectively, with no helper calls. Both still have three vector square roots and three vector divisions. The probe detected no fused multiply-add in the inspected procedures and no allocation requests during the sampled cold, warm or rejected calls.
+The [Grain debugger report](../probes/sampling-architecture.json) contains 291 inspected procedures. The two 2D ordinary vector bodies at offsets 0x7d660 and 0x9f2f0 contain 278 and 254 instructions, respectively, with no helper calls. Both still have three vector square roots and three vector divisions. The probe detected no fused multiply-add in the inspected procedures and no allocation requests during the sampled cold, warm or rejected calls.
 
 The [pinned FastNoise2 gradient warp](https://github.com/Auburn/FastNoise2/blob/903c1f2d2f9d53ddce94cd223f32727d9ab3aeaa/include/FastNoise/Generators/DomainWarp.inl) interpolates hash components and rescales the result. Its [AVX2 object](../probes/warp-reference.json) contains 26, 64 and 150 fused multiply-add or subtract instructions in the 2D, 3D and 4D gradient warp overloads, respectively. None of those overloads contains a vector square root or vector division. Grain normalizes each gradient-grid direction separately. Scattered inputs have fewer opportunities to reuse those directions. These counts describe different procedures and cannot be divided to predict a speedup.
 
