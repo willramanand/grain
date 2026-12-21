@@ -31,6 +31,36 @@ fn check(data: Slice<f32>, range: g::Range?, start: usize) {
 
 // All sample methods evaluate a single point through the scalar program.
 // Compare each output bit, including projections of the winning site.
+fn compare_positions(
+    f2: &g::Field2,
+    f3: &g::Field3,
+    f4: &g::Field4,
+    x: Slice<f32>,
+    y: Slice<f32>,
+    z: Slice<f32>,
+    w: Slice<f32>,
+    seed: i32
+) fails g::Error {
+    var a = buffer();
+    var b = buffer();
+    var c = buffer();
+    let ra = try f2.fill_positions(a[1..N + 1], x, y, seed);
+    let rb = try f3.fill_positions(b[1..N + 1], x, y, z, seed);
+    let rc = try f4.fill_positions(c[1..N + 1], x, y, z, w, seed);
+    check(&a, ra, 1);
+    check(&b, rb, 1);
+    check(&c, rc, 1);
+    for (i in 0..N) {
+        let p = try f2.sample(x[i], y[i], seed);
+        let v = try f3.sample(x[i], y[i], z[i], seed);
+        let s = try f4.sample(x[i], y[i], z[i], w[i], seed);
+        assert(a[i + 1].to_bits() == p.to_bits());
+        assert(b[i + 1].to_bits() == v.to_bits());
+        assert(c[i + 1].to_bits() == s.to_bits());
+    }
+    return ok();
+}
+
 fn exercise(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
     let plane = try field.prepare2(options);
     let volume = try field.prepare3(options);
@@ -51,37 +81,16 @@ fn exercise(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
         z[i + 1] = faces[(i * 5 + i / 8) % 8];
         w[i + 1] = faces[(i * 7 + i / 8) % 8];
     }
-    var a = buffer();
-    var b = buffer();
-    var c = buffer();
-
-    let ra = try plane.fill_positions(a[1..N + 1], x[1..], y[1..], seed);
-    let rb = try volume.fill_positions(
-        b[1..N + 1],
-        x[1..],
-        y[1..],
-        z[1..],
-        seed
-    );
-    let rc = try space.fill_positions(
-        c[1..N + 1],
+    try compare_positions(
+        &plane,
+        &volume,
+        &space,
         x[1..],
         y[1..],
         z[1..],
         w[1..],
         seed
     );
-    check(&a, ra, 1);
-    check(&b, rb, 1);
-    check(&c, rc, 1);
-    for (i in 1..N + 1) {
-        let p = try plane.sample(x[i], y[i], seed);
-        let v = try volume.sample(x[i], y[i], z[i], seed);
-        let s = try space.sample(x[i], y[i], z[i], w[i], seed);
-        assert(a[i].to_bits() == p.to_bits());
-        assert(b[i].to_bits() == v.to_bits());
-        assert(c[i].to_bits() == s.to_bits());
-    }
 
     let gx = g::Axis { origin: -3, count: 5, step: 0.625 };
     let gy = g::Axis { origin: -1, count: 3, step: 0.75 };
@@ -90,9 +99,9 @@ fn exercise(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
     let grid2 = g::Grid2 { x: gx, y: gy };
     let grid3 = g::Grid3 { x: gx, y: gy, z: gz };
     let grid4 = g::Grid4 { x: gx, y: gy, z: gz, w: gw };
-    a = buffer();
-    b = buffer();
-    c = buffer();
+    var a = buffer();
+    var b = buffer();
+    var c = buffer();
     let r2 = try plane.fill_grid(a[N - 14..N + 1], grid2, seed);
     let r3 = try volume.fill_grid(b[N - 29..N + 1], grid3, seed);
     let r4 = try space.fill_grid(c[N - 29..N + 1], grid4, seed);
@@ -157,10 +166,117 @@ fn outer_ring(options: g::Options) fails g::Error {
     }
     return ok();
 }
+// The first eight points lie in cell zero. At zero jitter, the
+// origin ties all surrounding sites and the center ties the runners-up.
+// The next eight alternate cells, then come eight points that share a
+// code only in 4D. The last group has matching endpoints and two other
+// codes in its interior.
+fn shared_sites(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
+    let f2 = try field.prepare2(options);
+    let f3 = try field.prepare3(options);
+    let f4 = try field.prepare4(options);
+    let fraction: f32[8] = [
+        0.0,
+        0.5,
+        0.25,
+        0.75,
+        f32.from_bits(0x3effffff),
+        f32.from_bits(0x3f000001),
+        f32.from_bits(0x3f7fffff),
+        0.1
+    ];
+    var x: f32[N] = [0.0; N];
+    var y: f32[N] = [0.0; N];
+    var z: f32[N] = [0.0; N];
+    var w: f32[N] = [0.0; N];
+    for (i in 0..N) {
+        x[i] = fraction[i % 8];
+        y[i] = fraction[(i * 3 + i / 8) % 8];
+        z[i] = fraction[(i * 5 + i / 8) % 8];
+        w[i] = fraction[(i * 7 + i / 8) % 8];
+    }
+    x[0] = -0.0;
+    y[1] = 0.5;
+    z[1] = 0.5;
+    w[1] = 0.5;
+    for (i in 8..(16 as usize)) {
+        if (i % 2 == 1) {
+            x[i] = -0.25;
+        }
+    }
+    // 66*X_PRIME + 124*Y_PRIME + 51*Z_PRIME - 35*W_PRIME wraps
+    // to zero. Site displacements agree but absolute coordinates differ.
+    for (i in 16..(24 as usize)) {
+        if (i % 2 == 1) {
+            x[i] = 66.125;
+            y[i] = 124.75;
+            z[i] = 51.5;
+            w[i] = -34.25;
+        }
+    }
+    x[26] = f32.from_bits(0xbf800001);
+    x[29] = 1.5;
+    try compare_positions(&f2, &f3, &f4, &x, &y, &z, &w, seed);
+    return ok();
+}
+
+// The x strip spans several cells and ends with an overlapping packet.
+// The y cell changes within the strip, and each depth starts a fresh row.
+fn dense(field: &g::Noise, options: g::Options, seed: i32) fails g::Error {
+    let plane = try field.prepare2(options);
+    let volume = try field.prepare3(options);
+    let x = g::Axis { origin: -9, count: 17, step: 0.875, offset: -0.125 };
+    let y = g::Axis { origin: -1, count: 11, step: 0.125 };
+    let z = g::Axis { origin: -1, count: 2, step: 1.375 };
+    let a = g::Grid2 { x: x, y: y };
+    let b = g::Grid3 { x: x, y: y, z: z };
+    var two: f32[189] = [91.0; 189];
+    var three: f32[376] = [91.0; 376];
+    let range2 = (try plane.fill_grid(two[1..188], a, seed)).expect("plane");
+    let range3 = (try volume.fill_grid(three[1..375], b, seed)).expect("volume");
+    assert(
+        two[0] == 91.0 && two[188] == 91.0 && three[0] == 91.0 && three[375] == 91.0
+    );
+    var lo2 = two[1];
+    var hi2 = lo2;
+    var lo3 = three[1];
+    var hi3 = lo3;
+    for (i in 0..(374 as usize)) {
+        if (i < 187) {
+            let v = try plane.sample_index(a, i % 17, i / 17, seed);
+            assert(v.to_bits() == two[i + 1].to_bits());
+            lo2 = lo2.min(v);
+            hi2 = hi2.max(v);
+        }
+        let v = try volume.sample_index(b, i % 17, i / 17 % 11, i / 187, seed);
+        assert(v.to_bits() == three[i + 1].to_bits());
+        lo3 = lo3.min(v);
+        hi3 = hi3.max(v);
+    }
+    assert(
+        range2.min.to_bits() == lo2.to_bits() && range2.max.to_bits() == hi2.to_bits()
+    );
+    assert(
+        range3.min.to_bits() == lo3.to_bits() && range3.max.to_bits() == hi3.to_bits()
+    );
+    return ok();
+}
+
 fn suite(options: g::Options) fails g::Error {
     try outer_ring(options);
     // Multiple searches in a single graph must not share site coordinates.
     let axes_mix = g::gradient({ x: 1.0, y: -2.0, z: 3.0, w: -4.0 });
+    // At the exact cell center Manhattan distance retains subnormal
+    // displacements that would disappear when squared or added to 0.5.
+    let tiny: f32[3] = [
+        f32.from_bits(0x00010000),
+        f32.from_bits(0x00800000),
+        f32.from_bits(0x05ffffff)
+    ];
+    for (jitter in tiny) {
+        let settings = g::Cellular { metric: .manhattan, jitter: *jitter };
+        try shared_sites(&g::cellular_distance(1.0, settings), options, -1729);
+    }
     let inner = g::cellular_lookup(1.75, { metric: .hybrid }, &axes_mix);
     let outer = g::cellular_lookup(3.5, { metric: .manhattan }, &inner);
     let other = g::cellular_lookup(2.5, { metric: .max_axis }, &axes_mix);
@@ -173,6 +289,21 @@ fn suite(options: g::Options) fails g::Error {
         .max_axis,
         .minkowski
     ];
+    for (metric in metrics) {
+        let dense_settings = g::Cellular { metric: *metric, jitter: 0.875 };
+        try dense(&g::cellular_distance(1.0, dense_settings), options, 0);
+        try dense(
+            &g::cellular_distances(1.0, dense_settings, .difference),
+            options,
+            -2147483648
+        );
+        try dense(&g::cellular_value(1.0, dense_settings), options, 1337);
+        try dense(
+            &g::cellular_lookup(1.0, dense_settings, &g::value(1.875)),
+            options,
+            2147483647
+        );
+    }
     let modes: g::CellResult[6] = [
         .first,
         .second,
@@ -188,6 +319,18 @@ fn suite(options: g::Options) fails g::Error {
         let size: f32 = if (i == 2) { 7.3 } else { 1.0 };
         for (metric in metrics) {
             let settings = g::Cellular { metric: *metric, jitter: jitters[i] };
+            try shared_sites(&g::cellular_distance(1.0, settings), options, seeds[i]);
+            try shared_sites(
+                &g::cellular_distances(1.0, settings, .second),
+                options,
+                seeds[i]
+            );
+            try shared_sites(&g::cellular_value(1.0, settings), options, seeds[i]);
+            try shared_sites(
+                &g::cellular_lookup(1.0, settings, &axes_mix),
+                options,
+                seeds[i]
+            );
             for (mode in modes) {
                 try exercise(
                     &g::cellular_distances(size, settings, *mode),

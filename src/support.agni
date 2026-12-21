@@ -21,31 +21,33 @@ fn mix4(code: &u32x4, out: &mut u32x4) {
 fn dot4<const D: usize>(key: &u32x4, d: &f32x4[4], out: &mut f32x4) {
     var h = u32x4.splat(0);
     mix4(key, &mut h);
-    let zero = u32x4.splat(0);
     if (D == 2) {
+        let zero = u32x4.splat(0);
         let swap = (h & 4).lanes_ne(zero);
         let long = f32x4.splat(kernel::LONG);
         let short = f32x4.splat(kernel::SHORT);
         let a = swap.select(short, long);
         let b = swap.select(long, short);
-        let sx = (h & 1).lanes_ne(zero).select(-a, a);
-        let sy = (h & 2).lanes_ne(zero).select(-b, b);
+        let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(a) ^ (h << 31));
+        let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(b) ^ ((h & 2) << 30));
         *out = d[0] * sx + d[1] * sy;
         return;
     }
     if (D == 3) {
         let a = h.lanes_lt(u32x4.splat(0xAAAAAAAA)).select(d[0], d[1]);
         let b = h.lanes_lt(u32x4.splat(0x55555555)).select(d[1], d[2]);
-        let sx = (h & 1).lanes_ne(zero).select(-a, a);
-        let sy = (h & 2).lanes_ne(zero).select(-b, b);
+        let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(a) ^ (h << 31));
+        let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
         return;
     }
     // Move the independent gradient sign bits to the binary32 sign position.
-    let skip = h >> 30;
-    let x = skip.lanes_eq(zero).select(d[1], d[0]);
-    let y = skip.lanes_le(u32x4.splat(1)).select(d[2], d[1]);
-    let z = skip.lanes_le(u32x4.splat(2)).select(d[3], d[2]);
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32x4.splat(0);
+    let x = memory::bitcast<i32x4>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+    let y = memory::bitcast<i32x4>(h).lanes_lt(sign).select(d[1], d[2]);
+    let z = memory::bitcast<i32x4>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
     let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ (h << 31));
     let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x4>(memory::bitcast<u32x4>(z) ^ ((h & 4) << 29));
@@ -207,7 +209,9 @@ fn corner4<
         d[i] = local[i] - shift;
         weight -= d[i] * d[i];
     }
-    if (!weight.lanes_gt(zero).any()) {
+    // Small corners can overlap without a packet-wide branch. In 4D a
+    // missed corner saves enough arithmetic to justify the early exit.
+    if (D == 4 && !weight.lanes_gt(zero).any()) {
         return;
     }
     let active = weight.max(zero);
@@ -360,28 +364,24 @@ fn neighbors4<
     // Three neighbors in 2D are cheaper to visit directly.
     if (D == 2) {
         let one = f32x4.splat(1.0);
-        let count: usize = 1 << D;
-        for (mask in 1..count) {
-            var score = zero;
-            var offset: u32 = 0;
-            for (i in 0..D) {
-                if (((mask >> i) & 1) != 0) {
-                    score += residual[i];
-                    offset = offset +% PRIME[i];
-                }
-            }
-            let forward = score.lanes_ge(zero);
-            let step = forward.select(one, -one);
-            var local = *center;
-            for (i in 0..D) {
-                if (((mask >> i) & 1) != 0) {
-                    local[i] -= step;
-                }
-            }
-            let prime = u32x4.splat(offset);
-            let code = forward.select(*key +% prime, *key -% prime);
-            corner4<D, MODE>(&code, &local, inverse, &f32x4.splat(radius), out);
-        }
+        let xy = PRIME[0] +% PRIME[1];
+        let forward_x = residual[0].lanes_ge(zero);
+        let forward_y = residual[1].lanes_ge(zero);
+        let forward_xy = (residual[0] + residual[1]).lanes_ge(zero);
+        let kx = forward_x.select(*key +% PRIME[0], *key -% PRIME[0]);
+        let ky = forward_y.select(*key +% PRIME[1], *key -% PRIME[1]);
+        let kxy = forward_xy.select(*key +% xy, *key -% xy);
+        var local = *center;
+        let r = f32x4.splat(radius);
+        local[0] -= forward_x.select(one, -one);
+        corner4<D, MODE>(&kx, &local, inverse, &r, out);
+        local[0] = center[0];
+        local[1] -= forward_y.select(one, -one);
+        corner4<D, MODE>(&ky, &local, inverse, &r, out);
+        let step = forward_xy.select(one, -one);
+        local[0] = center[0] - step;
+        local[1] = center[1] - step;
+        corner4<D, MODE>(&kxy, &local, inverse, &r, out);
         return;
     }
     // A step on H axes adds H*(D+1-H)*unit to the norm squared
@@ -442,6 +442,37 @@ fn neighbors4<
     }
 }
 
+// Build each prefix from the same fractions so independent corners
+// can overlap. Each component is decremented at most once. The last
+// prefix takes every axis and needs no rank comparisons.
+@codegen::inline
+fn prefix4<
+    const D: usize,
+    const MODE: usize,
+    const K: usize
+>(
+    key: &u32x4,
+    local: &f32x4[4],
+    rank: &f32x4[4],
+    inverse: f32,
+    radius: f32,
+    out: &mut f32x4[4]
+) {
+    var advanced = *local;
+    var code = *key;
+    for (i in 0..D) {
+        if (K == D) {
+            advanced[i] -= 1.0;
+            code = code +% PRIME[i];
+        } else {
+            let next = rank[i].lanes_lt(f32x4.splat(K as f32));
+            advanced[i] -= next.select(f32x4.splat(1.0), f32x4.splat(0.0));
+            code = code +% next.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
+        }
+    }
+    corner4<D, MODE>(&code, &advanced, inverse, &f32x4.splat(radius), out);
+}
+
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
 fn lattice4<
@@ -480,22 +511,26 @@ fn lattice4<
         let cell = floor as i32x4; // Checked lattice range and integral floor.
         let index = memory::bitcast<u32x4>(cell);
         key = key +% (index *% PRIME[i]);
+        rank[i] = f32x4.splat(i as f32);
         for (j in 0..i) {
-            let before = local[j].lanes_ge(local[i]);
-            rank[i] += before.select(one, zero);
-            rank[j] += before.select(zero, one);
+            // Fractions in [0,1] have ordered nonnegative binary32 words.
+            // Promote the later axis only on strict inequality.
+            let delta = memory::bitcast<i32x4>(local[j]) -% memory::bitcast<i32x4>(local[i]);
+            let later = memory::bitcast<f32x4>((delta >> 31) & 0x3f800000);
+            rank[i] -= later;
+            rank[j] += later;
         }
     }
     var value: f32x4[4] = [zero; 4];
     if (MODE != 0 && !smooth) {
         corner4<D, MODE>(&key, &local, inverse, &f32x4.splat(radius), &mut value);
-        for (k in 0..D) {
-            for (i in 0..D) {
-                let next = rank[i].lanes_eq(f32x4.splat(k as f32));
-                local[i] -= next.select(one, zero);
-                key = key +% next.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
-            }
-            corner4<D, MODE>(&key, &local, inverse, &f32x4.splat(radius), &mut value);
+        prefix4<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
+        prefix4<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
+        if (D >= 3) {
+            prefix4<D, MODE, 3>(&key, &local, &rank, inverse, radius, &mut value);
+        }
+        if (D == 4) {
+            prefix4<D, MODE, 4>(&key, &local, &rank, inverse, radius, &mut value);
         }
         let scale: f32 = if (D == 2) { 99.0 } else if (D == 3) { 32.0 } else { 25.0 };
         for (i in 0..D) {
@@ -509,7 +544,7 @@ fn lattice4<
     // of the comparison loop. Each axis is advanced at most once.
     var prefix = zero;
     // Four squared fractions sum to at most four before projection.
-    var distance = f32x4.splat(5.0);
+    var distance = zero;
     for (k in 0..D + 1) {
         let length = f32x4.splat(k as f32);
         var squares = zero;
@@ -520,9 +555,13 @@ fn lattice4<
             total += delta;
         }
         let sq = squares - total * total * unit;
-        let closer = sq.lanes_lt(distance);
-        distance = closer.select(sq, distance);
-        prefix = closer.select(length, prefix);
+        if (k == 0) {
+            distance = sq;
+        } else {
+            let closer = sq.lanes_lt(distance);
+            distance = closer.select(sq, distance);
+            prefix = closer.select(length, prefix);
+        }
     }
     var best = key;
     var center = local;
@@ -552,6 +591,7 @@ pub(pkg) fn smooth4(pos: &f32x4[4], dim: usize, seed: i32, out: &mut f32x4) {
     *out = value[0];
 }
 
+@codegen::inline
 fn basis4<const D: usize>(
     pos: &f32x4[4],
     seed: i32,
@@ -603,20 +643,21 @@ fn dot8<const D: usize>(key: &u32x8, d: &f32x8[4], out: &mut f32x8) {
     }
     var h = u32x8.splat(0);
     mix8(key, &mut h);
-    let zero = u32x8.splat(0);
     if (D == 3) {
         let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
         let b = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
-        let sx = (h & 1).lanes_ne(zero).select(-a, a);
-        let sy = (h & 2).lanes_ne(zero).select(-b, b);
+        let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
+        let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
         return;
     }
     // Move the independent gradient sign bits to the binary32 sign position.
-    let skip = h >> 30;
-    let x = skip.lanes_eq(zero).select(d[1], d[0]);
-    let y = skip.lanes_le(u32x8.splat(1)).select(d[2], d[1]);
-    let z = skip.lanes_le(u32x8.splat(2)).select(d[3], d[2]);
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32x8.splat(0);
+    let x = memory::bitcast<i32x8>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+    let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
+    let z = memory::bitcast<i32x8>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
     let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ (h << 31));
     let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x8>(memory::bitcast<u32x8>(z) ^ ((h & 4) << 29));
@@ -865,7 +906,9 @@ fn corner8<
         d[i] = local[i] - shift;
         weight -= d[i] * d[i];
     }
-    if (!weight.lanes_gt(zero).any()) {
+    // Small corners can overlap without a packet-wide branch. In 4D a
+    // missed corner saves enough arithmetic to justify the early exit.
+    if (D == 4 && !weight.lanes_gt(zero).any()) {
         return;
     }
     let active = weight.max(zero);
@@ -1024,28 +1067,24 @@ fn neighbors8<
     // Three neighbors in 2D are cheaper to visit directly.
     if (D == 2) {
         let one = f32x8.splat(1.0);
-        let count: usize = 1 << D;
-        for (mask in 1..count) {
-            var score = zero;
-            var offset: u32 = 0;
-            for (i in 0..D) {
-                if (((mask >> i) & 1) != 0) {
-                    score += residual[i];
-                    offset = offset +% PRIME[i];
-                }
-            }
-            let forward = score.lanes_ge(zero);
-            let step = forward.select(one, -one);
-            var local = *center;
-            for (i in 0..D) {
-                if (((mask >> i) & 1) != 0) {
-                    local[i] -= step;
-                }
-            }
-            let prime = u32x8.splat(offset);
-            let code = forward.select(*key +% prime, *key -% prime);
-            corner8<D, MODE>(&code, &local, inverse, &f32x8.splat(radius), out);
-        }
+        let xy = PRIME[0] +% PRIME[1];
+        let forward_x = residual[0].lanes_ge(zero);
+        let forward_y = residual[1].lanes_ge(zero);
+        let forward_xy = (residual[0] + residual[1]).lanes_ge(zero);
+        let kx = forward_x.select(*key +% PRIME[0], *key -% PRIME[0]);
+        let ky = forward_y.select(*key +% PRIME[1], *key -% PRIME[1]);
+        let kxy = forward_xy.select(*key +% xy, *key -% xy);
+        var local = *center;
+        let r = f32x8.splat(radius);
+        local[0] -= forward_x.select(one, -one);
+        corner8<D, MODE>(&kx, &local, inverse, &r, out);
+        local[0] = center[0];
+        local[1] -= forward_y.select(one, -one);
+        corner8<D, MODE>(&ky, &local, inverse, &r, out);
+        let step = forward_xy.select(one, -one);
+        local[0] = center[0] - step;
+        local[1] = center[1] - step;
+        corner8<D, MODE>(&kxy, &local, inverse, &r, out);
         return;
     }
     // A step on H axes adds H*(D+1-H)*unit to the norm squared
@@ -1106,6 +1145,39 @@ fn neighbors8<
     }
 }
 
+// Build each prefix from the same fractions so independent corners
+// can overlap. Each component is decremented at most once. The last
+// prefix takes every axis and needs no rank comparisons.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+@codegen::inline
+fn prefix8<
+    const D: usize,
+    const MODE: usize,
+    const K: usize
+>(
+    key: &u32x8,
+    local: &f32x8[4],
+    rank: &f32x8[4],
+    inverse: f32,
+    radius: f32,
+    out: &mut f32x8[4]
+) {
+    var advanced = *local;
+    var code = *key;
+    for (i in 0..D) {
+        if (K == D) {
+            advanced[i] -= 1.0;
+            code = code +% PRIME[i];
+        } else {
+            let next = rank[i].lanes_lt(f32x8.splat(K as f32));
+            advanced[i] -= next.select(f32x8.splat(1.0), f32x8.splat(0.0));
+            code = code +% next.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
+        }
+    }
+    corner8<D, MODE>(&code, &advanced, inverse, &f32x8.splat(radius), out);
+}
+
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
 @target::arch("x86_64")
@@ -1146,22 +1218,26 @@ fn lattice8<
         var index = u32x8.splat(0);
         cpu::lattice8(&floor, &mut index);
         key = key +% (index *% PRIME[i]);
+        rank[i] = f32x8.splat(i as f32);
         for (j in 0..i) {
-            let before = local[j].lanes_ge(local[i]);
-            rank[i] += before.select(one, zero);
-            rank[j] += before.select(zero, one);
+            // Fractions in [0,1] have ordered nonnegative binary32 words.
+            // Promote the later axis only on strict inequality.
+            let delta = memory::bitcast<i32x8>(local[j]) -% memory::bitcast<i32x8>(local[i]);
+            let later = memory::bitcast<f32x8>((delta >> 31) & 0x3f800000);
+            rank[i] -= later;
+            rank[j] += later;
         }
     }
     var value: f32x8[4] = [zero; 4];
     if (MODE != 0 && !smooth) {
         corner8<D, MODE>(&key, &local, inverse, &f32x8.splat(radius), &mut value);
-        for (k in 0..D) {
-            for (i in 0..D) {
-                let next = rank[i].lanes_eq(f32x8.splat(k as f32));
-                local[i] -= next.select(one, zero);
-                key = key +% next.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
-            }
-            corner8<D, MODE>(&key, &local, inverse, &f32x8.splat(radius), &mut value);
+        prefix8<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
+        prefix8<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
+        if (D >= 3) {
+            prefix8<D, MODE, 3>(&key, &local, &rank, inverse, radius, &mut value);
+        }
+        if (D == 4) {
+            prefix8<D, MODE, 4>(&key, &local, &rank, inverse, radius, &mut value);
         }
         let scale: f32 = if (D == 2) { 99.0 } else if (D == 3) { 32.0 } else { 25.0 };
         for (i in 0..D) {
@@ -1175,7 +1251,7 @@ fn lattice8<
     // of the comparison loop. Each axis is advanced at most once.
     var prefix = zero;
     // Four squared fractions sum to at most four before projection.
-    var distance = f32x8.splat(5.0);
+    var distance = zero;
     for (k in 0..D + 1) {
         let length = f32x8.splat(k as f32);
         var squares = zero;
@@ -1186,9 +1262,13 @@ fn lattice8<
             total += delta;
         }
         let sq = squares - total * total * unit;
-        let closer = sq.lanes_lt(distance);
-        distance = closer.select(sq, distance);
-        prefix = closer.select(length, prefix);
+        if (k == 0) {
+            distance = sq;
+        } else {
+            let closer = sq.lanes_lt(distance);
+            distance = closer.select(sq, distance);
+            prefix = closer.select(length, prefix);
+        }
     }
     var best = key;
     var center = local;
@@ -1222,6 +1302,7 @@ pub(pkg) fn smooth8(pos: &f32x8[4], dim: usize, seed: i32, out: &mut f32x8) {
 
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
+@codegen::inline
 fn basis8<const D: usize>(
     pos: &f32x8[4],
     seed: i32,
@@ -1271,31 +1352,33 @@ fn mix16(code: &u32x16, out: &mut u32x16) {
 fn dot16<const D: usize>(key: &u32x16, d: &f32x16[4], out: &mut f32x16) {
     var h = u32x16.splat(0);
     mix16(key, &mut h);
-    let zero = u32x16.splat(0);
     if (D == 2) {
+        let zero = u32x16.splat(0);
         let swap = (h & 4).lanes_ne(zero);
         let long = f32x16.splat(kernel::LONG);
         let short = f32x16.splat(kernel::SHORT);
         let a = swap.select(short, long);
         let b = swap.select(long, short);
-        let sx = (h & 1).lanes_ne(zero).select(-a, a);
-        let sy = (h & 2).lanes_ne(zero).select(-b, b);
+        let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(a) ^ (h << 31));
+        let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(b) ^ ((h & 2) << 30));
         *out = d[0] * sx + d[1] * sy;
         return;
     }
     if (D == 3) {
         let a = h.lanes_lt(u32x16.splat(0xAAAAAAAA)).select(d[0], d[1]);
         let b = h.lanes_lt(u32x16.splat(0x55555555)).select(d[1], d[2]);
-        let sx = (h & 1).lanes_ne(zero).select(-a, a);
-        let sy = (h & 2).lanes_ne(zero).select(-b, b);
+        let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(a) ^ (h << 31));
+        let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
         return;
     }
     // Move the independent gradient sign bits to the binary32 sign position.
-    let skip = h >> 30;
-    let x = skip.lanes_eq(zero).select(d[1], d[0]);
-    let y = skip.lanes_le(u32x16.splat(1)).select(d[2], d[1]);
-    let z = skip.lanes_le(u32x16.splat(2)).select(d[3], d[2]);
+    // The top two bits give the omitted axis. The three remaining
+    // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
+    let sign = i32x16.splat(0);
+    let x = memory::bitcast<i32x16>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
+    let y = memory::bitcast<i32x16>(h).lanes_lt(sign).select(d[1], d[2]);
+    let z = memory::bitcast<i32x16>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
     let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ (h << 31));
     let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
     let sz = memory::bitcast<f32x16>(memory::bitcast<u32x16>(z) ^ ((h & 4) << 29));
@@ -1410,7 +1493,9 @@ fn corner16<
         d[i] = local[i] - shift;
         weight -= d[i] * d[i];
     }
-    if (!weight.lanes_gt(zero).any()) {
+    // Small corners can overlap without a packet-wide branch. In 4D a
+    // missed corner saves enough arithmetic to justify the early exit.
+    if (D == 4 && !weight.lanes_gt(zero).any()) {
         return;
     }
     let active = weight.max(zero);
@@ -1574,28 +1659,24 @@ fn neighbors16<
     // Three neighbors in 2D are cheaper to visit directly.
     if (D == 2) {
         let one = f32x16.splat(1.0);
-        let count: usize = 1 << D;
-        for (mask in 1..count) {
-            var score = zero;
-            var offset: u32 = 0;
-            for (i in 0..D) {
-                if (((mask >> i) & 1) != 0) {
-                    score += residual[i];
-                    offset = offset +% PRIME[i];
-                }
-            }
-            let forward = score.lanes_ge(zero);
-            let step = forward.select(one, -one);
-            var local = *center;
-            for (i in 0..D) {
-                if (((mask >> i) & 1) != 0) {
-                    local[i] -= step;
-                }
-            }
-            let prime = u32x16.splat(offset);
-            let code = forward.select(*key +% prime, *key -% prime);
-            corner16<D, MODE>(&code, &local, inverse, &f32x16.splat(radius), out);
-        }
+        let xy = PRIME[0] +% PRIME[1];
+        let forward_x = residual[0].lanes_ge(zero);
+        let forward_y = residual[1].lanes_ge(zero);
+        let forward_xy = (residual[0] + residual[1]).lanes_ge(zero);
+        let kx = forward_x.select(*key +% PRIME[0], *key -% PRIME[0]);
+        let ky = forward_y.select(*key +% PRIME[1], *key -% PRIME[1]);
+        let kxy = forward_xy.select(*key +% xy, *key -% xy);
+        var local = *center;
+        let r = f32x16.splat(radius);
+        local[0] -= forward_x.select(one, -one);
+        corner16<D, MODE>(&kx, &local, inverse, &r, out);
+        local[0] = center[0];
+        local[1] -= forward_y.select(one, -one);
+        corner16<D, MODE>(&ky, &local, inverse, &r, out);
+        let step = forward_xy.select(one, -one);
+        local[0] = center[0] - step;
+        local[1] = center[1] - step;
+        corner16<D, MODE>(&kxy, &local, inverse, &r, out);
         return;
     }
     // A step on H axes adds H*(D+1-H)*unit to the norm squared
@@ -1656,6 +1737,39 @@ fn neighbors16<
     }
 }
 
+// Build each prefix from the same fractions so independent corners
+// can overlap. Each component is decremented at most once. The last
+// prefix takes every axis and needs no rank comparisons.
+@target::arch("x86_64")
+@codegen::target_feature("avx512f")
+@codegen::inline
+fn prefix16<
+    const D: usize,
+    const MODE: usize,
+    const K: usize
+>(
+    key: &u32x16,
+    local: &f32x16[4],
+    rank: &f32x16[4],
+    inverse: f32,
+    radius: f32,
+    out: &mut f32x16[4]
+) {
+    var advanced = *local;
+    var code = *key;
+    for (i in 0..D) {
+        if (K == D) {
+            advanced[i] -= 1.0;
+            code = code +% PRIME[i];
+        } else {
+            let next = rank[i].lanes_lt(f32x16.splat(K as f32));
+            advanced[i] -= next.select(f32x16.splat(1.0), f32x16.splat(0.0));
+            code = code +% next.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
+        }
+    }
+    corner16<D, MODE>(&code, &advanced, inverse, &f32x16.splat(radius), out);
+}
+
 // Rank ties favor earlier axes. The nearest lattice site is one of
 // the D+1 ranked prefixes. A strict distance comparison keeps the first.
 @target::arch("x86_64")
@@ -1696,28 +1810,28 @@ fn lattice16<
         let cell = floor as i32x16; // Checked lattice range and integral floor.
         let index = memory::bitcast<u32x16>(cell);
         key = key +% (index *% PRIME[i]);
+        rank[i] = f32x16.splat(i as f32);
         for (j in 0..i) {
-            let before = local[j].lanes_ge(local[i]);
-            rank[i] += before.select(one, zero);
-            rank[j] += before.select(zero, one);
+            // Fractions in [0,1] have ordered nonnegative binary32 words.
+            // Promote the later axis only on strict inequality.
+            let delta = memory::bitcast<i32x16>(
+                local[j]
+            ) -% memory::bitcast<i32x16>(local[i]);
+            let later = memory::bitcast<f32x16>((delta >> 31) & 0x3f800000);
+            rank[i] -= later;
+            rank[j] += later;
         }
     }
     var value: f32x16[4] = [zero; 4];
     if (MODE != 0 && !smooth) {
         corner16<D, MODE>(&key, &local, inverse, &f32x16.splat(radius), &mut value);
-        for (k in 0..D) {
-            for (i in 0..D) {
-                let next = rank[i].lanes_eq(f32x16.splat(k as f32));
-                local[i] -= next.select(one, zero);
-                key = key +% next.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
-            }
-            corner16<D, MODE>(
-                &key,
-                &local,
-                inverse,
-                &f32x16.splat(radius),
-                &mut value
-            );
+        prefix16<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
+        prefix16<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
+        if (D >= 3) {
+            prefix16<D, MODE, 3>(&key, &local, &rank, inverse, radius, &mut value);
+        }
+        if (D == 4) {
+            prefix16<D, MODE, 4>(&key, &local, &rank, inverse, radius, &mut value);
         }
         let scale: f32 = if (D == 2) { 99.0 } else if (D == 3) { 32.0 } else { 25.0 };
         for (i in 0..D) {
@@ -1731,7 +1845,7 @@ fn lattice16<
     // of the comparison loop. Each axis is advanced at most once.
     var prefix = zero;
     // Four squared fractions sum to at most four before projection.
-    var distance = f32x16.splat(5.0);
+    var distance = zero;
     for (k in 0..D + 1) {
         let length = f32x16.splat(k as f32);
         var squares = zero;
@@ -1742,9 +1856,13 @@ fn lattice16<
             total += delta;
         }
         let sq = squares - total * total * unit;
-        let closer = sq.lanes_lt(distance);
-        distance = closer.select(sq, distance);
-        prefix = closer.select(length, prefix);
+        if (k == 0) {
+            distance = sq;
+        } else {
+            let closer = sq.lanes_lt(distance);
+            distance = closer.select(sq, distance);
+            prefix = closer.select(length, prefix);
+        }
     }
     var best = key;
     var center = local;
@@ -1778,6 +1896,7 @@ pub(pkg) fn smooth16(pos: &f32x16[4], dim: usize, seed: i32, out: &mut f32x16) {
 
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
+@codegen::inline
 fn basis16<const D: usize>(
     pos: &f32x16[4],
     seed: i32,

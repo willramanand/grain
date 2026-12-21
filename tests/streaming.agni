@@ -220,8 +220,8 @@ fn reject_position(
 
 // Vary the number of complete packets and every remainder. The x and y
 // slices start at different offsets, with invalid neighbors just outside.
-fn portable_positions(graph: &g::Noise) fails g::Error {
-    let field = try graph.prepare2({ backend: .portable4 });
+fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
+    let field = try graph.prepare2(options);
     let scalar = try graph.prepare2({ backend: .scalar });
     let seed: i32 = 2147483645;
     let invalid = f32.from_bits(0x7fc00000);
@@ -252,7 +252,7 @@ fn portable_positions(graph: &g::Noise) fails g::Error {
         equal(
             actual[1..n + 1],
             expected[..n],
-            span.expect("portable4"),
+            span.expect("positions"),
             reference.expect("scalar")
         );
         assert(actual[0] == 91.0 && actual[n + 1] == 91.0);
@@ -264,6 +264,42 @@ fn portable_positions(graph: &g::Noise) fails g::Error {
         reject_position(&field, x[1..n + 1], y[2..n + 2], 0);
         y[n] = invalid;
         reject_position(&field, x[1..n + 1], y[2..n + 2], 1);
+    }
+    return ok();
+}
+
+fn portable_positions(graph: &g::Noise) fails g::Error {
+    return positions(graph, { backend: .portable4 });
+}
+
+// Exercise the horizontal staging limit and a final strip shorter than
+// one packet. Negative origins and fractional steps check axis rounding.
+fn direct(graph: &g::Noise) fails g::Error {
+    try traversal(graph);
+    try positions(graph, { backend: .auto });
+    let scalar = try graph.prepare4({ backend: .scalar });
+    let fast = try graph.prepare4({ backend: .auto });
+    let widths: usize[7] = [255, 256, 257, 263, 264, 265, 513];
+    var a: f32[4120] = [91.0; 4120];
+    var b: f32[4120] = [92.0; 4120];
+    for (width in widths) {
+        let g4 = g::Grid4 {
+            x: { count: *width, origin: -257, step: 0.375, offset: 0.001 },
+            y: { count: 2, origin: -3, step: 0.875, offset: 0.025 },
+            z: { count: 2, origin: 7, step: 0.525, offset: -1.75 },
+            w: { count: 2, origin: -2, step: 0.65, offset: 1.125 }
+        };
+        let end = *width * 8 + 1;
+        a[end] = 91.0;
+        let span = try fast.fill_grid(a[1..end], g4, -1729);
+        let reference = try scalar.fill_grid(b[1..end], g4, -1729);
+        equal(
+            a[1..end],
+            b[1..end],
+            span.expect("grid"),
+            reference.expect("scalar")
+        );
+        assert(a[0] == 91.0 && a[end] == 91.0);
     }
     return ok();
 }
@@ -292,12 +328,34 @@ fn checks() fails g::Error {
         try gradient_packets(&g::gradient(*axis).warp(&grid, 4194304.0), 1337);
     }
     try traversal(&g::constant(-0.0));
-    try traversal(&g::white(2.625));
+    try direct(&g::white(2.625));
+    try direct(&g::checkerboard(1.375));
+    try direct(&g::gradient({ x: -0.225, y: 0.125, z: -0.35, w: 0.5 }));
+    try direct(
+        &g::distance({ x: 0.125, y: -3.75, z: 1.5, w: -0.25 }, .euclidean)
+    );
+    try positions(&g::value(1.375), { backend: .auto });
     // Force the general schedule through the same row and tile boundaries.
     try traversal(&base.add(&g::white(2.625)));
     try traversal(&g::sine(1.25));
     try traversal(&g::ridged(5.5, f));
     try traversal(&base.fbm(f));
+    // Exercise remapped, scaled and literal displacement controls,
+    // including a general graph which cannot take the direct path.
+    let factors = g::Axes { x: -0.875, y: 0.125, z: 0.0, w: 1.375 };
+    let value = g::value(3.75);
+    let remapped = value.remap(0.75, -0.625, -0.25, 1.125);
+    let negative = g::constant(-2.375);
+    try traversal(&base.warp_by(&grid, &negative, factors));
+    try traversal(&value.warp_by(&outer, &base, factors));
+    try traversal(&base.warp_by(&outer, &negative.mul(&remapped), factors));
+    try traversal(&base.warp_by(&grid, &remapped.mul(&negative), factors));
+    try traversal(&base.warp_by(&grid, &remapped.mul(&base), factors));
+    try gradient_packets(&base.warp_by(&displacement, &remapped, factors), -1729);
+    try positions(
+        &base.warp_by(&grid, &remapped.mul(&negative), factors),
+        { backend: .auto }
+    );
     try traversal(&base.warp_independent(&displacement, -1.375, f));
     try traversal(&g::perlin(3.625).warp_progressive(&displacement, 2.5, f));
     try traversal(&g::cellular_lookup(4.25, {}, &base));

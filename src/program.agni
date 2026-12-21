@@ -50,8 +50,59 @@ pub(pkg) struct Pipeline impl Copy {
     pub(pkg) warp_scale: f32 = 1.0;
     /// Displacement basis.
     pub(pkg) basis: i32 = 0;
+    /// Single-layer vector warps can take their amplitude from a second field.
+    pub(pkg) amplitude: Op = .constant;
+    /// Reciprocal feature size or the literal for a constant.
+    pub(pkg) amplitude_parameter: f32 = 0.0;
+    /// Optional range conversion before the output multiplier.
+    pub(pkg) remap: bool = false;
+    /// Original input endpoints and destination endpoints.
+    pub(pkg) endpoints: f32[4] = [0.0; 4];
+    /// Constant multiplier applied after range conversion.
+    pub(pkg) multiplier: f32 = 1.0;
     /// Amplitude normalization divisor, or one for raw layers.
     pub(pkg) divisor: f32 = 1.0;
+}
+
+fn plain_lattice(n: Node): bool {
+    return n.a == 0 && match n.op {
+        .perlin | .simplex | .value | .super_simplex | .continuous => true,
+        _ => false,
+    };
+}
+
+// Recognize a scalar amplitude with optional remapping and constant gain.
+// Keep both operations in their original order, including division.
+fn amplitude(nodes: Slice<Node>, id: usize, path: &mut Pipeline): bool {
+    var n = nodes[id - 1];
+    if (n.op == .multiply) {
+        let a = nodes[n.a - 1];
+        let b = nodes[n.b - 1];
+        if (a.op == .constant) {
+            path.multiplier = a.p;
+            n = b;
+        } else if (b.op == .constant) {
+            path.multiplier = b.p;
+            n = a;
+        } else {
+            return false;
+        }
+    }
+    if (n.op == .remap) {
+        path.remap = true;
+        path.endpoints = [n.p, n.q, n.r, n.s];
+        n = nodes[n.a - 1];
+    }
+    path.amplitude = n.op;
+    if (n.op == .constant) {
+        path.amplitude_parameter = n.p;
+        return true;
+    }
+    if (!plain_lattice(n)) {
+        return false;
+    }
+    path.amplitude_parameter = 1.0 / n.p;
+    return true;
 }
 
 // Restrict fusion to plain domains. In particular a transform on either
@@ -68,14 +119,10 @@ fn pipeline(nodes: Slice<Node>): Pipeline {
         }
     } else if (
         n.op == .fractal_sum || n.op == .fractal_ridge || n.op == .warp || n.op == .progressive ||
-            n.op == .independent || n.op == .cellular_lookup
+            n.op == .independent || n.op == .warp_by || n.op == .cellular_lookup
     ) {
         let leaf = nodes[n.a - 1];
-        if (
-            leaf.a != 0 ||
-                !(leaf.op == .perlin || leaf.op == .simplex || leaf.op == .value ||
-                    leaf.op == .super_simplex || leaf.op == .continuous)
-        ) {
+        if (!plain_lattice(leaf)) {
             return {};
         }
         path.source = leaf.op;
@@ -88,7 +135,17 @@ fn pipeline(nodes: Slice<Node>): Pipeline {
             path.warp_scale = 1.0 / n.p;
         } else {
             let v = nodes[n.b - 1];
-            if (v.op != .vector || v.a != 0 || n.c != 0) {
+            if (v.op != .vector || v.a != 0) {
+                return {};
+            }
+            if (n.op == .warp_by) {
+                if (
+                    n.fractal.octaves != 1 || n.c == 0 || n.d != 0 ||
+                        !amplitude(nodes, n.c, &mut path)
+                ) {
+                    return {};
+                }
+            } else if (n.c != 0) {
                 return {};
             }
             path.warp_scale = 1.0 / v.p;

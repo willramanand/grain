@@ -159,7 +159,13 @@ fn valid_prefix<const D: usize>(
     limit: f32
 ): usize {
     let bound = f32x8.splat(limit);
+    if (xs.len() < 8) {
+        return 0;
+    }
+    // Start with a full packet, then align the remaining packet count to
+    // the end of the input. No access reaches beyond the validated lengths.
     var index: usize = 0;
+    var step = (xs.len() - 1) % 8 + 1;
     while (index + 8 <= xs.len()) {
         let x = f32x8.load(xs, index).abs().lanes_le(bound);
         let y = f32x8.load(ys, index).abs().lanes_le(bound);
@@ -176,7 +182,8 @@ fn valid_prefix<const D: usize>(
         } else if (!(x & y).all()) {
             break;
         }
-        index += 8;
+        index += step;
+        step = 8;
     }
     return index;
 }

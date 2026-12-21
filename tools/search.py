@@ -37,9 +37,70 @@ struct Query {
 const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4EB2F];
 """
 
+# Expose independent sites to the scheduler. The emitted blocks
+# preserve the x-fastest order and specialize their constant offsets.
+SITE = """let key = row +% x.cast_unsigned() *% PRIME[0];
+@DISPLACE
+let offset: i32[4] = [x, y, z, w];
+var cost = f32xN.splat(0.0);
+for (i in 0..D) {
+    let d = (local[i] - (offset[i] as f32)) - shift[i];
+    if (M == 4) {
+        cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
+    } else if (M == 3) {
+        cost += d.abs() + d * d;
+    } else if (M == 2) {
+        cost += d.abs();
+    } else {
+        cost += d * d;
+    }
+}
+if (distance) {
+    if (both) {
+        let other = first.lanes_gt(cost).select(first, cost);
+        second = second.lanes_lt(other).select(second, other);
+    }
+} else {
+    let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
+    let code = u32xN.splat(digit.cast_unsigned());
+    var closer = cost.lanes_lt(first);
+    if (D >= 3) {
+        closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
+    }
+    winner = closer.select(key, winner);
+    order = closer.select(code, order);
+}
+first = first.lanes_lt(cost).select(first, cost);
+"""
+
+
+def row():
+    return 'let row = plane +% y.cast_unsigned() *% PRIME[1];\n' + ''.join(
+        '{\nlet x:i32 = ' + str(x) + ';\n' + SITE + '}\n' for x in (-1, 0, 1)
+    )
+
+
+def plane():
+    return 'let plane = base; let z: i32 = 0; let w: i32 = 0;\n' + ''.join(
+        '{\nlet y:i32=' + str(y) + ';\n' + row() + '}\n' for y in (-1, 0, 1)
+    )
+
+
+SELECT = """    if (q.jitter == 0.0) {
+        by_metricN<D,3,0>(q,pos,seed,sites,out,empty[..]);
+    } else if (q.output < 0) {
+        by_metricN<D,0,0>(q,pos,seed,sites,out,empty[..]);
+    } else if (q.output == 0) {
+        by_metricN<D,1,0>(q,pos,seed,sites,out,empty[..]);
+    } else {
+        by_metricN<D,2,0>(q,pos,seed,sites,out,empty[..]);
+    }"""
+
 BODY = """
-// Each byte gives a nonzero odd integer in [-255, 255]. Their squares
-// and every intermediate sum are exactly representable in binary32.
+// Each half component is an exact odd multiple of 0.5. Every squared
+// partial sum is an exact multiple of 0.25 below 65536. Recover the
+// original length before division, then double the quotient so even
+// a subnormal scale rounds just as in the scalar displacement.
 @codegen::inline
 @ATTR
 fn displacementN<const D: usize>(key: &u32xN, radius: f32, shift: &mut f32xN[4]) {
@@ -47,12 +108,12 @@ fn displacementN<const D: usize>(key: &u32xN, radius: f32, shift: &mut f32xN[4])
     @WORD
     var square = f32xN.splat(0.0);
     for (i in 0..D) {
-        let d = (memory::bitcast<i32xN>(word & 255) as f32xN) * 2.0 - 255.0;
+        let d = (memory::bitcast<i32xN>(word & 255) as f32xN) - 127.5;
         square += d * d;
         shift[i] = d;
         word = word >> 8;
     }
-    let scale = f32xN.splat(radius) / square.sqrt();
+    let scale = (f32xN.splat(radius) / (square.sqrt() * 2.0)) * 2.0;
     for (i in 0..D) {
         shift[i] *= scale;
     }
@@ -130,7 +191,7 @@ fn facesN<const D: usize>(base: &u32xN, local: &f32xN[4], radius: f32, bound: &f
 }
 
 @ATTR
-fn scanN<const D: usize, const M: usize>(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut f32xN) {
+fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut f32xN, @CACHE_NAME:Slice<f32xN[4]>) {
     let radius = q.jitter * 0.35;
     var floor: f32xN[4] = [f32xN.splat(0.0); 4];
     var local = floor;
@@ -146,9 +207,8 @@ fn scanN<const D: usize, const M: usize>(q: Query, pos: &f32xN[4], seed: i32, si
     // implement min and max without handling unordered or negative-zero cases.
     var first = f32xN.splat(12.0);
     var second = first;
-    let lookup = q.output == LOOKUP;
-    let distance = q.output >= 0;
-    let both = q.output > 0;
+    let distance = if (KIND == 3) { q.output >= 0 } else { KIND != 0 };
+    let both = if (KIND == 3) { q.output > 0 } else { KIND == 2 };
     var winner = base;
     var order = u32xN.splat(0);
     let depth: i32 = if (D > 2) { 1 } else { 0 };
@@ -157,6 +217,7 @@ fn scanN<const D: usize, const M: usize>(q: Query, pos: &f32xN[4], seed: i32, si
     // Visit the containing row first in 3D and 4D so partial distances
     // can exclude subsequent whole rows. Preserve the x-fastest tie
     // breaker independently of this traversal.
+@PREFIX
     for (l in (-frames)..(frames + 1)) {
         let w = if (D >= 3 && l < 1) { -frames - l } else { l };
         let cube = base +% w.cast_unsigned() *% PRIME[3];
@@ -165,7 +226,7 @@ fn scanN<const D: usize, const M: usize>(q: Query, pos: &f32xN[4], seed: i32, si
             let plane = cube +% z.cast_unsigned() *% PRIME[2];
             for (j in -1..2) {
                 let y = if (D >= 3 && j < 1) { -1 - j } else { j };
-                if (D >= 3) {
+                if (D>=3) {
                     // The x component of the center distance is minimized
                     // at offset zero for every lane. Each jitter shifts
                     // that distance by at most r in L2 and sqrt(D)*r in L1.
@@ -192,48 +253,11 @@ fn scanN<const D: usize, const M: usize>(q: Query, pos: &f32xN[4], seed: i32, si
                         continue;
                     }
                 }
-                let row = plane +% y.cast_unsigned() *% PRIME[1];
-                for (x in -1..2) {
-                    let key = row +% x.cast_unsigned() *% PRIME[0];
-                    if (radius > 0.0) {
-                        displacementN<D>(&key, radius, &mut shift);
-                    }
-                    let offset: i32[4] = [x, y, z, w];
-                    var cost = f32xN.splat(0.0);
-                    for (i in 0..D) {
-                        let d = (local[i] - (offset[i] as f32)) - shift[i];
-                        if (M == 4) {
-                            cost = cost.lanes_gt(d.abs()).select(cost, d.abs());
-                        } else if (M == 3) {
-                            cost += d.abs() + d * d;
-                        } else if (M == 2) {
-                            cost += d.abs();
-                        } else {
-                            cost += d * d;
-                        }
-                    }
-                    if (distance) {
-                        if (both) {
-                            let other = first.lanes_gt(cost).select(first, cost);
-                            second = second.lanes_lt(other).select(second, other);
-                        }
-                    } else {
-                        let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32xN.splat(digit.cast_unsigned());
-                        var closer = cost.lanes_lt(first);
-                        if (D >= 3) {
-                            closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
-                        }
-                        winner = closer.select(key, winner);
-                        if (D >= 3 || lookup) {
-                            order = closer.select(code, order);
-                        }
-                    }
-                    first = first.lanes_lt(cost).select(first, cost);
-                }
+@ROW
             }
         }
     }
+@SUFFIX
     if (q.output == LOOKUP) {
         if (radius > 0.0) {
             displacementN<D>(&winner, radius, &mut shift);
@@ -294,14 +318,24 @@ fn scanN<const D: usize, const M: usize>(q: Query, pos: &f32xN[4], seed: i32, si
 
 @codegen::inline
 @ATTR
-fn metricN<const D: usize>(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut f32xN) {
+fn by_metricN<const D: usize, const KIND: usize, const CACHED:usize>(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut f32xN, cache:Slice<f32xN[4]>) {
     match q.metric {
-        2 => { scanN<D, 2>(q, pos, seed, sites, out); },
-        3 => { scanN<D, 3>(q, pos, seed, sites, out); },
-        4 => { scanN<D, 4>(q, pos, seed, sites, out); },
+        2 => { scanN<D,2,KIND,CACHED>(q, pos, seed, sites, out,cache); },
+        3 => { scanN<D,3,KIND,CACHED>(q, pos, seed, sites, out,cache); },
+        4 => { scanN<D,4,KIND,CACHED>(q, pos, seed, sites, out,cache); },
         5 => { resolveN(q, pos, seed, sites, out, &f32xN.splat(0.0), &f32xN.splat(0.0)); },
-        _ => { scanN<D, 0>(q, pos, seed, sites, out); },
+        _ => { scanN<D,0,KIND,CACHED>(q, pos, seed, sites, out,cache); },
     }
+}
+
+// Select site metadata (0), nearest distance (1), or two distances
+// (2) before entering the AVX2 search. The compact runtime selection
+// (3) serves zero jitter on AVX2 and all queries on other widths.
+@codegen::inline
+@ATTR
+fn metricN<const D:usize>(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut f32xN) {
+    let empty:f32xN[4][0]=[];
+@SELECT
 }
 
 /// Search independent points and cache the complete nearest site across
@@ -328,10 +362,68 @@ pub(pkg) fn applyN(n: Instruction, pos: &f32xN[4], seed: i32, sites: &mut f32xN[
 """
 
 
+CACHE = """
+/// Fill the first-ring displacements in x-fastest order. The caller holds
+/// x fixed and rebuilds this table at every change of y or z cell.
+@ATTR
+pub(pkg) fn populate8<const D:usize>(code:&u32x8,jitter:f32,cache:SliceMut<f32x8[4]>) {
+    let radius=jitter*0.35;
+    var plane=*code -% PRIME[0] -% PRIME[1];
+    if (D == 3) {plane = plane -% PRIME[2];}
+    let layers:usize = if (D == 2) {1} else {3};
+    for (layer in 0..layers) {
+        var site = plane;
+        for (row in 0..3) {
+            for (i in 0..3) {
+                let key = site +% (i as u32) *% PRIME[0];
+                displacement8<D>(&key,radius,&mut cache[layer*9+row*3+i]);
+            }
+            site=site +% PRIME[1];
+        }
+        plane=plane +% PRIME[2];
+    }
+}
+
+/// Use a dense strip's first ring with the usual rank and exterior tests.
+@ATTR
+pub(pkg) fn cached8<const D:usize>(n:Instruction,pos:&f32x8[4],seed:i32,sites:&mut f32x8[4],out:&mut f32x8,cache:Slice<f32x8[4]>) {
+    let output=match n.op {
+        .cellular_lookup => LOOKUP,
+        .cellular_value => VALUE,
+        _ => n.integer / 8,
+    };
+    let q=Query {metric:n.integer%8,output:output,jitter:n.args[1],dim:D};
+    if (output < 0) {by_metricN<D,0,1>(q,pos,seed,sites,out,cache);}
+    else if (output == 0) {by_metricN<D,1,1>(q,pos,seed,sites,out,cache);}
+    else {by_metricN<D,2,1>(q,pos,seed,sites,out,cache);}
+}
+"""
+
+
 def specialization(width, feature):
     guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")\n'
              if feature else '')
-    text = BODY.replace('@ATTR\n', guard)
+    compact = 'let row = plane +% y.cast_unsigned() *% PRIME[1];\nfor (x in -1..2) {\n' + SITE + '}'
+    text = (BODY + (CACHE if width == 8 else '')).replace('@ATTR\n', guard)
+    start = 'if (D == 2) {\n' + plane() + '} else {'
+    text = text.replace('@PREFIX', start if width == 8 else '')
+    text = text.replace('@SUFFIX', '}' if width == 8 else '')
+    text = text.replace('@ROW', row() if width == 8 else compact)
+    # In AVX2 the compact rank specialization handles exactly zero jitter,
+    # so all sites omit their mixer and normalization at compile time.
+    # Other widths use the same compact rank mode for all radii.
+    call = 'displacementN<D>(&key, radius, &mut shift);'
+    guard_site = 'KIND != 3' if width == 8 else 'radius > 0.0'
+    displacement = f'if ({guard_site}) {{ {call} }}'
+    if width == 8:
+        displacement = '''if (CACHED == 1) {
+            let layer = if (D == 2) { 0 } else { z + 1 };
+            let slot = (layer * 9 + (y+1) * 3 + x+1) as usize; // Checked offsets in -1..1.
+            shift = cache[slot];
+        } else ''' + displacement
+    text = text.replace('@CACHE_NAME', 'cache' if width == 8 else '_cache')
+    text = text.replace('@DISPLACE', displacement)
+    text = text.replace('@SELECT', SELECT if width == 8 else '    by_metricN<D,3,0>(q,pos,seed,sites,out,empty[..]);')
     floor = ('hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr()'
              if width == 8 else 'pos[i].floor()')
     text = text.replace('@FLOOR', floor)

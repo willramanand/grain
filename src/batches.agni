@@ -2,6 +2,10 @@ module batches;
 
 import std::math;
 @target::arch("x86_64")
+import std::memory;
+@target::arch("x86_64")
+import kernel;
+@target::arch("x86_64")
 import std::arch;
 import domain::{Range, Grid4, Axis};
 @target::arch("x86_64")
@@ -917,12 +921,12 @@ fn dispatch(
                     return packed<4, CAPACITY>(program, out, g, xs, ys, zs, ws, seed);
                 }
                 if (p.info.dimensions == 2) {
-                    return packed<2, 0>(program, out, g, xs, ys, zs, ws, seed);
+                    return regular<2>(program, out, g, xs, ys, zs, ws, seed);
                 }
                 if (p.info.dimensions == 3) {
-                    return packed<3, 0>(program, out, g, xs, ys, zs, ws, seed);
+                    return regular<3>(program, out, g, xs, ys, zs, ws, seed);
                 }
-                return packed<4, 0>(program, out, g, xs, ys, zs, ws, seed);
+                return regular<4>(program, out, g, xs, ys, zs, ws, seed);
             }
             return run8(&p.expanded, out, g, xs, ys, zs, ws, seed);
         }
@@ -1148,6 +1152,47 @@ pub(pkg) fn periodic<const SLOTS: usize>(
     width: usize,
     seed: i32
 ): Range {
+    if (SLOTS == 0) {
+        let empty = Grid4 {
+            x: { count: 0 },
+            y: { count: 0 },
+            z: { count: 0 },
+            w: { count: 0 }
+        };
+        match p.path.root.op {
+            .gradient => {
+                return regular_grid<
+                    4,
+                    GRADIENT,
+                    1
+                >(&p.path, out, empty, seed, xs, ys, zs, ws, width);
+            },
+            .distance => {
+                if (p.path.root.integer == 0 || p.path.root.integer == 5) {
+                    return regular_grid<
+                        4,
+                        EUCLIDEAN,
+                        1
+                    >(&p.path, out, empty, seed, xs, ys, zs, ws, width);
+                }
+            },
+            .checkerboard => {
+                return regular_grid<
+                    4,
+                    CHECKER,
+                    1
+                >(&p.path, out, empty, seed, xs, ys, zs, ws, width);
+            },
+            .white => {
+                return regular_grid<
+                    4,
+                    WHITE,
+                    1
+                >(&p.path, out, empty, seed, xs, ys, zs, ws, width);
+            },
+            _ => {},
+        }
+    }
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var work: f32x8[SLOTS] = [f32x8.splat(0.0); SLOTS];
     var lo = f32x8.splat(3.4028234e38);
@@ -1207,6 +1252,391 @@ pub(pkg) fn periodic<const SLOTS: usize>(
             hw::M256.from_repr(hi)
         ).repr();
         start += 8;
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+// Dispatch cheap fields once for a whole fill. Specializing the operation
+// leaves the hot loop with one live coordinate packet and two reductions.
+@target::arch("x86_64")
+const GRADIENT: usize = 1;
+@target::arch("x86_64")
+const EUCLIDEAN: usize = 2;
+@target::arch("x86_64")
+const CHECKER: usize = 3;
+@target::arch("x86_64")
+const WHITE: usize = 4;
+@target::arch("x86_64")
+const VALUE: usize = 5;
+
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn regular<const D: usize>(
+    p: &Program,
+    out: SliceMut<f32>,
+    g: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    match p.path.root.op {
+        .cellular_distance | .cellular_value | .cellular_lookup => {
+            let n = p.path.root;
+            // Amortize site construction over at least four dense rows.
+            if (
+                D <= 3 && xs.is_empty() && g.y.count >= 4 && g.y.step < n.p * 0.25 && n.q > 0.0 &&
+                    n.integer % 8 != 5
+            ) {
+                if (D == 2) {
+                    return stream::dense_cells<2, 9>(&p.path, g, seed, out);
+                }
+                // Nearest distance alone prunes most 3D rows before
+                // normalizing them. Keep that cheaper query on demand.
+                if (n.op != .cellular_distance || n.integer / 8 != 0) {
+                    return stream::dense_cells<3, 27>(&p.path, g, seed, out);
+                }
+            }
+        },
+        .gradient => {
+            return direct<D, GRADIENT>(&p.path, out, g, xs, ys, zs, ws, seed);
+        },
+        .distance => {
+            if (p.path.root.integer == 0 || p.path.root.integer == 5) {
+                return direct<D, EUCLIDEAN>(&p.path, out, g, xs, ys, zs, ws, seed);
+            }
+        },
+        .checkerboard => {
+            return direct<D, CHECKER>(&p.path, out, g, xs, ys, zs, ws, seed);
+        },
+        .white => {
+            return direct<D, WHITE>(&p.path, out, g, xs, ys, zs, ws, seed);
+        },
+        .value => {
+            if (!xs.is_empty()) {
+                return direct<D, VALUE>(&p.path, out, g, xs, ys, zs, ws, seed);
+            }
+        },
+        _ => {},
+    }
+    return packed<D, 0>(p, out, g, xs, ys, zs, ws, seed);
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn simple<
+    const D: usize,
+    const KIND: usize
+>(p: &Pipeline, coords: &Point, seed: i32, out: &mut f32x8) {
+    let n = p.root;
+    if (KIND == GRADIENT) {
+        var sum = coords[0] * n.p + coords[1] * n.q;
+        if (D >= 3) {
+            sum += coords[2] * n.r;
+        }
+        if (D == 4) {
+            sum += coords[3] * n.s;
+        }
+        *out = sum + 0.0;
+    } else if (KIND == EUCLIDEAN) {
+        let args: f32[4] = [n.p, n.q, n.r, n.s];
+        var sum = f32x8.splat(0.0);
+        for (i in 0..D) {
+            let delta = coords[i] - args[i];
+            sum += delta * delta;
+        }
+        *out = sum.sqrt();
+    } else {
+        var pos: Point = [f32x8.splat(0.0); 4];
+        for (i in 0..D) {
+            pos[i] = coords[i] * p.scale + 0.0;
+        }
+        if (KIND == CHECKER) {
+            generator_vectors::checkerboard8(
+                &pos[0],
+                &pos[1],
+                &pos[2],
+                &pos[3],
+                D,
+                seed,
+                out
+            );
+        } else if (KIND == WHITE) {
+            generator_vectors::white8(
+                &pos[0],
+                &pos[1],
+                &pos[2],
+                &pos[3],
+                D,
+                seed,
+                out
+            );
+        } else {
+            generator_vectors::value8(
+                &pos[0],
+                &pos[1],
+                &pos[2],
+                &pos[3],
+                D,
+                seed,
+                out
+            );
+        }
+    }
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn include8(lo: &mut f32x8, hi: &mut f32x8, value: &f32x8) {
+    *lo = hw::_mm256_min_ps(
+        hw::M256.from_repr(*value),
+        hw::M256.from_repr(*lo)
+    ).repr();
+    *hi = hw::_mm256_max_ps(
+        hw::M256.from_repr(*value),
+        hw::M256.from_repr(*hi)
+    ).repr();
+}
+
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn direct<
+    const D: usize,
+    const KIND: usize
+>(
+    p: &Pipeline,
+    out: SliceMut<f32>,
+    g: Grid4,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    seed: i32
+): Range {
+    let zero = f32x8.splat(0.0);
+    var point: Point = [zero; 4];
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    var v = zero;
+    // An overlapping final packet repeats only valid samples. The min/max
+    // reductions are idempotent and all storage remains inside the slices.
+    if (!xs.is_empty()) {
+        var i: usize = 0;
+        while (i < out.len()) {
+            i = i.min(out.len() - 8);
+            point[0] = f32x8.load(xs, i);
+            point[1] = f32x8.load(ys, i);
+            if (D >= 3) {
+                point[2] = f32x8.load(zs, i);
+            }
+            if (D == 4) {
+                point[3] = f32x8.load(ws, i);
+            }
+            simple<D, KIND>(p, &point, seed, &mut v);
+            v.store(out[..], i);
+            include8(&mut lo, &mut hi, &v);
+            i += 8;
+        }
+    } else {
+        return regular_grid<D, KIND, 0>(p, out, g, seed, xs, ys, zs, ws, g.x.count);
+    }
+    return { min: lo.reduce_min(), max: hi.reduce_max() };
+}
+
+// Each axis contributes one word per lane. For gradient and distance it
+// encodes a float, for checkerboard a parity bit, for white a hash input.
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn term<const KIND: usize>(
+    coord: &f32x8,
+    scale: f32,
+    factor: f32,
+    prime: u32,
+    dest: &mut u32x8
+) {
+    if (KIND == WHITE) {
+        *dest = memory::bitcast<u32x8>(*coord * scale + 0.0) *% prime;
+    } else if (KIND == CHECKER) {
+        let whole = hw::_mm256_floor_ps(hw::M256.from_repr(*coord * scale)).repr();
+        cpu::lattice8(&whole, dest);
+    } else if (KIND == EUCLIDEAN) {
+        let delta = *coord - factor;
+        *dest = memory::bitcast<u32x8>(delta * delta);
+    } else {
+        *dest = memory::bitcast<u32x8>(*coord * factor);
+    }
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn append<const KIND: usize>(a: &u32x8, b: &u32x8, dest: &mut u32x8) {
+    if (KIND == WHITE) {
+        cpu::mix8(&(*a +% *b), dest);
+    } else if (KIND == CHECKER) {
+        *dest = *a ^ *b;
+    } else {
+        *dest = memory::bitcast<u32x8>(
+            memory::bitcast<f32x8>(*a) + memory::bitcast<f32x8>(*b)
+        );
+    }
+}
+
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn finish<const KIND: usize>(code: &u32x8, value: &mut f32x8) {
+    if (KIND == WHITE) {
+        let bits = memory::bitcast<i32x8>(*code) >> 8;
+        *value = (bits as f32x8) * (1.0 / 8388608.0);
+    } else if (KIND == CHECKER) {
+        *value = memory::bitcast<f32x8>((*code << 31) ^ 0xBF800000);
+    } else if (KIND == EUCLIDEAN) {
+        *value = memory::bitcast<f32x8>(*code).sqrt();
+    } else {
+        *value = memory::bitcast<f32x8>(*code) + 0.0;
+    }
+}
+
+// Precompute the X contribution once per strip. A periodic tile has
+// two horizontal and two vertical coordinates. Retain the axis order.
+@target::arch("x86_64")
+@codegen::target_feature("avx2")
+fn regular_grid<
+    const D: usize,
+    const KIND: usize,
+    const TILE: usize
+>(
+    p: &Pipeline,
+    out: SliceMut<f32>,
+    g: Grid4,
+    seed: i32,
+    xs: Slice<f32>,
+    ys: Slice<f32>,
+    zs: Slice<f32>,
+    ws: Slice<f32>,
+    width: usize
+): Range {
+    let n = p.root;
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let first = g.x.origin as f32; // Checked bounded origin.
+    var lo = f32x8.splat(3.4028234e38);
+    var hi = -lo;
+    let zero = u32x8.splat(0);
+    let height = if (TILE == 1) { zs.len() } else { g.y.count };
+    let depths: usize = if (TILE == 1 || D < 3) { 1 } else { g.z.count };
+    let frames: usize = if (TILE == 1 || D < 4) { 1 } else { g.w.count };
+    var cache: u32x8[32] = [zero; 32];
+    var col: usize = 0;
+    while (col < width) {
+        col = col.min(width - 8);
+        let count = (width - col).min(8 * cache.len());
+        let groups = (count + 7) / 8;
+        for (k in 0..groups) {
+            let i = col + (k * 8).min(count - 8);
+            var x = f32x8.splat(0.0);
+            if (TILE == 1) {
+                x = f32x8.load(xs, i);
+            } else {
+                let start = first + (i as f32); // Checked count through 2^21.
+                x = (lanes + start) * g.x.step + g.x.offset;
+            }
+            var word = zero;
+            term<KIND>(&x, p.scale, n.p, kernel::X_PRIME, &mut word);
+            var a = word;
+            if (KIND == WHITE) {
+                cpu::mix8(&(word +% seed.cast_unsigned()), &mut a);
+            }
+            if (TILE == 1) {
+                var b = zero;
+                term<KIND>(
+                    &f32x8.load(ys, i),
+                    p.scale,
+                    n.q,
+                    kernel::Y_PRIME,
+                    &mut b
+                );
+                append<KIND>(&a, &b, &mut cache[k]);
+            } else {
+                cache[k] = a;
+            }
+        }
+        var offset = col;
+        var b = zero;
+        var c = zero;
+        var d = zero;
+        for (w in 0..frames) {
+            if (TILE == 0 && D == 4) {
+                term<KIND>(
+                    &f32x8.splat(g.w.at(w)),
+                    p.scale,
+                    n.s,
+                    0x27D4EB2F,
+                    &mut d
+                );
+            }
+            for (z in 0..depths) {
+                if (TILE == 0 && D >= 3) {
+                    term<KIND>(
+                        &f32x8.splat(g.z.at(z)),
+                        p.scale,
+                        n.r,
+                        kernel::Z_PRIME,
+                        &mut c
+                    );
+                }
+                for (y in 0..height) {
+                    if (TILE == 1) {
+                        term<KIND>(
+                            &f32x8.splat(zs[y]),
+                            p.scale,
+                            n.r,
+                            kernel::Z_PRIME,
+                            &mut c
+                        );
+                        term<KIND>(
+                            &f32x8.splat(ws[y]),
+                            p.scale,
+                            n.s,
+                            0x27D4EB2F,
+                            &mut d
+                        );
+                    } else {
+                        term<KIND>(
+                            &f32x8.splat(g.y.at(y)),
+                            p.scale,
+                            n.q,
+                            kernel::Y_PRIME,
+                            &mut b
+                        );
+                    }
+                    for (k in 0..groups) {
+                        var xy = cache[k];
+                        if (TILE == 0) {
+                            append<KIND>(&cache[k], &b, &mut xy);
+                        }
+                        var xyz = xy;
+                        if (D >= 3) {
+                            append<KIND>(&xy, &c, &mut xyz);
+                        }
+                        var all = xyz;
+                        if (D == 4) {
+                            append<KIND>(&xyz, &d, &mut all);
+                        }
+                        var value = f32x8.splat(0.0);
+                        finish<KIND>(&all, &mut value);
+                        value.store(out[..], offset + (k * 8).min(count - 8));
+                        include8(&mut lo, &mut hi, &value);
+                    }
+                    offset += width;
+                }
+            }
+        }
+        col += count;
     }
     return { min: lo.reduce_min(), max: hi.reduce_max() };
 }

@@ -9,6 +9,10 @@ import simplex;
 import generator_vectors;
 import support;
 import search;
+import domain::{Range, Grid4};
+import kernel;
+import std::math;
+import std::arch::x86_64 as hw;
 import rounded;
 
 type Point = f32x8[4];
@@ -137,6 +141,34 @@ fn warp<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
     noise<D>(p.source, &point, seed, out);
 }
 
+// The amplitude and displacement both use the original input and seed.
+// Scale the amplitude separately on each axis before applying the vector.
+@codegen::target_feature("avx2")
+fn warp_by<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
+    let n = p.root;
+    let axes: f32[4] = [n.p, n.q, n.r, n.s];
+    var point: Point = [f32x8.splat(0.0); 4];
+    var amount = f32x8.splat(p.amplitude_parameter);
+    if (p.amplitude != .constant) {
+        scaled<D>(x, p.amplitude_parameter, &mut point);
+        noise<D>(p.amplitude, &point, seed, &mut amount);
+    }
+    if (p.remap) {
+        let e = p.endpoints;
+        amount = (amount - e[0]) / (e[1] - e[0]) * (e[3] - e[2]) + e[2];
+    }
+    amount = amount * p.multiplier + 0.0;
+    scaled<D>(x, p.warp_scale, &mut point);
+    var delta: Point = [f32x8.splat(0.0); 4];
+    support::vector8(&point, D, seed, p.basis, &mut delta);
+    for (i in 0..D) {
+        let scale = amount * axes[i] + 0.0;
+        let moved = x[i] + (delta[i] * scale + 0.0);
+        point[i] = moved * p.scale + 0.0;
+    }
+    noise<D>(p.source, &point, seed, out);
+}
+
 @codegen::target_feature("avx2")
 fn cells<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
     let n = p.root;
@@ -156,11 +188,92 @@ fn cells<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
     scaled<D>(x, scale, &mut point);
     search::apply8(op, &point, seed, &mut sites, out);
     if (lookup) {
-        for (i in 0..D) {
-            point[i] = (sites[i] * n.p + 0.0) * p.scale + 0.0;
-        }
-        noise<D>(p.source, &point, seed, out);
+        lookup_site<D>(p, &sites, seed, out);
     }
+}
+
+@codegen::target_feature("avx2")
+fn lookup_site<const D: usize>(p: &Pipeline, sites: &Point, seed: i32, out: &mut f32x8) {
+    var point: Point = [f32x8.splat(0.0); 4];
+    for (i in 0..D) {
+        point[i] = (sites[i] * p.root.p + 0.0) * p.scale + 0.0;
+    }
+    noise<D>(p.source, &point, seed, out);
+}
+
+/// Hold x fixed across dense rows. Only the site displacements survive
+/// between evaluations. Each query still computes its own ranked costs.
+@codegen::target_feature("avx2")
+pub(pkg) fn dense_cells<
+    const D: usize,
+    const S: usize
+>(p: &Pipeline, g: Grid4, seed: i32, data: SliceMut<f32>): Range {
+    let n = p.root;
+    let op = Instruction {
+        op: n.op,
+        dim: D,
+        args: [n.p, n.q, n.r, n.s],
+        integer: n.integer
+    };
+    let lookup = n.op == .cellular_lookup;
+    let scale = if (lookup) { p.warp_scale } else { p.scale };
+    let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+    let zero = f32x8.splat(0.0);
+    var low = f32x8.splat(3.4028234e38);
+    var high = -low;
+    let width = g.x.count;
+    var col: usize = 0;
+    while (col < width) {
+        col = col.min(width - 8);
+        let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
+        let x0 = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
+        let cell = hw::_mm256_floor_ps(hw::M256.from_repr(x0)).repr();
+        var column = u32x8.splat(0);
+        cpu::lattice8(&cell, &mut column);
+        let xcode = seed.cast_unsigned() +% column *% kernel::X_PRIME;
+        var pos: Point = [x0, zero, zero, zero];
+        let depths: usize = if (D == 2) { 1 } else { g.z.count };
+        var cache: Point[S] = [[zero; 4]; S];
+        for (k in 0..depths) {
+            var code = xcode;
+            if (D == 3) {
+                let scaled = g.z.at(k) * scale + 0.0;
+                let iz = scaled.floor() as i32; // Checked integral lattice coordinate.
+                code = code +% (iz.cast_unsigned() *% kernel::Z_PRIME);
+                pos[2] = f32x8.splat(scaled);
+            }
+            var previous: f32 = 0.0;
+            for (j in 0..g.y.count) {
+                let scaled = g.y.at(j) * scale + 0.0;
+                let current = scaled.floor();
+                if (j == 0 || current != previous) {
+                    let iy = current as i32; // Checked integral lattice coordinate.
+                    let base = code +% (iy.cast_unsigned() *% kernel::Y_PRIME);
+                    search::populate8<D>(&base, n.q, cache[..]);
+                    previous = current;
+                }
+                pos[1] = f32x8.splat(scaled);
+                var sites: Point = [zero; 4];
+                var out = zero;
+                search::cached8<D>(op, &pos, seed, &mut sites, &mut out, cache[..]);
+                if (lookup) {
+                    lookup_site<D>(p, &sites, seed, &mut out);
+                }
+                out += 0.0;
+                out.store(data[..], (k * g.y.count + j) * width + col);
+                low = hw::_mm256_min_ps(
+                    hw::M256.from_repr(low),
+                    hw::M256.from_repr(out)
+                ).repr();
+                high = hw::_mm256_max_ps(
+                    hw::M256.from_repr(high),
+                    hw::M256.from_repr(out)
+                ).repr();
+            }
+        }
+        col += 8;
+    }
+    return { min: low.reduce_min(), max: high.reduce_max() };
 }
 
 /// Evaluate a fused point packet in the prepared domain.
@@ -207,6 +320,9 @@ pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut 
         },
         .fractal_sum | .fractal_ridge | .fbm | .ridged => {
             fractal<D>(p, x, seed, out);
+        },
+        .warp_by => {
+            warp_by<D>(p, x, seed, out);
         },
         .warp | .progressive | .independent => {
             warp<D>(p, x, seed, out);

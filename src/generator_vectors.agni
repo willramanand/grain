@@ -185,9 +185,8 @@ pub(pkg) fn checkerboard8(
         index8(w, &mut n);
         parity ^= n;
     }
-    *out = (parity & 1).lanes_eq(
-        u32x8.splat(0)
-    ).select(f32x8.splat(-1.0), f32x8.splat(1.0));
+    // Toggle just the sign of -1.0 on odd squares.
+    *out = memory::bitcast<f32x8>(u32x8.splat(0xBF800000) ^ (parity << 31));
 }
 
 @target::arch("x86_64")
@@ -229,6 +228,28 @@ fn plane8(base: &u32x8, a: &f32x8, b: &f32x8, out: &mut f32x8) {
     *out = lo + *b * (hi - lo);
 }
 
+// When a packet occupies one lattice cell, hash all eight corners
+// of a cube together. Interpolate each plane in the original order.
+@target::arch("x86_64")
+@codegen::inline
+@codegen::target_feature("avx2")
+fn cube8(base: u32, a: &f32x8, b: &f32x8, c: &f32x8, out: &mut f32x8) {
+    let x = kernel::X_PRIME;
+    let y = kernel::Y_PRIME;
+    let z = kernel::Z_PRIME;
+    let offsets: u32x8 = [0, x, y, x +% y, z, z +% x, z +% y, z +% x +% y];
+    var v = f32x8.splat(0.0);
+    corner8(&(u32x8.splat(base) +% offsets), &mut v);
+    var plane: f32x8[2] = [f32x8.splat(0.0); 2];
+    for (i in 0..2) {
+        let j = i * 4;
+        let lo = v[j] + *a * (v[j + 1] - v[j]);
+        let hi = v[j + 2] + *a * (v[j + 3] - v[j + 2]);
+        plane[i] = lo + *b * (hi - lo);
+    }
+    *out = plane[0] + *c * (plane[1] - plane[0]);
+}
+
 /// Hash and interpolate eight value samples on the active axes.
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
@@ -256,6 +277,15 @@ pub(pkg) fn value8(
     }
     var p = f32x8.splat(0.0);
     var q = p;
+    if (dim >= 3 && base.lanes_eq(u32x8.splat(base[0])).all()) {
+        cube8(base[0], &a, &b, &c, &mut p);
+        if (dim == 4) {
+            cube8(base[0] +% W_PRIME, &a, &b, &c, &mut q);
+            p += d * (q - p);
+        }
+        *out = p + 0.0;
+        return;
+    }
     plane8(&base, &a, &b, &mut p);
     if (dim == 2) {
         *out = p + 0.0;
