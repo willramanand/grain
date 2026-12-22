@@ -15,9 +15,8 @@ fn sample(n: &Noise, target: f32) fails g::Error {
 // Direct binary64 Minkowski norms from six complete rings of sites.
 // Vary grid jitter independently from size jitter and saturate controls.
 fn ranked(jitter: f32, size: f32, power: f32, ratio: f32, w: f32) fails g::Error {
-    let cells = g::Cells::new(
+    let cells = g::Cells::minkowski(
         1.0,
-        .minkowski,
         &Noise::constant(jitter),
         &Noise::constant(size),
         &Noise::constant(power)
@@ -71,7 +70,7 @@ fn checks() fails g::Error {
     let y = Noise::gradient({ y: 1.0 });
     try sample(&y.warp(&lifted, 1.0), -1.625);
     let varying = Noise::from_components(&zero, &zero, &zero, &w);
-    let sites = g::Cells::new(1.0, .euclidean, &zero, &zero, &one);
+    let sites = g::Cells::new(1.0, .euclidean, &zero, &zero);
     try sample(&w.warp(&sites.lookup(.first, &varying), 1.0), -0.625);
     try sample(&w.warp(&varying.warp(&axis, 1.0), 1.0), 0.75);
     let basis = Noise::vector(1.0, .super_matrix);

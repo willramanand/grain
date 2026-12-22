@@ -390,14 +390,14 @@ fn coordinate_index(axis: Coordinate): i32 {
     };
 }
 
-/// Distance ordering used by cells and point distances.
+/// Distance ordering used by cells and point distances. A Minkowski norm needs an
+/// exponent, so it has its own entries: `Cells::minkowski` and `Noise::minkowski_distance`.
 pub enum Metric: Copy {
     euclidean,
     squared,
     manhattan,
     hybrid,
-    max_axis,
-    minkowski
+    max_axis
 }
 
 /// Select an expression of the two closest cell distances.
@@ -425,7 +425,6 @@ fn metric_id(metric: Metric): i32 {
         .manhattan => 2,
         .hybrid => 3,
         .max_axis => 4,
-        .minkowski => 5,
     };
 }
 
@@ -952,8 +951,7 @@ fn rank_index(rank: Rank): i32 {
     };
 }
 
-/// A cellular search with spatially varying displacement, size and metric exponent.
-/// Both jitters saturate to [0,1]. Minkowski power saturates to [1,16].
+/// A cellular search with spatially varying displacement and size. Both jitters saturate to [0,1].
 pub struct Cells {
     jitter: Noise;
     size_jitter: Noise;
@@ -967,12 +965,41 @@ pub fn Cells::new(
     feature_size: f32,
     metric: Metric,
     jitter: &Noise,
+    size_jitter: &Noise
+): Cells {
+    return cells(
+        feature_size,
+        metric_id(metric),
+        jitter,
+        size_jitter,
+        &Noise::constant(2.0)
+    );
+}
+
+/// Start a ranked cellular search with a Minkowski norm. The exponent saturates to [1,16].
+pub fn Cells::minkowski(
+    feature_size: f32,
+    jitter: &Noise,
+    size_jitter: &Noise,
+    power: &Noise
+): Cells {
+    return cells(feature_size, MINKOWSKI, jitter, size_jitter, power);
+}
+
+// Metric number of a norm that reads the exponent input.
+const MINKOWSKI: i32 = 5;
+
+// The recipe needs an exponent input for every metric. Only Minkowski reads it.
+fn cells(
+    feature_size: f32,
+    metric: i32,
+    jitter: &Noise,
     size_jitter: &Noise,
     power: &Noise
 ): Cells {
     return {
         size: feature_size,
-        metric: metric_id(metric),
+        metric: metric,
         jitter: { graph: recipe::copy_graph(&jitter.graph) },
         size_jitter: { graph: recipe::copy_graph(&size_jitter.graph) },
         power: { graph: recipe::copy_graph(&power.graph) }

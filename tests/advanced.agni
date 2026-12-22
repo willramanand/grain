@@ -37,7 +37,7 @@ fn validation() fails g::Error {
     try test_value(&x.smooth_max_by(&y, &lo), 2.0, 1.0, 2.0);
     try test_value(&Noise::minkowski_distance({}, &two), 3.0, 4.0, 5.0);
     try test_value(&Noise::minkowski_distance({}, &lo), 3.0, 4.0, 7.0);
-    try test_value(&Noise::distance({}, .minkowski), 3.0, 4.0, 5.0);
+    try test_value(&Noise::distance({}, .euclidean), 3.0, 4.0, 5.0);
     try test_value(&lo.fade(&hi, &x, &y, &y, .quintic), 1.0, 2.0, 0.5);
     try test_value(&lo.fade(&hi, &lo, &x, &y, .linear), 1.0, -3.0, 0.25);
     try test_value(
@@ -51,7 +51,7 @@ fn validation() fails g::Error {
     ).displace4(&y, &x, &lo, &x).prepare4({});
     let shifted = try swap.sample(1.0, 3.0, 0.0, 4.0, 42);
     assert(shifted == 14.0);
-    let cells = g::Cells::new(1.0, .euclidean, &lo, &lo, &two);
+    let cells = g::Cells::new(1.0, .euclidean, &lo, &lo);
     try test_value(&cells.distances(.fourth, .second, .first), 0.5, 0.5, 1.0);
     try test_value(&cells.distances(.third, .first, .difference), 0.5, 0.5, 1.0);
     try test_value(&cells.distances(.fourth, .third, .ratio), 0.5, 0.5, 1.0);
@@ -130,7 +130,7 @@ fn suite(backend: g::Backend) fails g::Error {
     let x = Noise::gradient({ x: 0.25 });
     let base = Noise::value(2.25);
     let smooth = base.abs();
-    let mode = g::Cells::new(2.25, .minkowski, &smooth, &x, &Noise::constant(1.75));
+    let mode = g::Cells::minkowski(2.25, &smooth, &x, &Noise::constant(1.75));
     let v = mode.value(.third);
     let near = mode.lookup(.fourth, &x);
     let far = mode.distances(.fourth, .third, .ratio);

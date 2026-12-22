@@ -52,7 +52,7 @@ For an animated slice supply a `Grid4` with a single w index and vary its offset
 | `Noise::white(size)` | Hashes the bits of scaled binary32 coordinates, canonicalizing both zeros. |
 | `Noise::checkerboard(size)`, `Noise::sine(size)` | Signed alternating cells or the product of the sines of scaled coordinates. A sine period is τ times the feature size. |
 | `Noise::constant(value)`, `Noise::gradient(weights)` | A constant or a weighted sum of active coordinates. The omitted components of a `PerAxis` record are zero. |
-| `Noise::distance(center, metric)`, `Noise::distance_by(&x, &y, &z, &w, metric)` | Distance from fixed or field-valued coordinates. Use `Noise::minkowski_distance(center, &power)` for a varying exponent. The simple Minkowski selector uses exponent two. |
+| `Noise::distance(center, metric)`, `Noise::distance_by(&x, &y, &z, &w, metric)` | Distance from fixed or field-valued coordinates. Use `Noise::minkowski_distance(center, &power)` for a varying exponent. |
 
 Sizes are positive in world units. `seed_offset` advances the incoming signed seed with wrapping arithmetic. Use `remap` for output ranges and `clamp` to constrain extrapolation. A prepared field's `output_bound` is conservative. Measure actual extrema from the output range if a display should use the full contrast.
 
@@ -64,13 +64,13 @@ The simple entries are `Noise::cellular_value`, `Noise::cellular_distance` and `
 let jitter = Noise::constant(1.0);
 let sizes = Noise::value(80.0).abs();
 let power = Noise::constant(1.5);
-let sites = g::Cells::new(16.0, .minkowski, &jitter, &sizes, &power);
+let sites = g::Cells::minkowski(16.0, &jitter, &sizes, &power);
 let edges = sites.distances(.first, .second, .difference);
 let tint = sites.lookup(.third, &Noise::value(32.0));
 let mosaic = tint.mul(&edges);
 ```
 
-The search ranks sites by Euclidean, squared, Manhattan, hybrid (L1 plus squared), max-axis or Minkowski cost. Grid jitter and size jitter saturate to [0,1]. The exponent saturates to [1,16]. Each cell contributes a site at its center shifted along a deterministic hashed direction by 0.35 times the grid jitter. Site size multiplies the cost by one plus a uniform fraction times size jitter. For Euclidean distance the square root follows ranking. Lookup evaluates a child at the selected site in world units and shares the search across all components.
+The search ranks sites by Euclidean, squared, Manhattan, hybrid (L1 plus squared) or max-axis cost with `Cells::new`, or by a Minkowski cost with `Cells::minkowski`, which also takes the exponent. Grid jitter and size jitter saturate to [0,1]. The exponent saturates to [1,16]. Each cell contributes a site at its center shifted along a deterministic hashed direction by 0.35 times the grid jitter. Site size multiplies the cost by one plus a uniform fraction times size jitter. For Euclidean distance the square root follows ranking. Lookup evaluates a child at the selected site in world units and shares the search across all components.
 
 `distances(first, second, result)` selects the distance at either rank, their absolute difference, sum, product or first/second. A ratio needs its second rank beyond the nearest site because the closest distance may be zero. A zero-jitter site may have exact ties. Traversal order breaks ties deterministically. See [independent numerical checks](../tests/parity_oracle/README.md) and [edge cases](../tests/edge_cases.agni).
 

@@ -173,14 +173,7 @@ fn backends(options: g::Options) fails g::Error {
     try positions(&Noise::super_simplex(7.3), options);
     let axes = g::PerAxis { x: 0.25, y: -0.75, z: 0.33, w: -1.5 };
     try positions(&Noise::gradient(axes), options);
-    let metrics: g::Metric[6] = [
-        .euclidean,
-        .squared,
-        .manhattan,
-        .hybrid,
-        .max_axis,
-        .minkowski
-    ];
+    let metrics: g::Metric[5] = [.euclidean, .squared, .manhattan, .hybrid, .max_axis];
     for (metric in metrics) {
         try positions(&Noise::distance(axes, *metric), options);
     }

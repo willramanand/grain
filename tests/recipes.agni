@@ -73,6 +73,49 @@ fn retired() fails g::Error {
     return ok();
 }
 
+// The fixed Minkowski metric has exponent two. No constructor writes it any more,
+// but saved files keep working. It must match Euclidean apart from rounding.
+fn saved_minkowski() fails g::Error {
+    let settings = g::Cellular { jitter: 0.875 };
+    let sources: Noise[3] = [
+        Noise::distance({ x: 0.25, y: -0.75, z: 0.33 }, .euclidean),
+        Noise::cellular_distance(1.0, settings, .difference),
+        Noise::cellular_value(1.0, settings)
+    ];
+    let grid = g::Grid3 {
+        x: { origin: -7, count: 19, step: 0.21875 },
+        y: { origin: -3, count: 9, step: 0.21875 },
+        z: { count: 5, step: 0.21875 }
+    };
+    var out: f32[855] = [0.0; 855];
+    for (source in sources) {
+        var data = try source.encode3();
+        // Word 13 holds the metric plus eight times the distance mode.
+        assert(data[84] % 8 == 0);
+        data[84] += 5;
+        let saved = try g::Recipe::decode(data.as_slice());
+        let plain = try source.prepare3({ backend: .scalar });
+        let backends: g::Backend[4] = [.scalar, .portable4, .avx2, .avx512];
+        for (backend in backends) {
+            if (!backend.is_available()) {
+                continue;
+            }
+            let field = try saved.prepare3(*backend);
+            try field.fill_grid(&mut out, grid, -1729);
+            for (i in 0..out.len()) {
+                let x = i % 19;
+                let y = i / 19 % 9;
+                let z = i / 171;
+                let single = try field.sample_index(grid, x, y, z, -1729);
+                let expected = try plain.sample_index(grid, x, y, z, -1729);
+                assert(out[i].to_bits() == single.to_bits());
+                assert((single - expected).abs() < 0.000005);
+            }
+        }
+    }
+    return ok();
+}
+
 fn checks(): void fails g::Error {
     // Only original operations, so the offsets below are those of revision 1.
     let a = Noise::perlin(64.25);
@@ -124,6 +167,7 @@ fn checks(): void fails g::Error {
     data.push(0);
     rejected(data.as_slice(), 9);
     try retired();
+    try saved_minkowski();
     var deep = Noise::perlin(1.0);
     for (_i in 0..32) {
         deep = deep.clamp(-1.0, 1.0);

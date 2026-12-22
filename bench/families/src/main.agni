@@ -448,7 +448,7 @@ fn run(s: &Settings) fails io::IoError {
     );
     try family(s, "cell_ratio", &Noise::cellular_distance(13.75, {}, .ratio));
     let exponent = control.remap(0.0, 1.0, 1.25, 3.75);
-    let cells = g::Cells::new(13.75, .minkowski, &control, &strength, &exponent);
+    let cells = g::Cells::minkowski(13.75, &control, &strength, &exponent);
     try family(
         s,
         "minkowski",

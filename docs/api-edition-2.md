@@ -59,7 +59,7 @@ Functions that make a value belong to its type.
 | `components(x, y, z, w)` | `Noise::from_components` | Conversion from parts |
 | `distance_to(x, y, z, w, metric)` | `Noise::distance_by` | `_by` marks field-valued controls throughout |
 | `minkowski(center, power)` | `Noise::minkowski_distance` | Says what is measured |
-| `cells(...)` | `Cells::new(...)` | Associated constructor |
+| `cells(...)` | `Cells::new(size, metric, jitter, size_jitter)`, `Cells::minkowski(size, jitter, size_jitter, power)` | Associated constructors. Only a Minkowski norm reads an exponent. |
 | `decode(bytes)` | `Recipe::decode(bytes)` | Associated constructor |
 
 ### Removed names
@@ -69,6 +69,8 @@ Functions that make a value belong to its type.
 | `simplex` with squared support 0.6 | `Noise::simplex` | Samples [jumped between adjacent inputs](numerics-v1.md#continuity) in 3D and 4D. The 2D values are unchanged. |
 | `.simplex_matrix`, `.simplex_outer` with squared support 0.6 | The same names | Same jumps. Now built on the continuous support, with new recipe numbers. |
 | `Noise::continuous_simplex` | `Noise::simplex` | Same generator, bytes and samples under the plain name |
+| `Metric.minkowski` | `.euclidean`, or `Noise::minkowski_distance` and `Cells::minkowski` for an exponent | It had a fixed exponent of two, so it duplicated `.euclidean`. |
+| `power` argument of `Cells::new` | `Cells::minkowski` | Every other metric ignored it |
 
 Recipes that contain a deleted generator [fail to decode](recipes.md#retired-numbers). Rebuild them with the replacement.
 

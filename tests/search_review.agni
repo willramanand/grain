@@ -351,14 +351,7 @@ fn suite(options: g::Options) fails g::Error {
     let outer = Noise::cellular_lookup(3.5, { metric: .manhattan }, &inner);
     let other = Noise::cellular_lookup(2.5, { metric: .max_axis }, &axes_mix);
     try exercise(&outer.sub(&other.seed_offset(-19)), options, -2147483648);
-    let metrics: g::Metric[6] = [
-        .euclidean,
-        .squared,
-        .manhattan,
-        .hybrid,
-        .max_axis,
-        .minkowski
-    ];
+    let metrics: g::Metric[5] = [.euclidean, .squared, .manhattan, .hybrid, .max_axis];
     for (metric in metrics) {
         try opposite_rows(options, *metric);
         let dense_settings = g::Cellular { metric: *metric, jitter: 0.875 };
