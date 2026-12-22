@@ -3,7 +3,7 @@ module kernel;
 import std::math;
 
 /// Rounded coefficients prepared outside the evaluation loop.
-pub(pkg) struct Octaves impl Copy {
+pub(pkg) struct Octaves: Copy {
     /// Active prefix length, one to sixteen.
     pub(pkg) count: i32;
     /// Per-layer lattice scale factors.

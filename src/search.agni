@@ -31,16 +31,16 @@ const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4
 // a subnormal scale rounds just as in the scalar displacement.
 @codegen::inline
 fn displacement4<const D: usize>(key: &u32x4, radius: f32, shift: &mut f32x4[4]) {
-    var word = u32x4.splat(0);
+    var word = u32x4::splat(0);
     word = cpu::mix4(*key);
-    var square = f32x4.splat(0.0);
+    var square = f32x4::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32x4>(word & 255) as f32x4) - 127.5;
         square += d * d;
         shift[i] = d;
         word = word >> 8;
     }
-    let scale = (f32x4.splat(radius) / (square.sqrt() * 2.0)) * 2.0;
+    let scale = (f32x4::splat(radius) / (square.sqrt() * 2.0)) * 2.0;
     for (i in 0..D) {
         shift[i] *= scale;
     }
@@ -121,7 +121,7 @@ fn faces4<const D: usize>(
     first: &mut f32x4,
     second: &mut f32x4
 ) {
-    var shift: f32x4[4] = [f32x4.splat(0.0); 4];
+    var shift: f32x4[4] = [f32x4::splat(0.0); 4];
     for (i in 0..D) {
         for (side in 0..2) {
             let step: i32 = 4 * side - 2;
@@ -132,7 +132,7 @@ fn faces4<const D: usize>(
             }
             let key = *base +% step.cast_unsigned() *% PRIME[i];
             displacement4<D>(&key, radius, &mut shift);
-            var cost = f32x4.splat(0.0);
+            var cost = f32x4::splat(0.0);
             for (j in 0..D) {
                 let d = if (j == i) { delta } else { local[j] };
                 cost += (d - shift[j]).abs();
@@ -158,27 +158,27 @@ fn scan4<
     _cache: Slice<f32x4[4]>
 ) {
     let radius = q.jitter * 0.35;
-    var floor: f32x4[4] = [f32x4.splat(0.0); 4];
+    var floor: f32x4[4] = [f32x4::splat(0.0); 4];
     var local = floor;
-    var base = u32x4.splat(seed.cast_unsigned());
+    var base = u32x4::splat(seed.cast_unsigned());
     for (i in 0..D) {
         floor[i] = pos[i].floor();
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32x4.splat(0);
+        var index = u32x4::splat(0);
         index = cpu::index_bits4(floor[i]);
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
     // implement min and max without handling unordered or negative-zero cases.
-    var first = f32x4.splat(12.0);
+    var first = f32x4::splat(12.0);
     var second = first;
     let distance = if (KIND == 3) { q.output >= 0 } else { KIND != 0 };
     let both = if (KIND == 3) { q.output > 0 } else { KIND == 2 };
     var winner = base;
-    var order = u32x4.splat(0);
+    var order = u32x4::splat(0);
     let depth: i32 = if (D > 2) { 1 } else { 0 };
     let frames: i32 = if (D > 3) { 1 } else { 0 };
-    var shift: f32x4[4] = [f32x4.splat(0.0); 4];
+    var shift: f32x4[4] = [f32x4::splat(0.0); 4];
 
     // Visit the containing row first in 3D and 4D so partial distances
     // can exclude subsequent whole rows. Preserve the x-fastest tie
@@ -197,7 +197,7 @@ fn scan4<
                     // at offset zero for every lane. Each jitter shifts
                     // that distance by at most r in L2 and sqrt(D)*r in L1.
                     let delta: i32[4] = [0, y, z, w];
-                    var center = f32x4.splat(0.0);
+                    var center = f32x4::splat(0.0);
                     var square = center;
                     for (i in 0..D) {
                         let d = local[i] - (delta[i] as f32);
@@ -209,7 +209,7 @@ fn scan4<
                         }
                     }
                     let r = radius + 0.001;
-                    let zero = f32x4.splat(0.0);
+                    let zero = f32x4::splat(0.0);
                     let l2 = square.sqrt() - r;
                     let clipped = l2.lanes_gt(zero).select(l2, zero);
                     let l1 = center - r * (D as f32).sqrt();
@@ -235,7 +235,7 @@ fn scan4<
                         displacement4<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x4.splat(0.0);
+                    var cost = f32x4::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -256,7 +256,7 @@ fn scan4<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x4.splat(digit.cast_unsigned());
+                        let code = u32x4::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -281,7 +281,7 @@ fn scan4<
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32x4.splat(0);
+        var hash = u32x4::splat(0);
         hash = cpu::mix4(winner ^ 0xD1B54A35);
         let bits = memory::bitcast<i32x4>(hash) >> 8;
         *out = (bits as f32x4) * (1.0 / 8388608.0);
@@ -294,7 +294,7 @@ fn scan4<
         // along the axis with largest |local|. A shift of length r can
         // reduce L1 by at most r*sqrt(D) and L2 by r. Leave 0.001 per
         // term for binary32 rounding before excluding any site.
-        var largest = f32x4.splat(0.0);
+        var largest = f32x4::splat(0.0);
         var next = largest;
         var l1 = largest;
         var square = largest;
@@ -358,8 +358,8 @@ fn by_metric4<
                 seed,
                 sites,
                 out,
-                &f32x4.splat(0.0),
-                &f32x4.splat(0.0)
+                &f32x4::splat(0.0),
+                &f32x4::splat(0.0)
             );
         },
         _ => {
@@ -423,16 +423,16 @@ pub(pkg) fn apply4(
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn displacement8<const D: usize>(key: &u32x8, radius: f32, shift: &mut f32x8[4]) {
-    var word = u32x8.splat(0);
+    var word = u32x8::splat(0);
     cpu::mix8(key, &mut word);
-    var square = f32x8.splat(0.0);
+    var square = f32x8::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32x8>(word & 255) as f32x8) - 127.5;
         square += d * d;
         shift[i] = d;
         word = word >> 8;
     }
-    let scale = (f32x8.splat(radius) / (square.sqrt() * 2.0)) * 2.0;
+    let scale = (f32x8::splat(radius) / (square.sqrt() * 2.0)) * 2.0;
     for (i in 0..D) {
         shift[i] *= scale;
     }
@@ -519,7 +519,7 @@ fn faces8<const D: usize>(
     first: &mut f32x8,
     second: &mut f32x8
 ) {
-    var shift: f32x8[4] = [f32x8.splat(0.0); 4];
+    var shift: f32x8[4] = [f32x8::splat(0.0); 4];
     for (i in 0..D) {
         for (side in 0..2) {
             let step: i32 = 4 * side - 2;
@@ -530,7 +530,7 @@ fn faces8<const D: usize>(
             }
             let key = *base +% step.cast_unsigned() *% PRIME[i];
             displacement8<D>(&key, radius, &mut shift);
-            var cost = f32x8.splat(0.0);
+            var cost = f32x8::splat(0.0);
             for (j in 0..D) {
                 let d = if (j == i) { delta } else { local[j] };
                 cost += (d - shift[j]).abs();
@@ -558,40 +558,40 @@ fn scan8<
     cache: Slice<f32x8[4]>
 ) {
     let radius = q.jitter * 0.35;
-    var floor: f32x8[4] = [f32x8.splat(0.0); 4];
+    var floor: f32x8[4] = [f32x8::splat(0.0); 4];
     var local = floor;
-    var base = u32x8.splat(seed.cast_unsigned());
+    var base = u32x8::splat(seed.cast_unsigned());
     for (i in 0..D) {
-        floor[i] = hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
+        floor[i] = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32x8.splat(0);
+        var index = u32x8::splat(0);
         cpu::lattice8(&floor[i], &mut index);
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
     // implement min and max without handling unordered or negative-zero cases.
-    var first = f32x8.splat(12.0);
+    var first = f32x8::splat(12.0);
     var second = first;
     let distance = if (KIND == 3) { q.output >= 0 } else { KIND != 0 };
     let both = if (KIND == 3) { q.output > 0 } else { KIND == 2 };
     var winner = base;
-    var order = u32x8.splat(0);
+    var order = u32x8::splat(0);
     let depth: i32 = if (D > 2) { 1 } else { 0 };
     let frames: i32 = if (D > 3) { 1 } else { 0 };
-    var shift: f32x8[4] = [f32x8.splat(0.0); 4];
+    var shift: f32x8[4] = [f32x8::splat(0.0); 4];
     // For distance-only queries, orient the higher axes so the side
     // nearer the query comes first in every lane. Opposite sides can
     // then be rejected across a whole packet by the existing row bound.
     let orient = KIND == 2 && CACHED == 0 && D >= 3;
-    let zero_step = u32x8.splat(0);
-    var step: f32x8[4] = [f32x8.splat(1.0); 4];
+    let zero_step = u32x8::splat(0);
+    var step: f32x8[4] = [f32x8::splat(1.0); 4];
     var stride: u32x8[4] = [zero_step; 4];
     for (i in 1..D) {
-        let prime = u32x8.splat(PRIME[i]);
+        let prime = u32x8::splat(PRIME[i]);
         stride[i] = prime;
         if (orient) {
-            let sign = local[i].lanes_ge(f32x8.splat(0.0));
-            step[i] = sign.select(f32x8.splat(-1.0), f32x8.splat(1.0));
+            let sign = local[i].lanes_ge(f32x8::splat(0.0));
+            step[i] = sign.select(f32x8::splat(-1.0), f32x8::splat(1.0));
             stride[i] = sign.select(zero_step -% prime, prime);
         }
     }
@@ -610,9 +610,9 @@ fn scan8<
             &mut order
         );
         if (!resolved) {
-            first = f32x8.splat(12.0);
+            first = f32x8::splat(12.0);
             winner = base;
-            order = u32x8.splat(0);
+            order = u32x8::splat(0);
         }
     }
     if (!resolved) {
@@ -640,7 +640,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -661,7 +661,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -682,7 +682,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -703,7 +703,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -724,7 +724,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -745,7 +745,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -776,7 +776,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -797,7 +797,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -818,7 +818,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -839,7 +839,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -860,7 +860,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -881,7 +881,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -912,7 +912,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -933,7 +933,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -954,7 +954,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -975,7 +975,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -996,7 +996,7 @@ fn scan8<
                         displacement8<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1017,7 +1017,7 @@ fn scan8<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x8.splat(digit.cast_unsigned());
+                        let code = u32x8::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -1047,7 +1047,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1071,7 +1071,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1095,7 +1095,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1132,7 +1132,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1156,7 +1156,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1180,7 +1180,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1217,7 +1217,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1241,7 +1241,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1265,7 +1265,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1302,7 +1302,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1326,7 +1326,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1350,7 +1350,7 @@ fn scan8<
                     let key = row +% x.cast_unsigned() *% PRIME[0];
                     displacement8<3>(&key, radius, &mut shift);
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x8.splat(0.0);
+                    var cost = f32x8::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -1379,7 +1379,7 @@ fn scan8<
                 // at offset zero for every lane. Each jitter shifts
                 // that distance by at most r in L2 and sqrt(D)*r in L1.
                 let delta: i32[4] = [0, y, z, w];
-                var center = f32x8.splat(0.0);
+                var center = f32x8::splat(0.0);
                 var square = center;
                 for (i in 0..D) {
                     let d = local[i] - step[i] * (delta[i] as f32);
@@ -1391,7 +1391,7 @@ fn scan8<
                     }
                 }
                 let r = radius + 0.001;
-                let zero = f32x8.splat(0.0);
+                let zero = f32x8::splat(0.0);
                 let l2 = square.sqrt() - r;
                 let clipped = l2.lanes_gt(zero).select(l2, zero);
                 let l1 = center - r * (D as f32).sqrt();
@@ -1419,7 +1419,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1443,7 +1443,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1467,7 +1467,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1497,7 +1497,7 @@ fn scan8<
                 // at offset zero for every lane. Each jitter shifts
                 // that distance by at most r in L2 and sqrt(D)*r in L1.
                 let delta: i32[4] = [0, y, z, w];
-                var center = f32x8.splat(0.0);
+                var center = f32x8::splat(0.0);
                 var square = center;
                 for (i in 0..D) {
                     let d = local[i] - step[i] * (delta[i] as f32);
@@ -1509,7 +1509,7 @@ fn scan8<
                     }
                 }
                 let r = radius + 0.001;
-                let zero = f32x8.splat(0.0);
+                let zero = f32x8::splat(0.0);
                 let l2 = square.sqrt() - r;
                 let clipped = l2.lanes_gt(zero).select(l2, zero);
                 let l1 = center - r * (D as f32).sqrt();
@@ -1537,7 +1537,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1561,7 +1561,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1585,7 +1585,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1615,7 +1615,7 @@ fn scan8<
                 // at offset zero for every lane. Each jitter shifts
                 // that distance by at most r in L2 and sqrt(D)*r in L1.
                 let delta: i32[4] = [0, y, z, w];
-                var center = f32x8.splat(0.0);
+                var center = f32x8::splat(0.0);
                 var square = center;
                 for (i in 0..D) {
                     let d = local[i] - step[i] * (delta[i] as f32);
@@ -1627,7 +1627,7 @@ fn scan8<
                     }
                 }
                 let r = radius + 0.001;
-                let zero = f32x8.splat(0.0);
+                let zero = f32x8::splat(0.0);
                 let l2 = square.sqrt() - r;
                 let clipped = l2.lanes_gt(zero).select(l2, zero);
                 let l1 = center - r * (D as f32).sqrt();
@@ -1655,7 +1655,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1679,7 +1679,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1703,7 +1703,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1733,7 +1733,7 @@ fn scan8<
                 // at offset zero for every lane. Each jitter shifts
                 // that distance by at most r in L2 and sqrt(D)*r in L1.
                 let delta: i32[4] = [0, y, z, w];
-                var center = f32x8.splat(0.0);
+                var center = f32x8::splat(0.0);
                 var square = center;
                 for (i in 0..D) {
                     let d = local[i] - step[i] * (delta[i] as f32);
@@ -1745,7 +1745,7 @@ fn scan8<
                     }
                 }
                 let r = radius + 0.001;
-                let zero = f32x8.splat(0.0);
+                let zero = f32x8::splat(0.0);
                 let l2 = square.sqrt() - r;
                 let clipped = l2.lanes_gt(zero).select(l2, zero);
                 let l1 = center - r * (D as f32).sqrt();
@@ -1773,7 +1773,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1797,7 +1797,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1821,7 +1821,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1851,7 +1851,7 @@ fn scan8<
                 // at offset zero for every lane. Each jitter shifts
                 // that distance by at most r in L2 and sqrt(D)*r in L1.
                 let delta: i32[4] = [0, y, z, w];
-                var center = f32x8.splat(0.0);
+                var center = f32x8::splat(0.0);
                 var square = center;
                 for (i in 0..D) {
                     let d = local[i] - step[i] * (delta[i] as f32);
@@ -1863,7 +1863,7 @@ fn scan8<
                     }
                 }
                 let r = radius + 0.001;
-                let zero = f32x8.splat(0.0);
+                let zero = f32x8::splat(0.0);
                 let l2 = square.sqrt() - r;
                 let clipped = l2.lanes_gt(zero).select(l2, zero);
                 let l1 = center - r * (D as f32).sqrt();
@@ -1891,7 +1891,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1915,7 +1915,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1939,7 +1939,7 @@ fn scan8<
                         let key = row +% x.cast_unsigned() *% PRIME[0];
                         displacement8<3>(&key, radius, &mut shift);
                         let offset: i32[4] = [x, y, z, w];
-                        var cost = f32x8.splat(0.0);
+                        var cost = f32x8::splat(0.0);
                         for (i in 0..D) {
                             let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                             if (M == 4) {
@@ -1986,7 +1986,7 @@ fn scan8<
                             // at offset zero for every lane. Each jitter shifts
                             // that distance by at most r in L2 and sqrt(D)*r in L1.
                             let delta: i32[4] = [0, y, z, w];
-                            var center = f32x8.splat(0.0);
+                            var center = f32x8::splat(0.0);
                             var square = center;
                             for (i in 0..D) {
                                 let d = local[i] - step[i] * (delta[i] as f32);
@@ -1998,7 +1998,7 @@ fn scan8<
                                 }
                             }
                             let r = radius + 0.001;
-                            let zero = f32x8.splat(0.0);
+                            let zero = f32x8::splat(0.0);
                             let l2 = square.sqrt() - r;
                             let clipped = l2.lanes_gt(zero).select(l2, zero);
                             let l1 = center - r * (D as f32).sqrt();
@@ -2035,7 +2035,7 @@ fn scan8<
                                 displacement8<D>(&key, radius, &mut shift);
                             }
                             let offset: i32[4] = [x, y, z, w];
-                            var cost = f32x8.splat(0.0);
+                            var cost = f32x8::splat(0.0);
                             for (i in 0..D) {
                                 let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                                 if (M == 4) {
@@ -2056,7 +2056,7 @@ fn scan8<
                                 }
                             } else {
                                 let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                                let code = u32x8.splat(digit.cast_unsigned());
+                                let code = u32x8::splat(digit.cast_unsigned());
                                 var closer = cost.lanes_lt(first);
                                 if (D >= 3) {
                                     closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -2077,7 +2077,7 @@ fn scan8<
                                 displacement8<D>(&key, radius, &mut shift);
                             }
                             let offset: i32[4] = [x, y, z, w];
-                            var cost = f32x8.splat(0.0);
+                            var cost = f32x8::splat(0.0);
                             for (i in 0..D) {
                                 let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                                 if (M == 4) {
@@ -2098,7 +2098,7 @@ fn scan8<
                                 }
                             } else {
                                 let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                                let code = u32x8.splat(digit.cast_unsigned());
+                                let code = u32x8::splat(digit.cast_unsigned());
                                 var closer = cost.lanes_lt(first);
                                 if (D >= 3) {
                                     closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -2119,7 +2119,7 @@ fn scan8<
                                 displacement8<D>(&key, radius, &mut shift);
                             }
                             let offset: i32[4] = [x, y, z, w];
-                            var cost = f32x8.splat(0.0);
+                            var cost = f32x8::splat(0.0);
                             for (i in 0..D) {
                                 let d = (local[i] - step[i] * (offset[i] as f32)) - shift[i];
                                 if (M == 4) {
@@ -2140,7 +2140,7 @@ fn scan8<
                                 }
                             } else {
                                 let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                                let code = u32x8.splat(digit.cast_unsigned());
+                                let code = u32x8::splat(digit.cast_unsigned());
                                 var closer = cost.lanes_lt(first);
                                 if (D >= 3) {
                                     closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -2166,7 +2166,7 @@ fn scan8<
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32x8.splat(0);
+        var hash = u32x8::splat(0);
         cpu::mix8(&(winner ^ 0xD1B54A35), &mut hash);
         let bits = memory::bitcast<i32x8>(hash) >> 8;
         *out = (bits as f32x8) * (1.0 / 8388608.0);
@@ -2179,7 +2179,7 @@ fn scan8<
         // along the axis with largest |local|. A shift of length r can
         // reduce L1 by at most r*sqrt(D) and L2 by r. Leave 0.001 per
         // term for binary32 rounding before excluding any site.
-        var largest = f32x8.splat(0.0);
+        var largest = f32x8::splat(0.0);
         var next = largest;
         var l1 = largest;
         var square = largest;
@@ -2245,8 +2245,8 @@ fn by_metric8<
                 seed,
                 sites,
                 out,
-                &f32x8.splat(0.0),
-                &f32x8.splat(0.0)
+                &f32x8::splat(0.0),
+                &f32x8::splat(0.0)
             );
         },
         _ => {
@@ -2330,20 +2330,20 @@ fn box8<
     winner: &mut u32x8,
     order: &mut u32x8
 ): bool {
-    let zero = f32x8.splat(0.0);
-    let none = u32x8.splat(0);
-    var least = f32x8.splat(1.0);
+    let zero = f32x8::splat(0.0);
+    let none = u32x8::splat(0);
+    var least = f32x8::splat(1.0);
     var square = zero;
     var low = *local;
     var high = *local;
     var origin = *base;
-    var digits = u32x8.splat(0x55);
+    var digits = u32x8::splat(0x55);
     for (i in 0..D) {
         let negative = local[i].lanes_lt(zero);
         low[i] = negative.select(local[i] + 1.0, local[i]);
         high[i] = negative.select(local[i], local[i] - 1.0);
-        origin = origin -% negative.select(u32x8.splat(PRIME[i]), none);
-        digits = digits -% negative.select(u32x8.splat(1 << (2 * i)), none);
+        origin = origin -% negative.select(u32x8::splat(PRIME[i]), none);
+        digits = digits -% negative.select(u32x8::splat(1 << (2 * i)), none);
         square += local[i] * local[i];
         least = least.lanes_lt(local[i].abs()).select(least, local[i].abs());
     }
@@ -2362,7 +2362,7 @@ fn box8<
             for (i in 0..D) {
                 if (((mask >> i) & 1) != 0) {
                     key = key +% PRIME[i];
-                    code = code +% u32x8.splat(1 << (2 * i));
+                    code = code +% u32x8::splat(1 << (2 * i));
                     delta[i] = high[i];
                 }
             }
@@ -2388,7 +2388,7 @@ fn box8<
             for (i in 0..D) {
                 if (((mask >> i) & 1) != 0) {
                     key = key +% PRIME[i];
-                    code = code +% u32x8.splat(1 << (2 * i));
+                    code = code +% u32x8::splat(1 << (2 * i));
                     delta[i] = high[i];
                 }
             }
@@ -2414,7 +2414,7 @@ fn box8<
             for (i in 0..D) {
                 if (((mask >> i) & 1) != 0) {
                     key = key +% PRIME[i];
-                    code = code +% u32x8.splat(1 << (2 * i));
+                    code = code +% u32x8::splat(1 << (2 * i));
                     delta[i] = high[i];
                 }
             }
@@ -2440,7 +2440,7 @@ fn box8<
             for (i in 0..D) {
                 if (((mask >> i) & 1) != 0) {
                     key = key +% PRIME[i];
-                    code = code +% u32x8.splat(1 << (2 * i));
+                    code = code +% u32x8::splat(1 << (2 * i));
                     delta[i] = high[i];
                 }
             }
@@ -2524,16 +2524,16 @@ pub(pkg) fn cached8<const D: usize>(
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 fn displacement16<const D: usize>(key: &u32x16, radius: f32, shift: &mut f32x16[4]) {
-    var word = u32x16.splat(0);
+    var word = u32x16::splat(0);
     wide::mix16(key, &mut word);
-    var square = f32x16.splat(0.0);
+    var square = f32x16::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32x16>(word & 255) as f32x16) - 127.5;
         square += d * d;
         shift[i] = d;
         word = word >> 8;
     }
-    let scale = (f32x16.splat(radius) / (square.sqrt() * 2.0)) * 2.0;
+    let scale = (f32x16::splat(radius) / (square.sqrt() * 2.0)) * 2.0;
     for (i in 0..D) {
         shift[i] *= scale;
     }
@@ -2620,7 +2620,7 @@ fn faces16<const D: usize>(
     first: &mut f32x16,
     second: &mut f32x16
 ) {
-    var shift: f32x16[4] = [f32x16.splat(0.0); 4];
+    var shift: f32x16[4] = [f32x16::splat(0.0); 4];
     for (i in 0..D) {
         for (side in 0..2) {
             let step: i32 = 4 * side - 2;
@@ -2631,7 +2631,7 @@ fn faces16<const D: usize>(
             }
             let key = *base +% step.cast_unsigned() *% PRIME[i];
             displacement16<D>(&key, radius, &mut shift);
-            var cost = f32x16.splat(0.0);
+            var cost = f32x16::splat(0.0);
             for (j in 0..D) {
                 let d = if (j == i) { delta } else { local[j] };
                 cost += (d - shift[j]).abs();
@@ -2659,27 +2659,27 @@ fn scan16<
     _cache: Slice<f32x16[4]>
 ) {
     let radius = q.jitter * 0.35;
-    var floor: f32x16[4] = [f32x16.splat(0.0); 4];
+    var floor: f32x16[4] = [f32x16::splat(0.0); 4];
     var local = floor;
-    var base = u32x16.splat(seed.cast_unsigned());
+    var base = u32x16::splat(seed.cast_unsigned());
     for (i in 0..D) {
         floor[i] = pos[i].floor();
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32x16.splat(0);
+        var index = u32x16::splat(0);
         wide::lattice16(&floor[i], &mut index);
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
     // implement min and max without handling unordered or negative-zero cases.
-    var first = f32x16.splat(12.0);
+    var first = f32x16::splat(12.0);
     var second = first;
     let distance = if (KIND == 3) { q.output >= 0 } else { KIND != 0 };
     let both = if (KIND == 3) { q.output > 0 } else { KIND == 2 };
     var winner = base;
-    var order = u32x16.splat(0);
+    var order = u32x16::splat(0);
     let depth: i32 = if (D > 2) { 1 } else { 0 };
     let frames: i32 = if (D > 3) { 1 } else { 0 };
-    var shift: f32x16[4] = [f32x16.splat(0.0); 4];
+    var shift: f32x16[4] = [f32x16::splat(0.0); 4];
 
     // Visit the containing row first in 3D and 4D so partial distances
     // can exclude subsequent whole rows. Preserve the x-fastest tie
@@ -2698,7 +2698,7 @@ fn scan16<
                     // at offset zero for every lane. Each jitter shifts
                     // that distance by at most r in L2 and sqrt(D)*r in L1.
                     let delta: i32[4] = [0, y, z, w];
-                    var center = f32x16.splat(0.0);
+                    var center = f32x16::splat(0.0);
                     var square = center;
                     for (i in 0..D) {
                         let d = local[i] - (delta[i] as f32);
@@ -2710,7 +2710,7 @@ fn scan16<
                         }
                     }
                     let r = radius + 0.001;
-                    let zero = f32x16.splat(0.0);
+                    let zero = f32x16::splat(0.0);
                     let l2 = square.sqrt() - r;
                     let clipped = l2.lanes_gt(zero).select(l2, zero);
                     let l1 = center - r * (D as f32).sqrt();
@@ -2736,7 +2736,7 @@ fn scan16<
                         displacement16<D>(&key, radius, &mut shift);
                     }
                     let offset: i32[4] = [x, y, z, w];
-                    var cost = f32x16.splat(0.0);
+                    var cost = f32x16::splat(0.0);
                     for (i in 0..D) {
                         let d = (local[i] - (offset[i] as f32)) - shift[i];
                         if (M == 4) {
@@ -2757,7 +2757,7 @@ fn scan16<
                         }
                     } else {
                         let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-                        let code = u32x16.splat(digit.cast_unsigned());
+                        let code = u32x16::splat(digit.cast_unsigned());
                         var closer = cost.lanes_lt(first);
                         if (D >= 3) {
                             closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -2782,7 +2782,7 @@ fn scan16<
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32x16.splat(0);
+        var hash = u32x16::splat(0);
         wide::mix16(&(winner ^ 0xD1B54A35), &mut hash);
         let bits = memory::bitcast<i32x16>(hash) >> 8;
         *out = (bits as f32x16) * (1.0 / 8388608.0);
@@ -2795,7 +2795,7 @@ fn scan16<
         // along the axis with largest |local|. A shift of length r can
         // reduce L1 by at most r*sqrt(D) and L2 by r. Leave 0.001 per
         // term for binary32 rounding before excluding any site.
-        var largest = f32x16.splat(0.0);
+        var largest = f32x16::splat(0.0);
         var next = largest;
         var l1 = largest;
         var square = largest;
@@ -2861,8 +2861,8 @@ fn by_metric16<
                 seed,
                 sites,
                 out,
-                &f32x16.splat(0.0),
-                &f32x16.splat(0.0)
+                &f32x16::splat(0.0),
+                &f32x16::splat(0.0)
             );
         },
         _ => {

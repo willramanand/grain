@@ -87,7 +87,7 @@ fn put(out: &mut ArrayList<u8>, word: u32) {
 }
 
 fn read(data: Slice<u8>, at: usize): u32 {
-    return u32.from_le_bytes(
+    return u32::from_le_bytes(
         [data[at], data[at + 1], data[at + 2], data[at + 3]]
     );
 }
@@ -119,7 +119,7 @@ pub(pkg) fn encode(
     let expanded = dimensions == 4 || recipe::extended(g.nodes.as_slice());
     let width = if (expanded) { EXTENDED } else { RECORD };
     let revision: u32 = if (expanded) { 2 } else { 1 };
-    var out = ArrayList<u8>.with_capacity(HEADER + width * count);
+    var out = ArrayList<u8>::with_capacity(HEADER + width * count);
     put(&mut out, MAGIC);
     put(&mut out, revision);
     put(&mut out, revision);
@@ -209,7 +209,7 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
     if ((dimensions != 2 && dimensions != 3 && !(expanded && dimensions == 4)) || mode > 1) {
         return err(.invalid_encoding { offset: 16 });
     }
-    var profile = Profile.strict;
+    var profile = Profile::strict;
     if (mode == 1) {
         profile = .fast;
     }
@@ -219,7 +219,7 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
     ) {
         return err(.invalid_encoding { offset: 24 });
     }
-    var nodes = ArrayList<Node>.with_capacity(count);
+    var nodes = ArrayList<Node>::with_capacity(count);
     for (i in 0..count) {
         let at = HEADER + i * width;
         let code = read(data, at) as usize;
@@ -231,14 +231,14 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
             op: OPS[code - 1],
             a: read(data, at + 4) as usize,
             b: read(data, at + 8) as usize,
-            p: f32.from_bits(read(data, at + 12)),
-            q: f32.from_bits(read(data, at + 16)),
-            r: f32.from_bits(read(data, at + 20)),
-            s: f32.from_bits(read(data, at + 24)),
+            p: f32::from_bits(read(data, at + 12)),
+            q: f32::from_bits(read(data, at + 16)),
+            r: f32::from_bits(read(data, at + 20)),
+            s: f32::from_bits(read(data, at + 24)),
             fractal: {
                 octaves: read(data, at + 28).cast_signed(),
-                gain: f32.from_bits(read(data, at + 32)),
-                lacunarity: f32.from_bits(read(data, at + 36)),
+                gain: f32::from_bits(read(data, at + 32)),
+                lacunarity: f32::from_bits(read(data, at + 36)),
                 normalized: normalized == 1
             }
         };

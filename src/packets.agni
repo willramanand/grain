@@ -16,8 +16,8 @@ fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
     if (dim == 3) {
-        let x = h.lanes_lt(u32x4.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let y = h.lanes_lt(u32x4.splat(0x55555555)).select(d[1], d[2]);
+        let x = h.lanes_lt(u32x4::splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let y = h.lanes_lt(u32x4::splat(0x55555555)).select(d[1], d[2]);
         let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ ((h & 1) << 31));
         let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
         *out = sx + sy;
@@ -26,7 +26,7 @@ fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32x4.splat(0);
+    let sign = i32x4::splat(0);
     let x = memory::bitcast<i32x4>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
     let y = memory::bitcast<i32x4>(h).lanes_lt(sign).select(d[1], d[2]);
     let z = memory::bitcast<i32x4>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
@@ -38,21 +38,21 @@ fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
 
 /// Four-dimensional Perlin with fixed x, y, z, w reduction order.
 pub(pkg) fn perlin4(pos: &f32x4[4], seed: i32, out: &mut f32x4) {
-    var base = u32x4.splat(seed.cast_unsigned());
-    var local: f32x4[4] = [f32x4.splat(0.0); 4];
+    var base = u32x4::splat(seed.cast_unsigned());
+    var local: f32x4[4] = [f32x4::splat(0.0); 4];
     for (i in 0..4) {
         let floor = pos[i].floor();
         local[i] = pos[i] - floor;
         let index = floor as i32x4; // Checked input limit and integer floor.
         base = base +% (memory::bitcast<u32x4>(index) *% PRIME[i]);
     }
-    var fade: f32x4[4] = [f32x4.splat(0.0); 4];
+    var fade: f32x4[4] = [f32x4::splat(0.0); 4];
     for (i in 0..4) {
         let t = local[i];
         fade[i] = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     }
     // Collapse each xy plane as soon as its four corners are evaluated.
-    var plane: f32x4[4] = [f32x4.splat(0.0); 4];
+    var plane: f32x4[4] = [f32x4::splat(0.0); 4];
     for (i in 0..4) {
         var d = local;
         var key = base;
@@ -64,7 +64,7 @@ pub(pkg) fn perlin4(pos: &f32x4[4], seed: i32, out: &mut f32x4) {
             d[3] -= 1.0;
             key = key +% PRIME[3];
         }
-        var a = f32x4.splat(0.0);
+        var a = f32x4::splat(0.0);
         var b = a;
         dot4(&key, &d, 4, &mut a);
         d[0] -= 1.0;
@@ -108,9 +108,9 @@ fn simplex_body4<const D: usize>(
     let inverse: f32 = if (D == 3) { 0.5 } else { 0.1381966011250105 };
     let radius: f32 = if (continuous) { 0.5 } else { 0.6 };
     let gain: f32 = if (D == 3) { 76.0 } else if (continuous) { 62.0 } else { 25.0 };
-    let zero = f32x4.splat(0.0);
-    let one = f32x4.splat(1.0);
-    var key = u32x4.splat(seed.cast_unsigned());
+    let zero = f32x4::splat(0.0);
+    let one = f32x4::splat(1.0);
+    var key = u32x4::splat(seed.cast_unsigned());
     var sum = zero;
     for (i in 0..D) {
         sum += pos[i];
@@ -125,7 +125,7 @@ fn simplex_body4<const D: usize>(
         key = key +% (memory::bitcast<u32x4>(index) *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i] = f32x4.splat((D - 1 - i) as f32);
+        rank[i] = f32x4::splat((D - 1 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
@@ -157,8 +157,8 @@ fn prefix4<
     radius: f32,
     result: &mut f32x4
 ) {
-    let zero = f32x4.splat(0.0);
-    let one = f32x4.splat(1.0);
+    let zero = f32x4::splat(0.0);
+    let one = f32x4::splat(1.0);
     var key = *base;
     var d = *local;
     var total = zero;
@@ -167,14 +167,14 @@ fn prefix4<
             d[i] -= one;
             key = key +% PRIME[i];
         } else if (K > 0) {
-            let take = rank[i].lanes_lt(f32x4.splat(K as f32));
+            let take = rank[i].lanes_lt(f32x4::splat(K as f32));
             d[i] -= take.select(one, zero);
-            key = key +% take.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
+            key = key +% take.select(u32x4::splat(PRIME[i]), u32x4::splat(0));
         }
         total += d[i];
     }
     let shift = total * inverse;
-    var weight = f32x4.splat(radius);
+    var weight = f32x4::splat(radius);
     for (i in 0..D) {
         d[i] -= shift;
         weight -= d[i] * d[i];
@@ -194,8 +194,8 @@ fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
     if (dim == 3) {
-        let x = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let y = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
+        let x = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let y = h.lanes_lt(u32x8::splat(0x55555555)).select(d[1], d[2]);
         let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ ((h & 1) << 31));
         let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
         *out = sx + sy;
@@ -204,7 +204,7 @@ fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32x8.splat(0);
+    let sign = i32x8::splat(0);
     let x = memory::bitcast<i32x8>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
     let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
     let z = memory::bitcast<i32x8>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
@@ -218,22 +218,22 @@ fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn perlin8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
-    var base = u32x8.splat(seed.cast_unsigned());
-    var local: f32x8[4] = [f32x8.splat(0.0); 4];
+    var base = u32x8::splat(seed.cast_unsigned());
+    var local: f32x8[4] = [f32x8::splat(0.0); 4];
     for (i in 0..4) {
-        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
+        let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
         local[i] = pos[i] - floor;
-        var index = u32x8.splat(0);
+        var index = u32x8::splat(0);
         cpu::lattice8(&floor, &mut index);
         base = base +% (index *% PRIME[i]);
     }
-    var fade: f32x8[4] = [f32x8.splat(0.0); 4];
+    var fade: f32x8[4] = [f32x8::splat(0.0); 4];
     for (i in 0..4) {
         let t = local[i];
         fade[i] = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     }
     // Collapse each xy plane as soon as its four corners are evaluated.
-    var plane: f32x8[4] = [f32x8.splat(0.0); 4];
+    var plane: f32x8[4] = [f32x8::splat(0.0); 4];
     for (i in 0..4) {
         var d = local;
         var key = base;
@@ -245,7 +245,7 @@ pub(pkg) fn perlin8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
             d[3] -= 1.0;
             key = key +% PRIME[3];
         }
-        var a = f32x8.splat(0.0);
+        var a = f32x8::splat(0.0);
         var b = a;
         dot8(&key, &d, 4, &mut a);
         d[0] -= 1.0;
@@ -293,9 +293,9 @@ fn simplex_body8<const D: usize>(
     let inverse: f32 = if (D == 3) { 0.5 } else { 0.1381966011250105 };
     let radius: f32 = if (continuous) { 0.5 } else { 0.6 };
     let gain: f32 = if (D == 3) { 76.0 } else if (continuous) { 62.0 } else { 25.0 };
-    let zero = f32x8.splat(0.0);
-    let one = f32x8.splat(1.0);
-    var key = u32x8.splat(seed.cast_unsigned());
+    let zero = f32x8::splat(0.0);
+    let one = f32x8::splat(1.0);
+    var key = u32x8::splat(seed.cast_unsigned());
     var sum = zero;
     for (i in 0..D) {
         sum += pos[i];
@@ -304,14 +304,14 @@ fn simplex_body8<const D: usize>(
     var rank: f32x8[4] = [zero; 4];
     for (i in 0..D) {
         let x = pos[i] + skew * sum;
-        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
+        let floor = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
         local[i] = x - floor;
-        var index = u32x8.splat(0);
+        var index = u32x8::splat(0);
         cpu::lattice8(&floor, &mut index);
         key = key +% (index *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i] = f32x8.splat((D - 1 - i) as f32);
+        rank[i] = f32x8::splat((D - 1 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
@@ -345,8 +345,8 @@ fn prefix8<
     radius: f32,
     result: &mut f32x8
 ) {
-    let zero = f32x8.splat(0.0);
-    let one = f32x8.splat(1.0);
+    let zero = f32x8::splat(0.0);
+    let one = f32x8::splat(1.0);
     var key = *base;
     var d = *local;
     var total = zero;
@@ -355,14 +355,14 @@ fn prefix8<
             d[i] -= one;
             key = key +% PRIME[i];
         } else if (K > 0) {
-            let take = rank[i].lanes_lt(f32x8.splat(K as f32));
+            let take = rank[i].lanes_lt(f32x8::splat(K as f32));
             d[i] -= take.select(one, zero);
-            key = key +% take.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
+            key = key +% take.select(u32x8::splat(PRIME[i]), u32x8::splat(0));
         }
         total += d[i];
     }
     let shift = total * inverse;
-    var weight = f32x8.splat(radius);
+    var weight = f32x8::splat(radius);
     for (i in 0..D) {
         d[i] -= shift;
         weight -= d[i] * d[i];
@@ -382,8 +382,8 @@ fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
     if (dim == 3) {
-        let x = h.lanes_lt(u32x16.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let y = h.lanes_lt(u32x16.splat(0x55555555)).select(d[1], d[2]);
+        let x = h.lanes_lt(u32x16::splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let y = h.lanes_lt(u32x16::splat(0x55555555)).select(d[1], d[2]);
         let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ ((h & 1) << 31));
         let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
         *out = sx + sy;
@@ -392,7 +392,7 @@ fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32x16.splat(0);
+    let sign = i32x16::splat(0);
     let x = memory::bitcast<i32x16>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
     let y = memory::bitcast<i32x16>(h).lanes_lt(sign).select(d[1], d[2]);
     let z = memory::bitcast<i32x16>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
@@ -406,21 +406,21 @@ fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 pub(pkg) fn perlin16(pos: &f32x16[4], seed: i32, out: &mut f32x16) {
-    var base = u32x16.splat(seed.cast_unsigned());
-    var local: f32x16[4] = [f32x16.splat(0.0); 4];
+    var base = u32x16::splat(seed.cast_unsigned());
+    var local: f32x16[4] = [f32x16::splat(0.0); 4];
     for (i in 0..4) {
         let floor = pos[i].floor();
         local[i] = pos[i] - floor;
         let index = floor as i32x16; // Checked input limit and integer floor.
         base = base +% (memory::bitcast<u32x16>(index) *% PRIME[i]);
     }
-    var fade: f32x16[4] = [f32x16.splat(0.0); 4];
+    var fade: f32x16[4] = [f32x16::splat(0.0); 4];
     for (i in 0..4) {
         let t = local[i];
         fade[i] = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     }
     // Collapse each xy plane as soon as its four corners are evaluated.
-    var plane: f32x16[4] = [f32x16.splat(0.0); 4];
+    var plane: f32x16[4] = [f32x16::splat(0.0); 4];
     for (i in 0..4) {
         var d = local;
         var key = base;
@@ -432,7 +432,7 @@ pub(pkg) fn perlin16(pos: &f32x16[4], seed: i32, out: &mut f32x16) {
             d[3] -= 1.0;
             key = key +% PRIME[3];
         }
-        var a = f32x16.splat(0.0);
+        var a = f32x16::splat(0.0);
         var b = a;
         dot16(&key, &d, 4, &mut a);
         d[0] -= 1.0;
@@ -480,9 +480,9 @@ fn simplex_body16<const D: usize>(
     let inverse: f32 = if (D == 3) { 0.5 } else { 0.1381966011250105 };
     let radius: f32 = if (continuous) { 0.5 } else { 0.6 };
     let gain: f32 = if (D == 3) { 76.0 } else if (continuous) { 62.0 } else { 25.0 };
-    let zero = f32x16.splat(0.0);
-    let one = f32x16.splat(1.0);
-    var key = u32x16.splat(seed.cast_unsigned());
+    let zero = f32x16::splat(0.0);
+    let one = f32x16::splat(1.0);
+    var key = u32x16::splat(seed.cast_unsigned());
     var sum = zero;
     for (i in 0..D) {
         sum += pos[i];
@@ -497,7 +497,7 @@ fn simplex_body16<const D: usize>(
         key = key +% (memory::bitcast<u32x16>(index) *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i] = f32x16.splat((D - 1 - i) as f32);
+        rank[i] = f32x16::splat((D - 1 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
@@ -531,8 +531,8 @@ fn prefix16<
     radius: f32,
     result: &mut f32x16
 ) {
-    let zero = f32x16.splat(0.0);
-    let one = f32x16.splat(1.0);
+    let zero = f32x16::splat(0.0);
+    let one = f32x16::splat(1.0);
     var key = *base;
     var d = *local;
     var total = zero;
@@ -541,14 +541,14 @@ fn prefix16<
             d[i] -= one;
             key = key +% PRIME[i];
         } else if (K > 0) {
-            let take = rank[i].lanes_lt(f32x16.splat(K as f32));
+            let take = rank[i].lanes_lt(f32x16::splat(K as f32));
             d[i] -= take.select(one, zero);
-            key = key +% take.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
+            key = key +% take.select(u32x16::splat(PRIME[i]), u32x16::splat(0));
         }
         total += d[i];
     }
     let shift = total * inverse;
-    var weight = f32x16.splat(radius);
+    var weight = f32x16::splat(radius);
     for (i in 0..D) {
         d[i] -= shift;
         weight -= d[i] * d[i];

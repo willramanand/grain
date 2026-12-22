@@ -20,7 +20,7 @@ fn elapsed(start: Instant): u64 {
 fn dump(seed: i32, data: Slice<f32>, range: g::Range) fails io::IoError {
     var lo = data[0];
     var hi = data[0];
-    var bytes = ArrayList<u8>.new();
+    var bytes = ArrayList<u8>::new();
     bytes.reserve(data.len() * 4);
     for (i in 0..data.len()) {
         lo = lo.min(data[i]);
@@ -31,34 +31,34 @@ fn dump(seed: i32, data: Slice<f32>, range: g::Range) fails io::IoError {
     if (range.min != lo || range.max != hi) {
         process::exit(11);
     }
-    var path = String.new();
+    var path = String::new();
     path.write($"{seed}.bin");
     try fs::write_file(path.view(), bytes.as_slice());
     return ok();
 }
 
 interface Workload {
-    fn fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range;
+    fn fill(out: SliceMut<f32>, seed: i32): g::Range;
 }
 
-struct Plane impl Workload {
+struct Plane: Workload {
     field: g::Field2;
     grid: g::Grid2;
 }
 
-struct Volume impl Workload {
+struct Volume: Workload {
     field: g::Field3;
     grid: g::Grid3;
 }
 
-fn Plane.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+fn Plane.fill(out: SliceMut<f32>, seed: i32): g::Range {
     return match self.field.fill_grid(out, self.grid, seed) {
         ok(value) => value.expect("empty plane"),
         err(e) => process::exit(e.exit_code()),
     };
 }
 
-fn Volume.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+fn Volume.fill(out: SliceMut<f32>, seed: i32): g::Range {
     return match self.field.fill_grid(out, self.grid, seed) {
         ok(value) => value.expect("empty volume"),
         err(e) => process::exit(e.exit_code()),
@@ -73,9 +73,9 @@ struct Coordinates {
 }
 
 fn coordinates(size: usize): Coordinates {
-    var x = ArrayList<f32>.with_capacity(size);
-    var y = ArrayList<f32>.with_capacity(size);
-    var z = ArrayList<f32>.with_capacity(size);
+    var x = ArrayList<f32>::with_capacity(size);
+    var y = ArrayList<f32>::with_capacity(size);
+    var z = ArrayList<f32>::with_capacity(size);
     for (i in 0..size) {
         x.push(((i * 17 % 331) as f32) - 32.25); // Exact small residue.
         y.push(((i * 11 % 107) as f32) - 63.5); // Exact small residue.
@@ -84,17 +84,17 @@ fn coordinates(size: usize): Coordinates {
     return { x: move x, y: move y, z: move z };
 }
 
-struct Positions2 impl Workload {
+struct Positions2: Workload {
     field: g::Field2;
     inputs: Coordinates;
 }
 
-struct Positions3 impl Workload {
+struct Positions3: Workload {
     field: g::Field3;
     inputs: Coordinates;
 }
 
-fn Positions2.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+fn Positions2.fill(out: SliceMut<f32>, seed: i32): g::Range {
     return match self.field.fill_positions(
         out,
         self.inputs.x.as_slice(),
@@ -106,7 +106,7 @@ fn Positions2.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
     };
 }
 
-fn Positions3.fill(self: &Self, out: SliceMut<f32>, seed: i32): g::Range {
+fn Positions3.fill(out: SliceMut<f32>, seed: i32): g::Range {
     return match self.field.fill_positions(
         out,
         self.inputs.x.as_slice(),
@@ -219,7 +219,7 @@ fn serve(
         }
     }
     let size = grid.x.count * grid.y.count * grid.z.count;
-    let start = Instant.now();
+    let start = Instant::now();
     let noise = recipe(id);
     if (grid.z.count == 1) {
         let field = match noise.prepare2(options) {
@@ -259,7 +259,7 @@ fn run<W: Workload>(
     prep: u64,
     quality: bool
 ) fails io::IoError {
-    var buffer = ArrayList<f32>.new();
+    var buffer = ArrayList<f32>::new();
     // Align both builds before first touch, without including padding in the output.
     buffer.resize(size + 15, 0.0);
     let address = buffer.as_slice().as_ptr().addr();
@@ -277,7 +277,7 @@ fn run<W: Workload>(
     }
     var first: u64 = 0;
     for (seed in seeds) {
-        let clock = Instant.now();
+        let clock = Instant::now();
         let span = work.fill(buffer.as_mut_slice()[start..end], *seed);
         if (*seed == 0) {
             first = elapsed(clock);
@@ -294,7 +294,7 @@ fn run<W: Workload>(
     try io::println($"READY {backend} {prep} {first} {residue}");
     var input = io::stdin();
     while (true) {
-        var line = String.new();
+        var line = String::new();
         if ((try input.read_line(&mut line)) == 0) {
             break;
         }
@@ -306,7 +306,7 @@ fn run<W: Workload>(
             break;
         }
         var last = g::Range { min: 0.0, max: 0.0 };
-        let timer = Instant.now();
+        let timer = Instant::now();
         for (_cycle in 0..cycles) {
             for (seed in seeds) {
                 last = hint::black_box(

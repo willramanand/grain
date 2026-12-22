@@ -18,7 +18,7 @@ enum Failure {
 }
 
 fn word(data: Slice<u8>, at: usize): u32 {
-    return u32.from_le_bytes(
+    return u32::from_le_bytes(
         [data[at], data[at + 1], data[at + 2], data[at + 3]]
     );
 }
@@ -36,9 +36,9 @@ fn run() fails Failure {
         return err(.request);
     }
     let seed = word(data, 4).cast_signed();
-    let step = f32.from_bits(word(data, 8));
-    let x = g::Axis { count: side, step: step, offset: f32.from_bits(word(data, 12)) };
-    let y = g::Axis { count: side, step: step, offset: f32.from_bits(word(data, 16)) };
+    let step = f32::from_bits(word(data, 8));
+    let x = g::Axis { count: side, step: step, offset: f32::from_bits(word(data, 12)) };
+    let y = g::Axis { count: side, step: step, offset: f32::from_bits(word(data, 16)) };
     let depth = word(data, 32) as usize;
     if (depth == 0 || depth > 1024 || side * side * depth > 1048576) {
         return err(.request);
@@ -46,7 +46,7 @@ fn run() fails Failure {
     let z = g::Axis {
         count: depth,
         step: step,
-        offset: f32.from_bits(word(data, 20))
+        offset: f32::from_bits(word(data, 20))
     };
     let backend: g::Backend = match word(data, 36) {
         0 => .auto,
@@ -67,14 +67,14 @@ fn run() fails Failure {
     if (depth > 1 && (recipe.dimension() < 3 || tile == 1)) {
         return err(.volume_dimension);
     }
-    var pixels = ArrayList<f32>.new();
+    var pixels = ArrayList<f32>::new();
     pixels.resize(side * side * depth, 0.0);
     if (tile == 1) {
         if (recipe.dimension() != 4) {
             return err(.tile_dimension);
         }
         let field = try recipe.prepare4(backend);
-        let start = Instant.now();
+        let start = Instant::now();
         let span = try field.fill_tileable(
             pixels.as_mut_slice(),
             { width: side, height: side, step_x: step, step_y: step },
@@ -83,12 +83,12 @@ fn run() fails Failure {
         try describe(field.describe(), span, start);
     } else if (recipe.dimension() == 2) {
         let field = try recipe.prepare2(backend);
-        let start = Instant.now();
+        let start = Instant::now();
         let span = try field.fill_grid(pixels.as_mut_slice(), { x: x, y: y }, seed);
         try describe(field.describe(), span.expect("nonempty slice"), start);
     } else if (recipe.dimension() == 3) {
         let field = try recipe.prepare3(backend);
-        let start = Instant.now();
+        let start = Instant::now();
         let span = try field.fill_grid(
             pixels.as_mut_slice(),
             { x: x, y: y, z: z },
@@ -96,9 +96,9 @@ fn run() fails Failure {
         );
         try describe(field.describe(), span.expect("nonempty slice"), start);
     } else {
-        let w = g::Axis { count: 1, offset: f32.from_bits(word(data, 24)) };
+        let w = g::Axis { count: 1, offset: f32::from_bits(word(data, 24)) };
         let field = try recipe.prepare4(backend);
-        let start = Instant.now();
+        let start = Instant::now();
         let span = try field.fill_grid(
             pixels.as_mut_slice(),
             { x: x, y: y, z: z, w: w },
@@ -106,7 +106,7 @@ fn run() fails Failure {
         );
         try describe(field.describe(), span.expect("nonempty slice"), start);
     }
-    var raw = ArrayList<u8>.with_capacity(pixels.len() * 4);
+    var raw = ArrayList<u8>::with_capacity(pixels.len() * 4);
     for (value in pixels.as_slice()) {
         let bits = value.to_bits().to_le_bytes();
         raw.extend_from_slice(&bits);

@@ -50,18 +50,18 @@ pub struct Field2 {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Noise.prepare2(self: &Noise, options: Options): Field2 fails Error {
+pub fn Noise.prepare2(options: Options): Field2 fails Error {
     let compiled = try plan::prepare(&self.graph, 2, options);
     return ok(Field2 { plan: move compiled });
 }
 
 /// Return the resolved backend, bounds and scratch requirements.
-pub fn Field2.describe(self: &Field2): Description => self.plan.info;
+pub fn Field2.describe(): Description => self.plan.info;
 
 /// Check a single input point and evaluate it with a signed 32-bit seed.
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Field2.sample(self: &Field2, x: f32, y: f32, seed: i32): f32 fails Error {
+pub fn Field2.sample(x: f32, y: f32, seed: i32): f32 fails Error {
     let limit = self.plan.info.input_limit;
     try domain::check_point(x, limit, 0);
     try domain::check_point(y, limit, 1);
@@ -73,7 +73,7 @@ pub fn Field2.sample(self: &Field2, x: f32, y: f32, seed: i32): f32 fails Error 
 /// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field2.fill_grid(
-    self: &Field2,
+    
     out: SliceMut<f32>,
     grid: Grid2,
     seed: i32
@@ -86,7 +86,7 @@ pub fn Field2.fill_grid(
 /// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
 pub fn Field2.fill_positions(
-    self: &Field2,
+    
     out: SliceMut<f32>,
     xs: Slice<f32>,
     ys: Slice<f32>,
@@ -104,18 +104,18 @@ pub struct Field3 {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Noise.prepare3(self: &Noise, options: Options): Field3 fails Error {
+pub fn Noise.prepare3(options: Options): Field3 fails Error {
     let compiled = try plan::prepare(&self.graph, 3, options);
     return ok(Field3 { plan: move compiled });
 }
 
 /// Return the resolved backend, bounds and scratch requirements.
-pub fn Field3.describe(self: &Field3): Description => self.plan.info;
+pub fn Field3.describe(): Description => self.plan.info;
 
 /// Check a single input point and evaluate it with a signed 32-bit seed.
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Field3.sample(self: &Field3, x: f32, y: f32, z: f32, seed: i32): f32 fails Error {
+pub fn Field3.sample(x: f32, y: f32, z: f32, seed: i32): f32 fails Error {
     let limit = self.plan.info.input_limit;
     try domain::check_point(x, limit, 0);
     try domain::check_point(y, limit, 1);
@@ -128,7 +128,7 @@ pub fn Field3.sample(self: &Field3, x: f32, y: f32, z: f32, seed: i32): f32 fail
 /// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field3.fill_grid(
-    self: &Field3,
+    
     out: SliceMut<f32>,
     grid: Grid3,
     seed: i32
@@ -140,7 +140,7 @@ pub fn Field3.fill_grid(
 /// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
 pub fn Field3.fill_positions(
-    self: &Field3,
+    
     out: SliceMut<f32>,
     xs: Slice<f32>,
     ys: Slice<f32>,
@@ -156,32 +156,32 @@ pub fn constant(value: f32): Noise {
 }
 
 /// Add two fields evaluated at the same coordinates and seed.
-pub fn Noise.add(self: &Noise, other: &Noise): Noise {
+pub fn Noise.add(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .add) };
 }
 
 /// Multiply the values of two fields pointwise.
-pub fn Noise.mul(self: &Noise, other: &Noise): Noise {
+pub fn Noise.mul(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .multiply) };
 }
 
 /// Choose the lower value at each coordinate.
-pub fn Noise.min(self: &Noise, other: &Noise): Noise {
+pub fn Noise.min(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .minimum) };
 }
 
 /// Choose the higher value at each coordinate.
-pub fn Noise.max(self: &Noise, other: &Noise): Noise {
+pub fn Noise.max(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .maximum) };
 }
 
 /// Limit output to the inclusive interval. Preparation rejects reversed bounds.
-pub fn Noise.clamp(self: &Noise, low: f32, high: f32): Noise {
+pub fn Noise.clamp(low: f32, high: f32): Noise {
     return { graph: recipe::unary(&self.graph, { op: .clamp, p: low, q: high }) };
 }
 
 /// Map the source interval to the destination interval with linear extrapolation.
-pub fn Noise.remap(self: &Noise, low: f32, high: f32, start: f32, end: f32): Noise {
+pub fn Noise.remap(low: f32, high: f32, start: f32, end: f32): Noise {
     return {
         graph: recipe::unary(
             &self.graph,
@@ -191,7 +191,7 @@ pub fn Noise.remap(self: &Noise, low: f32, high: f32, start: f32, end: f32): Noi
 }
 
 /// Apply a uniform scale before per-axis offsets. Identity by default.
-pub struct Transform impl Copy {
+pub struct Transform: Copy {
     /// Factor applied to every input axis.
     pub scale: f32 = 1.0;
     /// Translation along x after scaling.
@@ -203,7 +203,7 @@ pub struct Transform impl Copy {
 }
 
 /// Transform coordinates before evaluating this entire expression.
-pub fn Noise.transform(self: &Noise, t: Transform): Noise {
+pub fn Noise.transform(t: Transform): Noise {
     return {
         graph: recipe::unary(
             &self.graph,
@@ -220,10 +220,10 @@ pub struct Recipe {
 }
 
 /// Number of input axes required by the saved recipe.
-pub fn Recipe.dimension(self: &Recipe): usize => self.dimensions;
+pub fn Recipe.dimension(): usize => self.dimensions;
 
 /// Arithmetic profile stored in the recipe.
-pub fn Recipe.numerical_profile(self: &Recipe): Profile => self.profile;
+pub fn Recipe.numerical_profile(): Profile => self.profile;
 
 /// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
 /// @fails invalid_encoding,unsupported_revision The record is malformed or requires an unknown revision.
@@ -243,14 +243,14 @@ pub fn decode(data: Slice<u8>): Recipe fails Error {
 /// Serialize the saved graph without backend-specific data.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Recipe.encode(self: &Recipe): ArrayList<u8> fails Error {
+pub fn Recipe.encode(): ArrayList<u8> fails Error {
     return codec::encode(&self.noise.graph, self.dimensions, self.profile);
 }
 
 /// Save a 2D recipe with explicit arithmetic settings and revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Noise.encode2(self: &Noise, profile: Profile): ArrayList<u8> fails Error {
+pub fn Noise.encode2(profile: Profile): ArrayList<u8> fails Error {
     return codec::encode(&self.graph, 2, profile);
 }
 
@@ -259,7 +259,7 @@ pub fn Noise.encode2(self: &Noise, profile: Profile): ArrayList<u8> fails Error 
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,size_overflow,length Reserved for other operations.
-pub fn Recipe.prepare2(self: &Recipe, backend: Backend): Field2 fails Error {
+pub fn Recipe.prepare2(backend: Backend): Field2 fails Error {
     if (self.dimensions != 2) {
         return err(.invalid_dimension { expected: 2, actual: self.dimensions });
     }
@@ -269,7 +269,7 @@ pub fn Recipe.prepare2(self: &Recipe, backend: Backend): Field2 fails Error {
 /// Save a 3D recipe with explicit arithmetic settings and revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Noise.encode3(self: &Noise, profile: Profile): ArrayList<u8> fails Error {
+pub fn Noise.encode3(profile: Profile): ArrayList<u8> fails Error {
     return codec::encode(&self.graph, 3, profile);
 }
 
@@ -278,7 +278,7 @@ pub fn Noise.encode3(self: &Noise, profile: Profile): ArrayList<u8> fails Error 
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,size_overflow,length Reserved for other operations.
-pub fn Recipe.prepare3(self: &Recipe, backend: Backend): Field3 fails Error {
+pub fn Recipe.prepare3(backend: Backend): Field3 fails Error {
     if (self.dimensions != 3) {
         return err(.invalid_dimension { expected: 3, actual: self.dimensions });
     }
@@ -290,7 +290,7 @@ pub fn Recipe.prepare3(self: &Recipe, backend: Backend): Field3 fails Error {
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Field2.sample_index(
-    self: &Field2,
+    
     grid: Grid2,
     i: usize,
     j: usize,
@@ -312,7 +312,7 @@ pub fn Field2.sample_index(
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Field3.sample_index(
-    self: &Field3,
+    
     grid: Grid3,
     i: usize,
     j: usize,
@@ -365,7 +365,7 @@ pub fn sine(feature_size: f32): Noise {
 }
 
 /// A coefficient or offset for each possible coordinate.
-pub struct Axes impl Copy {
+pub struct Axes: Copy {
     /// First axis.
     pub x: f32 = 0.0;
     /// Second axis.
@@ -377,7 +377,7 @@ pub struct Axes impl Copy {
 }
 
 /// Distance ordering used by cells and point distances.
-pub enum Metric impl Copy {
+pub enum Metric: Copy {
     euclidean,
     squared,
     manhattan,
@@ -387,7 +387,7 @@ pub enum Metric impl Copy {
 }
 
 /// Select an expression of the two closest cell distances.
-pub enum CellResult impl Copy {
+pub enum CellResult: Copy {
     first,
     second,
     difference,
@@ -397,7 +397,7 @@ pub enum CellResult impl Copy {
 }
 
 /// Policy for the placement and ordering of cellular features.
-pub struct Cellular impl Copy {
+pub struct Cellular: Copy {
     /// Feature displacement in the closed interval zero to one.
     pub jitter: f32 = 1.0;
     /// Distance ordering.
@@ -496,27 +496,27 @@ pub fn distance(center: Axes, metric: Metric): Noise {
 }
 
 /// Subtract a field.
-pub fn Noise.sub(self: &Noise, other: &Noise): Noise {
+pub fn Noise.sub(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .subtract) };
 }
 
 /// Divide by a field whose prepared range excludes zero.
-pub fn Noise.div(self: &Noise, other: &Noise): Noise {
+pub fn Noise.div(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .divide) };
 }
 
 /// Truncated remainder with a divisor bounded away from zero.
-pub fn Noise.modulo(self: &Noise, other: &Noise): Noise {
+pub fn Noise.modulo(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .modulus) };
 }
 
 /// Raise a nonnegative field to a field exponent.
-pub fn Noise.pow(self: &Noise, other: &Noise): Noise {
+pub fn Noise.pow(other: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &other.graph, .power) };
 }
 
 /// Polynomial smooth min with a positive transition radius.
-pub fn Noise.smooth_min(self: &Noise, other: &Noise, radius: f32): Noise {
+pub fn Noise.smooth_min(other: &Noise, radius: f32): Noise {
     return {
         graph: recipe::combine(
             &self.graph,
@@ -527,7 +527,7 @@ pub fn Noise.smooth_min(self: &Noise, other: &Noise, radius: f32): Noise {
 }
 
 /// Polynomial smooth max with a positive transition radius.
-pub fn Noise.smooth_max(self: &Noise, other: &Noise, radius: f32): Noise {
+pub fn Noise.smooth_max(other: &Noise, radius: f32): Noise {
     return {
         graph: recipe::combine(
             &self.graph,
@@ -538,7 +538,7 @@ pub fn Noise.smooth_max(self: &Noise, other: &Noise, radius: f32): Noise {
 }
 
 /// Interpolate from this field to another, clamping the weight to [0,1].
-pub fn Noise.blend(self: &Noise, other: &Noise, weight: &Noise): Noise {
+pub fn Noise.blend(other: &Noise, weight: &Noise): Noise {
     return {
         graph: recipe::multi(
             &self.graph,
@@ -551,12 +551,12 @@ pub fn Noise.blend(self: &Noise, other: &Noise, weight: &Noise): Noise {
 }
 
 /// Use the supplied field as the next coordinate of a higher dimensional source.
-pub fn Noise.add_dimension(self: &Noise, coordinate: &Noise): Noise {
+pub fn Noise.add_dimension(coordinate: &Noise): Noise {
     return { graph: recipe::join(&self.graph, &coordinate.graph, .offset_dimension) };
 }
 
 /// Shift one axis by another field. Axes are numbered from zero.
-pub fn Noise.offset_by(self: &Noise, axis: i32, amount: &Noise): Noise {
+pub fn Noise.offset_by(axis: i32, amount: &Noise): Noise {
     return {
         graph: recipe::combine(
             &self.graph,
@@ -567,7 +567,7 @@ pub fn Noise.offset_by(self: &Noise, axis: i32, amount: &Noise): Noise {
 }
 
 /// Add three independently evaluated displacements to x, y and z.
-pub fn Noise.displace(self: &Noise, x: &Noise, y: &Noise, z: &Noise): Noise {
+pub fn Noise.displace(x: &Noise, y: &Noise, z: &Noise): Noise {
     return {
         graph: recipe::multi(
             &self.graph,
@@ -580,36 +580,36 @@ pub fn Noise.displace(self: &Noise, x: &Noise, y: &Noise, z: &Noise): Noise {
 }
 
 /// Absolute value.
-pub fn Noise.abs(self: &Noise): Noise {
+pub fn Noise.abs(): Noise {
     return { graph: recipe::unary(&self.graph, { op: .absolute }) };
 }
 
 /// Square root of the magnitude with the original sign.
-pub fn Noise.signed_sqrt(self: &Noise): Noise {
+pub fn Noise.signed_sqrt(): Noise {
     return { graph: recipe::unary(&self.graph, { op: .signed_sqrt }) };
 }
 
 /// Integer power with exponent zero through 32.
-pub fn Noise.powi(self: &Noise, exponent: i32): Noise {
+pub fn Noise.powi(exponent: i32): Noise {
     return {
         graph: recipe::unary(&self.graph, { op: .integer_power, integer: exponent })
     };
 }
 
 /// Round to the nearest terrace with optional smoothing from zero to one.
-pub fn Noise.terrace(self: &Noise, step: f32, smoothing: f32): Noise {
+pub fn Noise.terrace(step: f32, smoothing: f32): Noise {
     return {
         graph: recipe::unary(&self.graph, { op: .terrace, p: step, q: smoothing })
     };
 }
 
 /// Fold the field into a triangular wave in [0,1].
-pub fn Noise.ping_pong(self: &Noise, frequency: f32): Noise {
+pub fn Noise.ping_pong(frequency: f32): Noise {
     return { graph: recipe::unary(&self.graph, { op: .ping_pong, p: frequency }) };
 }
 
 /// Multiply the axes independently. Omitted factors are zero.
-pub fn Noise.scale_axes(self: &Noise, factors: Axes): Noise {
+pub fn Noise.scale_axes(factors: Axes): Noise {
     return {
         graph: recipe::unary(
             &self.graph,
@@ -625,7 +625,7 @@ pub fn Noise.scale_axes(self: &Noise, factors: Axes): Noise {
 }
 
 /// Translate each active axis.
-pub fn Noise.offset_axes(self: &Noise, offsets: Axes): Noise {
+pub fn Noise.offset_axes(offsets: Axes): Noise {
     return {
         graph: recipe::unary(
             &self.graph,
@@ -641,40 +641,40 @@ pub fn Noise.offset_axes(self: &Noise, offsets: Axes): Noise {
 }
 
 /// Advance the seed with signed 32-bit wrapping.
-pub fn Noise.seed_offset(self: &Noise, offset: i32): Noise {
+pub fn Noise.seed_offset(offset: i32): Noise {
     return {
         graph: recipe::unary(&self.graph, { op: .seed_offset, integer: offset })
     };
 }
 
 /// Drop a zero-based axis before evaluating the source.
-pub fn Noise.remove_dimension(self: &Noise, axis: i32): Noise {
+pub fn Noise.remove_dimension(axis: i32): Noise {
     return {
         graph: recipe::unary(&self.graph, { op: .remove_dimension, integer: axis })
     };
 }
 
 /// Share an identical subexpression in the same coordinate and seed context.
-pub fn Noise.cache(self: &Noise): Noise {
+pub fn Noise.cache(): Noise {
     return { graph: recipe::unary(&self.graph, { op: .cache }) };
 }
 
 /// Accumulate octaves of this entire field.
-pub fn Noise.fbm(self: &Noise, settings: Fractal): Noise {
+pub fn Noise.fbm(settings: Fractal): Noise {
     return {
         graph: recipe::unary(&self.graph, { op: .fractal_sum, fractal: settings })
     };
 }
 
 /// Accumulate ridged octaves of this entire field.
-pub fn Noise.ridged(self: &Noise, settings: Fractal): Noise {
+pub fn Noise.ridged(settings: Fractal): Noise {
     return {
         graph: recipe::unary(&self.graph, { op: .fractal_ridge, fractal: settings })
     };
 }
 
 /// Weight later amplitudes by the preceding octave, with strength in [0,1].
-pub fn Noise.weighted_fbm(self: &Noise, settings: Fractal, strength: f32): Noise {
+pub fn Noise.weighted_fbm(settings: Fractal, strength: f32): Noise {
     return {
         graph: recipe::unary(
             &self.graph,
@@ -684,7 +684,7 @@ pub fn Noise.weighted_fbm(self: &Noise, settings: Fractal, strength: f32): Noise
 }
 
 /// Weight later amplitudes by the preceding ridge.
-pub fn Noise.weighted_ridged(self: &Noise, settings: Fractal, strength: f32): Noise {
+pub fn Noise.weighted_ridged(settings: Fractal, strength: f32): Noise {
     return {
         graph: recipe::unary(
             &self.graph,
@@ -695,7 +695,7 @@ pub fn Noise.weighted_ridged(self: &Noise, settings: Fractal, strength: f32): No
 
 /// Evaluate gain and weighted strength at the input, clamping both to [0,1].
 pub fn Noise.dynamic_fbm(
-    self: &Noise,
+    
     settings: Fractal,
     gain: &Noise,
     strength: &Noise
@@ -713,7 +713,7 @@ pub fn Noise.dynamic_fbm(
 
 /// Evaluate gain and weighted strength at the input, clamping both to [0,1].
 pub fn Noise.dynamic_ridged(
-    self: &Noise,
+    
     settings: Fractal,
     gain: &Noise,
     strength: &Noise
@@ -730,7 +730,7 @@ pub fn Noise.dynamic_ridged(
 }
 
 /// Warp each axis with a separately seeded sample of a displacement field.
-pub fn Noise.warp(self: &Noise, source: &Noise, amplitude: f32): Noise {
+pub fn Noise.warp(source: &Noise, amplitude: f32): Noise {
     return {
         graph: recipe::combine(&self.graph, &source.graph, { op: .warp, p: amplitude })
     };
@@ -738,7 +738,7 @@ pub fn Noise.warp(self: &Noise, source: &Noise, amplitude: f32): Noise {
 
 /// Sample each warp octave at the previously displaced point.
 pub fn Noise.warp_progressive(
-    self: &Noise,
+    
     source: &Noise,
     amplitude: f32,
     settings: Fractal
@@ -754,7 +754,7 @@ pub fn Noise.warp_progressive(
 
 /// Sample warp octaves at the original position before summing the displacement.
 pub fn Noise.warp_independent(
-    self: &Noise,
+    
     source: &Noise,
     amplitude: f32,
     settings: Fractal
@@ -769,7 +769,7 @@ pub fn Noise.warp_independent(
 }
 
 /// Rotation planes in increasing axis order.
-pub enum Plane impl Copy {
+pub enum Plane: Copy {
     xy,
     xz,
     yz,
@@ -779,7 +779,7 @@ pub enum Plane impl Copy {
 }
 
 /// Rotate input coordinates counterclockwise by radians in the selected plane.
-pub fn Noise.rotate(self: &Noise, plane: Plane, radians: f32): Noise {
+pub fn Noise.rotate(plane: Plane, radians: f32): Noise {
     let id: i32 = match plane {
         .xy => 0,
         .xz => 1,
@@ -802,19 +802,19 @@ pub struct Field4 {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Noise.prepare4(self: &Noise, options: Options): Field4 fails Error {
+pub fn Noise.prepare4(options: Options): Field4 fails Error {
     let compiled = try plan::prepare(&self.graph, 4, options);
     return ok(Field4 { plan: move compiled });
 }
 
 /// Inspect the resolved numerical profile, backend and execution bounds.
-pub fn Field4.describe(self: &Field4): Description => self.plan.info;
+pub fn Field4.describe(): Description => self.plan.info;
 
 /// Check a single input point and evaluate it with a signed 32-bit seed.
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Field4.sample(
-    self: &Field4,
+    
     x: f32,
     y: f32,
     z: f32,
@@ -833,7 +833,7 @@ pub fn Field4.sample(
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
 pub fn Field4.sample_index(
-    self: &Field4,
+    
     g: Grid4,
     i: usize,
     j: usize,
@@ -863,7 +863,7 @@ pub fn Field4.sample_index(
 /// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field4.fill_grid(
-    self: &Field4,
+    
     out: SliceMut<f32>,
     g: Grid4,
     seed: i32
@@ -879,7 +879,7 @@ pub fn Field4.fill_grid(
 /// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
 pub fn Field4.fill_positions(
-    self: &Field4,
+    
     out: SliceMut<f32>,
     xs: Slice<f32>,
     ys: Slice<f32>,
@@ -908,7 +908,7 @@ pub fn Field4.fill_positions(
 /// Save a 4D recipe with explicit arithmetic settings and revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub fn Noise.encode4(self: &Noise, profile: Profile): ArrayList<u8> fails Error {
+pub fn Noise.encode4(profile: Profile): ArrayList<u8> fails Error {
     return codec::encode(&self.graph, 4, profile);
 }
 
@@ -917,7 +917,7 @@ pub fn Noise.encode4(self: &Noise, profile: Profile): ArrayList<u8> fails Error 
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,size_overflow,length Reserved for other operations.
-pub fn Recipe.prepare4(self: &Recipe, backend: Backend): Field4 fails Error {
+pub fn Recipe.prepare4(backend: Backend): Field4 fails Error {
     if (self.dimensions != 4) {
         return err(.invalid_dimension { expected: 4, actual: self.dimensions });
     }
@@ -928,7 +928,7 @@ pub fn Recipe.prepare4(self: &Recipe, backend: Backend): Field4 fails Error {
 /// @fails invalid_axis,domain_out_of_range Invalid period, step or radius.
 /// @fails length,size_overflow,invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field4.sample_tileable(
-    self: &Field4,
+    
     tile: Tile2,
     i: i64,
     j: i64,
@@ -942,7 +942,7 @@ pub fn Field4.sample_tileable(
 /// @fails length The supplied length differs from width times height.
 /// @fails size_overflow,invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
 pub fn Field4.fill_tileable(
-    self: &Field4,
+    
     out: SliceMut<f32>,
     tile: Tile2,
     seed: i32
@@ -962,7 +962,7 @@ fn mode_id(result: CellResult): i32 {
 }
 
 /// Select a rank in the four nearest cells.
-pub enum Rank impl Copy {
+pub enum Rank: Copy {
     first,
     second,
     third,
@@ -1005,7 +1005,7 @@ pub fn cells(
 }
 
 /// Sample the hash at the requested rank.
-pub fn Cells.value(self: &Cells, rank: Rank): Noise {
+pub fn Cells.value(rank: Rank): Noise {
     return {
         graph: recipe::multi(
             &self.jitter.graph,
@@ -1022,7 +1022,7 @@ pub fn Cells.value(self: &Cells, rank: Rank): Noise {
 }
 
 /// Evaluate a field at the world coordinates of the selected site.
-pub fn Cells.lookup(self: &Cells, rank: Rank, source: &Noise): Noise {
+pub fn Cells.lookup(rank: Rank, source: &Noise): Noise {
     return {
         graph: recipe::multi(
             &self.jitter.graph,
@@ -1039,7 +1039,7 @@ pub fn Cells.lookup(self: &Cells, rank: Rank, source: &Noise): Noise {
 }
 
 /// Combine distances in the requested order. Ratios require a denominator beyond the first site.
-pub fn Cells.distances(self: &Cells, a: Rank, b: Rank, result: CellResult): Noise {
+pub fn Cells.distances(a: Rank, b: Rank, result: CellResult): Noise {
     let flags = self.metric + 8 * mode_id(result) + 64 * rank_index(a) + 256 * rank_index(b);
     return {
         graph: recipe::multi(
@@ -1063,7 +1063,7 @@ pub fn minkowski(center: Axes, power: &Noise): Noise {
 }
 
 /// Set terrace smoothing per point. The field saturates to [0,1].
-pub fn Noise.terrace_by(self: &Noise, step: f32, smoothing: &Noise): Noise {
+pub fn Noise.terrace_by(step: f32, smoothing: &Noise): Noise {
     return {
         graph: recipe::combine(
             &self.graph,
@@ -1074,7 +1074,7 @@ pub fn Noise.terrace_by(self: &Noise, step: f32, smoothing: &Noise): Noise {
 }
 
 /// Smooth minimum with a varying radius. Nonpositive radii give a hard minimum.
-pub fn Noise.smooth_min_by(self: &Noise, other: &Noise, radius: &Noise): Noise {
+pub fn Noise.smooth_min_by(other: &Noise, radius: &Noise): Noise {
     return {
         graph: recipe::multi(
             &self.graph,
@@ -1087,7 +1087,7 @@ pub fn Noise.smooth_min_by(self: &Noise, other: &Noise, radius: &Noise): Noise {
 }
 
 /// Smooth maximum with a varying radius. Nonpositive radii give a hard maximum.
-pub fn Noise.smooth_max_by(self: &Noise, other: &Noise, radius: &Noise): Noise {
+pub fn Noise.smooth_max_by(other: &Noise, radius: &Noise): Noise {
     return {
         graph: recipe::multi(
             &self.graph,
@@ -1100,13 +1100,13 @@ pub fn Noise.smooth_max_by(self: &Noise, other: &Noise, radius: &Noise): Noise {
 }
 
 /// Reflect a field at each integer after applying per-point frequency.
-pub fn Noise.ping_pong_by(self: &Noise, frequency: &Noise): Noise {
+pub fn Noise.ping_pong_by(frequency: &Noise): Noise {
     return self.mul(frequency).ping_pong(1.0);
 }
 
 /// Linearly map field-valued endpoints. The source span must exclude zero.
 pub fn Noise.remap_by(
-    self: &Noise,
+    
     lo: &Noise,
     hi: &Noise,
     start: &Noise,
@@ -1121,13 +1121,13 @@ pub fn Noise.remap_by(
 }
 
 /// Interpolation function for a bounded fade.
-pub enum Curve impl Copy {
+pub enum Curve: Copy {
     linear,
     hermite,
     quintic
 }
 /// Clamp to [0,1] before interpolating.
-pub fn Noise.fade_curve(self: &Noise, curve: Curve): Noise {
+pub fn Noise.fade_curve(curve: Curve): Noise {
     let selector: i32 = match curve {
         .linear => 0,
         .hermite => 1,
@@ -1140,7 +1140,7 @@ pub fn Noise.fade_curve(self: &Noise, curve: Curve): Noise {
 
 /// Cross-fade between fields using a control field and two threshold fields.
 pub fn Noise.fade(
-    self: &Noise,
+    
     other: &Noise,
     control: &Noise,
     lo: &Noise,
@@ -1161,12 +1161,12 @@ pub fn Noise.fade(
 }
 
 /// Orient a 3D field so the selected plane is perpendicular to a lattice diagonal.
-pub enum Orientation impl Copy {
+pub enum Orientation: Copy {
     xy,
     xz
 }
 /// Orient a three-dimensional field, leaving any fourth coordinate unchanged.
-pub fn Noise.improve_plane(self: &Noise, plane: Orientation): Noise {
+pub fn Noise.improve_plane(plane: Orientation): Noise {
     let selector: i32 = match plane {
         .xy => 0,
         .xz => 1,
@@ -1177,7 +1177,7 @@ pub fn Noise.improve_plane(self: &Noise, plane: Orientation): Noise {
 }
 
 /// Construction of a vector-valued displacement field.
-pub enum VectorBasis impl Copy {
+pub enum VectorBasis: Copy {
     gradient,
     simplex_matrix,
     simplex_outer,
@@ -1197,13 +1197,13 @@ pub fn vector(size: f32, basis: VectorBasis): Noise {
 }
 
 /// Select how a warp samples successive octaves.
-pub enum Layering impl Copy {
+pub enum Layering: Copy {
     progressive,
     independent
 }
 /// Warp the field using one shared amplitude field and individual axis coefficients.
 pub fn Noise.warp_by(
-    self: &Noise,
+    
     source: &Noise,
     amplitude: &Noise,
     axes: Axes
@@ -1222,7 +1222,7 @@ pub fn Noise.warp_by(
 
 /// Warp multiple octaves. Gain and amplitude are evaluated in the input domain.
 pub fn Noise.warp_layers(
-    self: &Noise,
+    
     source: &Noise,
     amplitude: &Noise,
     gain: &Noise,
@@ -1231,8 +1231,8 @@ pub fn Noise.warp_layers(
     layering: Layering
 ): Noise {
     let op = match layering {
-        .progressive => recipe::Op.progressive_by,
-        .independent => recipe::Op.independent_by,
+        .progressive => recipe::Op::progressive_by,
+        .independent => recipe::Op::independent_by,
     };
     return {
         graph: recipe::multi(
@@ -1295,7 +1295,7 @@ pub fn components(x: &Noise, y: &Noise, z: &Noise, w: &Noise): Noise {
 
 /// Evaluate every coordinate shift at the same original point.
 pub fn Noise.displace4(
-    self: &Noise,
+    
     x: &Noise,
     y: &Noise,
     z: &Noise,
@@ -1317,7 +1317,7 @@ pub fn distance_to(
 
 /// Attenuate later amplitudes in a warp_layers expression using preceding vector length.
 /// Strength is clamped to [0,1]. Preparation rejects other source operations.
-pub fn Noise.weight_warp(self: &Noise, strength: &Noise): Noise {
+pub fn Noise.weight_warp(strength: &Noise): Noise {
     return {
         graph: recipe::combine(&self.graph, &strength.graph, { op: .weight_warp })
     };

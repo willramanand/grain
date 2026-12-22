@@ -6,7 +6,7 @@ import std::ops;
 import std::arch;
 
 /// Select automatic dispatch or force a supported bulk implementation.
-pub enum Backend impl Copy, ops::Eq {
+pub enum Backend: Copy, ops::Eq {
     auto,
     scalar,
     portable4,
@@ -15,7 +15,7 @@ pub enum Backend impl Copy, ops::Eq {
 }
 
 /// Whether the current processor supports this bulk backend.
-pub fn Backend.available(self: &Backend): bool {
+pub fn Backend.available(): bool {
     if (*self == .avx2 || *self == .avx512) {
         @target::arch("x86_64") {
             if (*self == .avx512) {
@@ -31,13 +31,13 @@ pub fn Backend.available(self: &Backend): bool {
 }
 
 /// Strict fixes operation order. Fast currently executes the same arithmetic.
-pub enum Profile impl Copy, ops::Eq {
+pub enum Profile: Copy, ops::Eq {
     strict,
     fast
 }
 
 /// Preparation policy. Defaults to strict arithmetic with automatic backend selection.
-pub struct Options impl Copy {
+pub struct Options: Copy {
     /// Requested numerical profile.
     pub profile: Profile = .strict;
     /// Requested bulk backend. Unsupported forced choices fail preparation.
@@ -45,7 +45,7 @@ pub struct Options impl Copy {
 }
 
 /// Validation failure. Nodes are one-based. Axes are zero-based. Output is axis three for 2D and 3D, or four for 4D.
-pub enum Error impl Copy {
+pub enum Error: Copy {
     invalid_parameter { pub node: usize },
     unsupported_backend { pub requested: Backend },
     invalid_axis { pub axis: usize },
@@ -60,7 +60,7 @@ pub enum Error impl Copy {
 }
 
 /// Extrema of all written samples. Empty fills return an absent range.
-pub struct Range impl Copy {
+pub struct Range: Copy {
     /// Lowest written value.
     pub min: f32;
     /// Highest written value.
@@ -68,13 +68,13 @@ pub struct Range impl Copy {
 }
 
 /// Extend the reduction with one more finite value.
-pub(pkg) fn Range.include(self: &mut Range, value: f32) {
+pub(pkg) mut fn Range.include(value: f32) {
     self.min = self.min.min(value);
     self.max = self.max.max(value);
 }
 
 /// Indexed sampling axis. Every input is derived independently from its global index.
-pub struct Axis impl Copy {
+pub struct Axis: Copy {
     /// Signed global index of the first sample.
     pub origin: i64 = 0;
     /// Number of samples on this axis, including zero.
@@ -86,7 +86,7 @@ pub struct Axis impl Copy {
 }
 
 /// An x-fastest rectangular plane with contiguous rows.
-pub struct Grid2 impl Copy {
+pub struct Grid2: Copy {
     /// Sampling descriptor for the x axis.
     pub x: Axis;
     /// Sampling descriptor for the y axis.
@@ -94,7 +94,7 @@ pub struct Grid2 impl Copy {
 }
 
 /// A contiguous volume with x fastest and z slowest.
-pub struct Grid3 impl Copy {
+pub struct Grid3: Copy {
     /// Sampling descriptor for the x axis.
     pub x: Axis;
     /// Sampling descriptor for the y axis.
@@ -104,7 +104,7 @@ pub struct Grid3 impl Copy {
 }
 
 /// Compute one canonical coordinate after validation.
-pub(pkg) fn Axis.at(self: &Axis, i: usize): f32 {
+pub(pkg) fn Axis.at(i: usize): f32 {
     return ((self.origin + (i as i64)) as f32) * self.step + self.offset; // i is bounded by the validated axis count.
 }
 
@@ -122,7 +122,7 @@ pub(pkg) fn check_point(q: f32, limit: f32, axis: usize): void fails Error {
 /// @fails invalid_axis Invalid spacing, offset or local index.
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
-pub(pkg) fn Axis.validate(self: &Axis, axis: usize, limit: f32): void fails Error {
+pub(pkg) fn Axis.validate(axis: usize, limit: f32): void fails Error {
     if (!self.step.is_finite() || self.step <= 0.0 || !self.offset.is_finite()) {
         return err(.invalid_axis { axis: axis });
     }
@@ -160,7 +160,7 @@ pub(pkg) fn check_length(actual: usize, expected: usize, axis: usize): void fail
 /// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates. No samples are written.
 /// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
-pub(pkg) fn Grid3.validate(self: &Grid3, length: usize, limit: f32): void fails Error {
+pub(pkg) fn Grid3.validate(length: usize, limit: f32): void fails Error {
     try self.x.validate(0, limit);
     try self.y.validate(1, limit);
     try self.z.validate(2, limit);
@@ -173,7 +173,7 @@ pub(pkg) fn Grid3.validate(self: &Grid3, length: usize, limit: f32): void fails 
 }
 
 /// Small nonzero exit codes for command-line consumers.
-pub fn Error.exit_code(self: &Error): i32 {
+pub fn Error.exit_code(): i32 {
     return match self {
         .invalid_parameter { node: _ } => 1,
         .unsupported_backend { requested: _ } => 2,
@@ -190,7 +190,7 @@ pub fn Error.exit_code(self: &Error): i32 {
 }
 
 /// A contiguous four-dimensional grid. X varies fastest, then y, z and w.
-pub struct Grid4 impl Copy {
+pub struct Grid4: Copy {
     /// First axis.
     pub x: Axis;
     /// Second axis.
@@ -205,7 +205,7 @@ pub struct Grid4 impl Copy {
 /// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates.
 /// @fails length,size_overflow Invalid size or output length.
 /// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
-pub(pkg) fn Grid4.validate(self: &Grid4, length: usize, limit: f32): void fails Error {
+pub(pkg) fn Grid4.validate(length: usize, limit: f32): void fails Error {
     let axes: Axis[4] = [self.x, self.y, self.z, self.w];
     var empty = false;
     for (i in 0..4) {

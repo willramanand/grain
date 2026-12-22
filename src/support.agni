@@ -19,13 +19,13 @@ fn mix4(code: &u32x4, out: &mut u32x4) {
 
 @codegen::inline
 fn dot4<const D: usize>(key: &u32x4, d: &f32x4[4], out: &mut f32x4) {
-    var h = u32x4.splat(0);
+    var h = u32x4::splat(0);
     mix4(key, &mut h);
     if (D == 2) {
-        let zero = u32x4.splat(0);
+        let zero = u32x4::splat(0);
         let swap = (h & 4).lanes_ne(zero);
-        let long = f32x4.splat(kernel::LONG);
-        let short = f32x4.splat(kernel::SHORT);
+        let long = f32x4::splat(kernel::LONG);
+        let short = f32x4::splat(kernel::SHORT);
         let a = swap.select(short, long);
         let b = swap.select(long, short);
         let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(a) ^ (h << 31));
@@ -34,8 +34,8 @@ fn dot4<const D: usize>(key: &u32x4, d: &f32x4[4], out: &mut f32x4) {
         return;
     }
     if (D == 3) {
-        let a = h.lanes_lt(u32x4.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let b = h.lanes_lt(u32x4.splat(0x55555555)).select(d[1], d[2]);
+        let a = h.lanes_lt(u32x4::splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let b = h.lanes_lt(u32x4::splat(0x55555555)).select(d[1], d[2]);
         let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(a) ^ (h << 31));
         let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
@@ -43,7 +43,7 @@ fn dot4<const D: usize>(key: &u32x4, d: &f32x4[4], out: &mut f32x4) {
         // Move the independent gradient sign bits to the binary32 sign position.
         // The top two bits give the omitted axis. The three remaining
         // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-        let sign = i32x4.splat(0);
+        let sign = i32x4::splat(0);
         let x = memory::bitcast<i32x4>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
         let y = memory::bitcast<i32x4>(h).lanes_lt(sign).select(d[1], d[2]);
         let z = memory::bitcast<i32x4>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
@@ -61,12 +61,12 @@ fn direction4<const D: usize>(key: &u32x4, out: &mut f32x4[4]) {
     // Each square and their sum scale by 1/4, sqrt by 1/2, and the
     // reciprocal by 2. All intermediates are normal and finite, so
     // binary32 rounding commutes with each power-of-two scaling.
-    var word = u32x4.splat(0);
+    var word = u32x4::splat(0);
     mix4(key, &mut word);
     // At most four half-integer squares. Their sum is an exact multiple
     // of 1/4 below 65536, so the two partial sums can run independently.
-    var xy = f32x4.splat(0.0);
-    var zw = f32x4.splat(0.0);
+    var xy = f32x4::splat(0.0);
+    var zw = f32x4::splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32x4>(word & 255);
         let x = (octet as f32x4) - 127.5;
@@ -78,7 +78,7 @@ fn direction4<const D: usize>(key: &u32x4, out: &mut f32x4[4]) {
         }
         word = word >> 8;
     }
-    let scale = f32x4.splat(1.0) / (xy + zw).sqrt();
+    let scale = f32x4::splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }
@@ -95,7 +95,7 @@ fn shared_planes4<const D: usize>(
     let x = PRIME[0];
     let y = PRIME[1];
     let keys: u32x4 = [a, a +% x, a +% y, a +% x +% y];
-    let zero = f32x4.splat(0.0);
+    let zero = f32x4::splat(0.0);
     var value: f32x4[4] = [zero; 4];
     let layers: usize = 1 << (D - 2);
     for (layer in 0..layers) {
@@ -122,8 +122,8 @@ fn shared_planes4<const D: usize>(
     *out = value;
 }
 fn grid4<const D: usize>(pos: &f32x4[4], seed: i32, out: &mut f32x4[4]) {
-    let zero = f32x4.splat(0.0);
-    var base = u32x4.splat(seed.cast_unsigned());
+    let zero = f32x4::splat(0.0);
+    var base = u32x4::splat(seed.cast_unsigned());
     var weights: f32x4[4] = [zero; 4];
     for (i in 0..D) {
         let floor = pos[i].floor();
@@ -140,7 +140,7 @@ fn grid4<const D: usize>(pos: &f32x4[4], seed: i32, out: &mut f32x4[4]) {
     let a = 1.0 - u;
     let b = 1.0 - v;
     let xy: f32x4[4] = [a * b, u * b, a * v, u * v];
-    if (base.lanes_eq(u32x4.splat(base[0])).all()) {
+    if (base.lanes_eq(u32x4::splat(base[0])).all()) {
         shared_planes4<D>(base[0], &xy, &weights, out);
         return;
     }
@@ -197,7 +197,7 @@ fn corner4<
     radius: &f32x4,
     out: &mut f32x4[4]
 ) {
-    let zero = f32x4.splat(0.0);
+    let zero = f32x4::splat(0.0);
     var sum = zero;
     for (i in 0..D) {
         sum += local[i];
@@ -240,7 +240,7 @@ fn corner4<
             out[i] += factor * (normal[i] * projection);
         }
     } else {
-        var hash = u32x4.splat(0);
+        var hash = u32x4::splat(0);
         mix4(key, &mut hash);
         for (i in 0..D) {
             projection += normal[i] * d[i];
@@ -272,15 +272,15 @@ fn roots4<const MODE: usize>(
     inverse: f32,
     out: &mut f32x4[4]
 ) {
-    let zero = f32x4.splat(0.0);
-    let one = f32x4.splat(1.0);
-    let fifth = f32x4.splat(4.0);
+    let zero = f32x4::splat(0.0);
+    let one = f32x4::splat(1.0);
+    let fifth = f32x4::splat(4.0);
     var low = zero;
     var high = zero;
     var from = fifth;
     var to = fifth;
     for (i in 0..4) {
-        let axis = f32x4.splat(i as f32);
+        let axis = f32x4::splat(i as f32);
         from = center[i].lanes_gt(high).select(axis, from);
         to = center[i].lanes_lt(low).select(axis, to);
         high = high.max(center[i]);
@@ -288,16 +288,16 @@ fn roots4<const MODE: usize>(
     }
     let projected = high - low;
     // At t = .73 the squared distance is at least .80645.
-    let valid = projected.lanes_ge(f32x4.splat(0.73));
+    let valid = projected.lanes_ge(f32x4::splat(0.73));
     if (!valid.any()) {
         return;
     }
     var local: f32x4[4] = [zero; 4];
     var code = *key;
-    let none = u32x4.splat(0);
+    let none = u32x4::splat(0);
     for (i in 0..4) {
-        let axis = f32x4.splat(i as f32);
-        let prime = u32x4.splat(PRIME[i]);
+        let axis = f32x4::splat(i as f32);
+        let prime = u32x4::splat(PRIME[i]);
         let minus = none -% prime;
         let advance = from.lanes_eq(axis);
         let retreat = to.lanes_eq(axis);
@@ -310,7 +310,7 @@ fn roots4<const MODE: usize>(
         code = code -% retreat.select(prime, right.select(minus, none));
     }
     var roots: f32x4[4] = [zero; 4];
-    corner4<4, MODE>(&code, &local, inverse, &f32x4.splat(0.8), &mut roots);
+    corner4<4, MODE>(&code, &local, inverse, &f32x4::splat(0.8), &mut roots);
     for (i in 0..4) {
         out[i] += valid.select(roots[i], zero);
     }
@@ -330,8 +330,8 @@ fn neighbors4<
     out: &mut f32x4[4]
 ) {
     let radius = (D as f32) * unit;
-    corner4<D, MODE>(key, center, inverse, &f32x4.splat(radius), out);
-    let zero = f32x4.splat(0.0);
+    corner4<D, MODE>(key, center, inverse, &f32x4::splat(radius), out);
+    let zero = f32x4::splat(0.0);
     var sum = zero;
     for (i in 0..D) {
         sum += center[i];
@@ -342,7 +342,7 @@ fn neighbors4<
     }
     // Three neighbors in 2D are cheaper to visit directly.
     if (D == 2) {
-        let one = f32x4.splat(1.0);
+        let one = f32x4::splat(1.0);
         let xy = PRIME[0] +% PRIME[1];
         let forward_x = residual[0].lanes_ge(zero);
         let forward_y = residual[1].lanes_ge(zero);
@@ -351,7 +351,7 @@ fn neighbors4<
         let ky = forward_y.select(*key +% PRIME[1], *key -% PRIME[1]);
         let kxy = forward_xy.select(*key +% xy, *key -% xy);
         var local = *center;
-        let r = f32x4.splat(radius);
+        let r = f32x4::splat(radius);
         local[0] -= forward_x.select(one, -one);
         corner4<D, MODE>(&kx, &local, inverse, &r, out);
         local[0] = center[0];
@@ -374,98 +374,98 @@ fn neighbors4<
     // in squared distance also covers rounding the cutoff itself.
     let cutoff = *distance * 0.5 - 0.0002;
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
-    let none = u32x4.splat(0);
+    let none = u32x4::splat(0);
     var pending = none;
     let score1 = residual[0];
     let slot1 = score1.lanes_lt(zero).select(
-        u32x4.splat(0x00000008),
-        u32x4.splat(0x00000004)
+        u32x4::splat(0x00000008),
+        u32x4::splat(0x00000004)
     );
     pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
     let score2 = residual[1];
     let slot2 = score2.lanes_lt(zero).select(
-        u32x4.splat(0x00000020),
-        u32x4.splat(0x00000010)
+        u32x4::splat(0x00000020),
+        u32x4::splat(0x00000010)
     );
     pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
     let score3 = score1 + residual[1];
     let slot3 = score3.lanes_lt(zero).select(
-        u32x4.splat(0x00000080),
-        u32x4.splat(0x00000040)
+        u32x4::splat(0x00000080),
+        u32x4::splat(0x00000040)
     );
     pending |= score3.abs().lanes_gt(pair).select(slot3, none);
     let score4 = residual[2];
     let slot4 = score4.lanes_lt(zero).select(
-        u32x4.splat(0x00000200),
-        u32x4.splat(0x00000100)
+        u32x4::splat(0x00000200),
+        u32x4::splat(0x00000100)
     );
     pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
     let score5 = score1 + residual[2];
     let slot5 = score5.lanes_lt(zero).select(
-        u32x4.splat(0x00000800),
-        u32x4.splat(0x00000400)
+        u32x4::splat(0x00000800),
+        u32x4::splat(0x00000400)
     );
     pending |= score5.abs().lanes_gt(pair).select(slot5, none);
     let score6 = score2 + residual[2];
     let slot6 = score6.lanes_lt(zero).select(
-        u32x4.splat(0x00002000),
-        u32x4.splat(0x00001000)
+        u32x4::splat(0x00002000),
+        u32x4::splat(0x00001000)
     );
     pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
     let score7 = score3 + residual[2];
     let slot7 = score7.lanes_lt(zero).select(
-        u32x4.splat(0x00008000),
-        u32x4.splat(0x00004000)
+        u32x4::splat(0x00008000),
+        u32x4::splat(0x00004000)
     );
     pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
         let score8 = residual[3];
         let slot8 = score8.lanes_lt(
             zero
-        ).select(u32x4.splat(0x00020000), u32x4.splat(0x00010000));
+        ).select(u32x4::splat(0x00020000), u32x4::splat(0x00010000));
         pending |= score8.abs().lanes_gt(cutoff).select(slot8, none);
         let score9 = score1 + residual[3];
         let slot9 = score9.lanes_lt(
             zero
-        ).select(u32x4.splat(0x00080000), u32x4.splat(0x00040000));
+        ).select(u32x4::splat(0x00080000), u32x4::splat(0x00040000));
         pending |= score9.abs().lanes_gt(pair).select(slot9, none);
         let score10 = score2 + residual[3];
         let slot10 = score10.lanes_lt(
             zero
-        ).select(u32x4.splat(0x00200000), u32x4.splat(0x00100000));
+        ).select(u32x4::splat(0x00200000), u32x4::splat(0x00100000));
         pending |= score10.abs().lanes_gt(pair).select(slot10, none);
         let score11 = score3 + residual[3];
         let slot11 = score11.lanes_lt(
             zero
-        ).select(u32x4.splat(0x00800000), u32x4.splat(0x00400000));
+        ).select(u32x4::splat(0x00800000), u32x4::splat(0x00400000));
         pending |= score11.abs().lanes_gt(pair).select(slot11, none);
         let score12 = score4 + residual[3];
         let slot12 = score12.lanes_lt(
             zero
-        ).select(u32x4.splat(0x02000000), u32x4.splat(0x01000000));
+        ).select(u32x4::splat(0x02000000), u32x4::splat(0x01000000));
         pending |= score12.abs().lanes_gt(pair).select(slot12, none);
         let score13 = score5 + residual[3];
         let slot13 = score13.lanes_lt(
             zero
-        ).select(u32x4.splat(0x08000000), u32x4.splat(0x04000000));
+        ).select(u32x4::splat(0x08000000), u32x4::splat(0x04000000));
         pending |= score13.abs().lanes_gt(pair).select(slot13, none);
         let score14 = score6 + residual[3];
         let slot14 = score14.lanes_lt(
             zero
-        ).select(u32x4.splat(0x20000000), u32x4.splat(0x10000000));
+        ).select(u32x4::splat(0x20000000), u32x4::splat(0x10000000));
         pending |= score14.abs().lanes_gt(pair).select(slot14, none);
         let score15 = score7 + residual[3];
         let slot15 = score15.lanes_lt(
             zero
-        ).select(u32x4.splat(0x80000000), u32x4.splat(0x40000000));
+        ).select(u32x4::splat(0x80000000), u32x4::splat(0x40000000));
         pending |= score15.abs().lanes_gt(cutoff).select(slot15, none);
     }
     // Each subset m has two slots, 2m and 2m+1. The projection sign
     // selects one of them. Each axis mask covers both slots for every
     // subset that moves the axis.
     let axes: u32[4] = [0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000];
-    let one = f32x4.splat(1.0);
+    let one = f32x4::splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
@@ -477,11 +477,11 @@ fn neighbors4<
         for (i in 0..D) {
             let moved = (bit & axes[i]).lanes_ne(none);
             local[i] -= moved.select(step, zero);
-            offset = offset +% moved.select(u32x4.splat(PRIME[i]), none);
+            offset = offset +% moved.select(u32x4::splat(PRIME[i]), none);
         }
         let code = backwards.select(*key -% offset, *key +% offset);
         // Finished lanes use radius zero so their weight cannot be positive.
-        let bound = bit.lanes_ne(none).select(f32x4.splat(radius), zero);
+        let bound = bit.lanes_ne(none).select(f32x4::splat(radius), zero);
         corner4<D, MODE>(&code, &local, inverse, &bound, out);
     }
     if (D == 4) {
@@ -512,12 +512,12 @@ fn prefix4<
             advanced[i] -= 1.0;
             code = code +% PRIME[i];
         } else {
-            let next = rank[i].lanes_lt(f32x4.splat(K as f32));
-            advanced[i] -= next.select(f32x4.splat(1.0), f32x4.splat(0.0));
-            code = code +% next.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
+            let next = rank[i].lanes_lt(f32x4::splat(K as f32));
+            advanced[i] -= next.select(f32x4::splat(1.0), f32x4::splat(0.0));
+            code = code +% next.select(u32x4::splat(PRIME[i]), u32x4::splat(0));
         }
     }
-    corner4<D, MODE>(&code, &advanced, inverse, &f32x4.splat(radius), out);
+    corner4<D, MODE>(&code, &advanced, inverse, &f32x4::splat(radius), out);
 }
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
@@ -545,9 +545,9 @@ fn lattice4<
     };
     let unit: f32 = 1.0 / ((D + 1) as f32);
     let radius: f32 = if (D == 2) { 0.5 } else { 0.6 };
-    let zero = f32x4.splat(0.0);
-    let one = f32x4.splat(1.0);
-    var key = u32x4.splat(seed.cast_unsigned());
+    let zero = f32x4::splat(0.0);
+    let one = f32x4::splat(1.0);
+    var key = u32x4::splat(seed.cast_unsigned());
     var sum = zero;
     for (i in 0..D) {
         sum += pos[i];
@@ -561,7 +561,7 @@ fn lattice4<
         let cell = floor as i32x4; // Checked lattice range and integral floor.
         let index = memory::bitcast<u32x4>(cell);
         key = key +% (index *% PRIME[i]);
-        rank[i] = f32x4.splat(i as f32);
+        rank[i] = f32x4::splat(i as f32);
         for (j in 0..i) {
             let later = local[i].lanes_gt(local[j]).select(one, zero);
             rank[i] -= later;
@@ -570,7 +570,7 @@ fn lattice4<
     }
     var value: f32x4[4] = [zero; 4];
     if (FULL == 0) {
-        corner4<D, MODE>(&key, &local, inverse, &f32x4.splat(radius), &mut value);
+        corner4<D, MODE>(&key, &local, inverse, &f32x4::splat(radius), &mut value);
         prefix4<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
         prefix4<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
         if (D >= 3) {
@@ -593,7 +593,7 @@ fn lattice4<
     // Four squared fractions sum to at most four before projection.
     var distance = zero;
     for (k in 0..D + 1) {
-        let length = f32x4.splat(k as f32);
+        let length = f32x4::splat(k as f32);
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
@@ -622,7 +622,7 @@ fn lattice4<
     for (i in 0..D) {
         let next = rank[i].lanes_lt(prefix);
         center[i] -= next.select(one, zero);
-        best = best +% next.select(u32x4.splat(PRIME[i]), u32x4.splat(0));
+        best = best +% next.select(u32x4::splat(PRIME[i]), u32x4::splat(0));
     }
     neighbors4<D, MODE>(&best, &center, inverse, unit, &distance, &mut value);
     let gain: f32 = if (D == 2) { 18.0 } else if (D == 3) { 8.0 } else { 5.0 };
@@ -634,7 +634,7 @@ fn lattice4<
 
 /// Evaluate full scalar SuperSimplex support.
 pub(pkg) fn smooth4(pos: &f32x4[4], dim: usize, seed: i32, out: &mut f32x4) {
-    var value: f32x4[4] = [f32x4.splat(0.0); 4];
+    var value: f32x4[4] = [f32x4::splat(0.0); 4];
     if (dim == 2) {
         lattice4<2, 0, 1>(pos, seed, &mut value);
     } else if (dim == 3) {
@@ -700,11 +700,11 @@ fn dot8<const D: usize>(key: &u32x8, d: &f32x8[4], out: &mut f32x8) {
         cpu::dot2x8(key, &d[0], &d[1], out);
         return;
     }
-    var h = u32x8.splat(0);
+    var h = u32x8::splat(0);
     mix8(key, &mut h);
     if (D == 3) {
-        let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let b = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
+        let a = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let b = h.lanes_lt(u32x8::splat(0x55555555)).select(d[1], d[2]);
         let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
         let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
@@ -712,7 +712,7 @@ fn dot8<const D: usize>(key: &u32x8, d: &f32x8[4], out: &mut f32x8) {
         // Move the independent gradient sign bits to the binary32 sign position.
         // The top two bits give the omitted axis. The three remaining
         // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-        let sign = i32x8.splat(0);
+        let sign = i32x8::splat(0);
         let x = memory::bitcast<i32x8>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
         let y = memory::bitcast<i32x8>(h).lanes_lt(sign).select(d[1], d[2]);
         let z = memory::bitcast<i32x8>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
@@ -732,12 +732,12 @@ fn direction8<const D: usize>(key: &u32x8, out: &mut f32x8[4]) {
     // Each square and their sum scale by 1/4, sqrt by 1/2, and the
     // reciprocal by 2. All intermediates are normal and finite, so
     // binary32 rounding commutes with each power-of-two scaling.
-    var word = u32x8.splat(0);
+    var word = u32x8::splat(0);
     mix8(key, &mut word);
     // At most four half-integer squares. Their sum is an exact multiple
     // of 1/4 below 65536, so the two partial sums can run independently.
-    var xy = f32x8.splat(0.0);
-    var zw = f32x8.splat(0.0);
+    var xy = f32x8::splat(0.0);
+    var zw = f32x8::splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32x8>(word & 255);
         let x = (octet as f32x8) - 127.5;
@@ -749,7 +749,7 @@ fn direction8<const D: usize>(key: &u32x8, out: &mut f32x8[4]) {
         }
         word = word >> 8;
     }
-    let scale = f32x8.splat(1.0) / (xy + zw).sqrt();
+    let scale = f32x8::splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }
@@ -767,12 +767,12 @@ pub(pkg) fn strip8<const D: usize>(
     corners: &mut f32x8[4][16],
     out: &mut f32x8[4]
 ) {
-    let zero = f32x8.splat(0.0);
-    var base = u32x8.splat(seed.cast_unsigned());
+    let zero = f32x8::splat(0.0);
+    var base = u32x8::splat(seed.cast_unsigned());
     var weights: f32x8[4] = [zero; 4];
     for (i in 0..D) {
-        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
-        var index = u32x8.splat(0);
+        let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
+        var index = u32x8::splat(0);
         cpu::lattice8(&floor, &mut index);
         base = base +% index *% PRIME[i];
         let t = pos[i] - floor;
@@ -781,9 +781,9 @@ pub(pkg) fn strip8<const D: usize>(
     let count: usize = 1 << D;
     if (first || !base.lanes_eq(*last).all()) {
         // Cover up to two distinct codes with one packet of XY corners.
-        let first_cell = base.lanes_eq(u32x8.splat(base[0]));
+        let first_cell = base.lanes_eq(u32x8::splat(base[0]));
         if (
-            D >= 3 && (first_cell | base.lanes_eq(u32x8.splat(base[7]))).all()
+            D >= 3 && (first_cell | base.lanes_eq(u32x8::splat(base[7]))).all()
         ) {
             let x = PRIME[0];
             let y = PRIME[1];
@@ -799,7 +799,7 @@ pub(pkg) fn strip8<const D: usize>(
                 b +% y,
                 b +% x +% y
             ];
-            let start = first_cell.select(u32x8.splat(0), u32x8.splat(4));
+            let start = first_cell.select(u32x8::splat(0), u32x8::splat(4));
             for (layer in 0..(count / 4)) {
                 var key = keys;
                 for (i in 2..D) {
@@ -813,7 +813,7 @@ pub(pkg) fn strip8<const D: usize>(
                     let indices = memory::bitcast<hw::M256i>(start +% (k as u32));
                     for (i in 0..D) {
                         corners[layer * 4 + k][i] = hw::_mm256_permutevar8x32_ps(
-                            hw::M256.from_repr(normal[i]),
+                            hw::M256::from_repr(normal[i]),
                             indices
                         ).repr();
                     }
@@ -874,7 +874,7 @@ fn shared_cube<const D: usize>(
     let y = PRIME[1];
     let z = PRIME[2];
     let offsets: u32x8 = [0, x, y, x +% y, z, x +% z, y +% z, x +% y +% z];
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var value: f32x8[4] = [zero; 4];
     for (slab in 0..(D - 2)) {
         var origin = base;
@@ -884,7 +884,7 @@ fn shared_cube<const D: usize>(
             w = weights[3];
         }
         var normal: f32x8[4] = [zero; 4];
-        direction8<D>(&(u32x8.splat(origin) +% offsets), &mut normal);
+        direction8<D>(&(u32x8::splat(origin) +% offsets), &mut normal);
         for (k in 0..8) {
             var v = 1.0 - weights[2];
             if (k >= 4) {
@@ -916,7 +916,7 @@ fn shared_planes8<const D: usize>(
     let x = PRIME[0];
     let y = PRIME[1];
     let keys: u32x8 = [a, a +% x, a +% y, a +% x +% y, b, b +% x, b +% y, b +% x +% y];
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var value: f32x8[4] = [zero; 4];
     let layers: usize = 1 << (D - 2);
     for (layer in 0..layers) {
@@ -937,7 +937,7 @@ fn shared_planes8<const D: usize>(
         let indices0 = memory::bitcast<hw::M256i>(*select +% 0);
         for (i in 0..D) {
             let component = hw::_mm256_permutevar8x32_ps(
-                hw::M256.from_repr(normal[i]),
+                hw::M256::from_repr(normal[i]),
                 indices0
             ).repr();
             value[i] += component * factors[0];
@@ -945,7 +945,7 @@ fn shared_planes8<const D: usize>(
         let indices1 = memory::bitcast<hw::M256i>(*select +% 1);
         for (i in 0..D) {
             let component = hw::_mm256_permutevar8x32_ps(
-                hw::M256.from_repr(normal[i]),
+                hw::M256::from_repr(normal[i]),
                 indices1
             ).repr();
             value[i] += component * factors[1];
@@ -953,7 +953,7 @@ fn shared_planes8<const D: usize>(
         let indices2 = memory::bitcast<hw::M256i>(*select +% 2);
         for (i in 0..D) {
             let component = hw::_mm256_permutevar8x32_ps(
-                hw::M256.from_repr(normal[i]),
+                hw::M256::from_repr(normal[i]),
                 indices2
             ).repr();
             value[i] += component * factors[2];
@@ -961,7 +961,7 @@ fn shared_planes8<const D: usize>(
         let indices3 = memory::bitcast<hw::M256i>(*select +% 3);
         for (i in 0..D) {
             let component = hw::_mm256_permutevar8x32_ps(
-                hw::M256.from_repr(normal[i]),
+                hw::M256::from_repr(normal[i]),
                 indices3
             ).repr();
             value[i] += component * factors[3];
@@ -972,12 +972,12 @@ fn shared_planes8<const D: usize>(
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn grid8<const D: usize>(pos: &f32x8[4], seed: i32, out: &mut f32x8[4]) {
-    let zero = f32x8.splat(0.0);
-    var base = u32x8.splat(seed.cast_unsigned());
+    let zero = f32x8::splat(0.0);
+    var base = u32x8::splat(seed.cast_unsigned());
     var weights: f32x8[4] = [zero; 4];
     for (i in 0..D) {
-        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
-        var index = u32x8.splat(0);
+        let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
+        var index = u32x8::splat(0);
         cpu::lattice8(&floor, &mut index);
         base = base +% (index *% PRIME[i]);
         let t = pos[i] - floor;
@@ -990,15 +990,15 @@ fn grid8<const D: usize>(pos: &f32x8[4], seed: i32, out: &mut f32x8[4]) {
     let a = 1.0 - u;
     let b = 1.0 - v;
     let xy: f32x8[4] = [a * b, u * b, a * v, u * v];
-    let first = base.lanes_eq(u32x8.splat(base[0]));
+    let first = base.lanes_eq(u32x8::splat(base[0]));
     if (D >= 3 && first.all()) {
         shared_cube<D>(base[0], &xy, &weights, out);
         return;
     }
     // For two distinct codes, put their XY corners in opposite halves.
     // If the endpoints do not cover the packet, take the general path.
-    if (D >= 3 && (first | base.lanes_eq(u32x8.splat(base[7]))).all()) {
-        let select = first.select(u32x8.splat(0), u32x8.splat(4));
+    if (D >= 3 && (first | base.lanes_eq(u32x8::splat(base[7]))).all()) {
+        let select = first.select(u32x8::splat(0), u32x8::splat(4));
         shared_planes8<D>(base[0], base[7], &select, &xy, &weights, out);
         return;
     }
@@ -1057,7 +1057,7 @@ fn corner8<
     radius: &f32x8,
     out: &mut f32x8[4]
 ) {
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var sum = zero;
     for (i in 0..D) {
         sum += local[i];
@@ -1094,7 +1094,7 @@ fn corner8<
         // Masking limits each integer conversion to [0,255].
         let nx = (memory::bitcast<i32x8>(word & 255) as f32x8) - 127.5;
         let ny = (memory::bitcast<i32x8>((word >> 8) & 255) as f32x8) - 127.5;
-        let scale = f32x8.splat(1.0) / (nx * nx + ny * ny).sqrt();
+        let scale = f32x8::splat(1.0) / (nx * nx + ny * ny).sqrt();
         let u = nx * scale;
         let v = ny * scale;
         let ha = first *% 0x7FEB352D;
@@ -1107,8 +1107,8 @@ fn corner8<
             let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
             let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
             let indices = memory::bitcast<hw::M256i>(h);
-            let sx = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gx), indices).repr();
-            let sy = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), indices).repr();
+            let sx = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gx), indices).repr();
+            let sy = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), indices).repr();
             let product = d[0] * sx + d[1] * sy;
             out[0] += factor * (u * product);
             out[1] += factor * (v * product);
@@ -1138,7 +1138,7 @@ fn corner8<
             out[i] += factor * (normal[i] * projection);
         }
     } else {
-        var hash = u32x8.splat(0);
+        var hash = u32x8::splat(0);
         mix8(key, &mut hash);
         for (i in 0..D) {
             projection += normal[i] * d[i];
@@ -1172,15 +1172,15 @@ fn roots8<const MODE: usize>(
     inverse: f32,
     out: &mut f32x8[4]
 ) {
-    let zero = f32x8.splat(0.0);
-    let one = f32x8.splat(1.0);
-    let fifth = f32x8.splat(4.0);
+    let zero = f32x8::splat(0.0);
+    let one = f32x8::splat(1.0);
+    let fifth = f32x8::splat(4.0);
     var low = zero;
     var high = zero;
     var from = fifth;
     var to = fifth;
     for (i in 0..4) {
-        let axis = f32x8.splat(i as f32);
+        let axis = f32x8::splat(i as f32);
         from = center[i].lanes_gt(high).select(axis, from);
         to = center[i].lanes_lt(low).select(axis, to);
         high = high.max(center[i]);
@@ -1188,16 +1188,16 @@ fn roots8<const MODE: usize>(
     }
     let projected = high - low;
     // At t = .73 the squared distance is at least .80645.
-    let valid = projected.lanes_ge(f32x8.splat(0.73));
+    let valid = projected.lanes_ge(f32x8::splat(0.73));
     if (!valid.any()) {
         return;
     }
     var local: f32x8[4] = [zero; 4];
     var code = *key;
-    let none = u32x8.splat(0);
+    let none = u32x8::splat(0);
     for (i in 0..4) {
-        let axis = f32x8.splat(i as f32);
-        let prime = u32x8.splat(PRIME[i]);
+        let axis = f32x8::splat(i as f32);
+        let prime = u32x8::splat(PRIME[i]);
         let minus = none -% prime;
         let advance = from.lanes_eq(axis);
         let retreat = to.lanes_eq(axis);
@@ -1210,7 +1210,7 @@ fn roots8<const MODE: usize>(
         code = code -% retreat.select(prime, right.select(minus, none));
     }
     var roots: f32x8[4] = [zero; 4];
-    corner8<4, MODE>(&code, &local, inverse, &f32x8.splat(0.8), &mut roots);
+    corner8<4, MODE>(&code, &local, inverse, &f32x8::splat(0.8), &mut roots);
     for (i in 0..4) {
         out[i] += valid.select(roots[i], zero);
     }
@@ -1232,8 +1232,8 @@ fn neighbors8<
     out: &mut f32x8[4]
 ) {
     let radius = (D as f32) * unit;
-    corner8<D, MODE>(key, center, inverse, &f32x8.splat(radius), out);
-    let zero = f32x8.splat(0.0);
+    corner8<D, MODE>(key, center, inverse, &f32x8::splat(radius), out);
+    let zero = f32x8::splat(0.0);
     var sum = zero;
     for (i in 0..D) {
         sum += center[i];
@@ -1244,7 +1244,7 @@ fn neighbors8<
     }
     // Three neighbors in 2D are cheaper to visit directly.
     if (D == 2) {
-        let one = f32x8.splat(1.0);
+        let one = f32x8::splat(1.0);
         let xy = PRIME[0] +% PRIME[1];
         let forward_x = residual[0].lanes_ge(zero);
         let forward_y = residual[1].lanes_ge(zero);
@@ -1253,7 +1253,7 @@ fn neighbors8<
         let ky = forward_y.select(*key +% PRIME[1], *key -% PRIME[1]);
         let kxy = forward_xy.select(*key +% xy, *key -% xy);
         var local = *center;
-        let r = f32x8.splat(radius);
+        let r = f32x8::splat(radius);
         local[0] -= forward_x.select(one, -one);
         corner8<D, MODE>(&kx, &local, inverse, &r, out);
         local[0] = center[0];
@@ -1276,98 +1276,98 @@ fn neighbors8<
     // in squared distance also covers rounding the cutoff itself.
     let cutoff = *distance * 0.5 - 0.0002;
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
-    let none = u32x8.splat(0);
+    let none = u32x8::splat(0);
     var pending = none;
     let score1 = residual[0];
     let slot1 = score1.lanes_lt(zero).select(
-        u32x8.splat(0x00000008),
-        u32x8.splat(0x00000004)
+        u32x8::splat(0x00000008),
+        u32x8::splat(0x00000004)
     );
     pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
     let score2 = residual[1];
     let slot2 = score2.lanes_lt(zero).select(
-        u32x8.splat(0x00000020),
-        u32x8.splat(0x00000010)
+        u32x8::splat(0x00000020),
+        u32x8::splat(0x00000010)
     );
     pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
     let score3 = score1 + residual[1];
     let slot3 = score3.lanes_lt(zero).select(
-        u32x8.splat(0x00000080),
-        u32x8.splat(0x00000040)
+        u32x8::splat(0x00000080),
+        u32x8::splat(0x00000040)
     );
     pending |= score3.abs().lanes_gt(pair).select(slot3, none);
     let score4 = residual[2];
     let slot4 = score4.lanes_lt(zero).select(
-        u32x8.splat(0x00000200),
-        u32x8.splat(0x00000100)
+        u32x8::splat(0x00000200),
+        u32x8::splat(0x00000100)
     );
     pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
     let score5 = score1 + residual[2];
     let slot5 = score5.lanes_lt(zero).select(
-        u32x8.splat(0x00000800),
-        u32x8.splat(0x00000400)
+        u32x8::splat(0x00000800),
+        u32x8::splat(0x00000400)
     );
     pending |= score5.abs().lanes_gt(pair).select(slot5, none);
     let score6 = score2 + residual[2];
     let slot6 = score6.lanes_lt(zero).select(
-        u32x8.splat(0x00002000),
-        u32x8.splat(0x00001000)
+        u32x8::splat(0x00002000),
+        u32x8::splat(0x00001000)
     );
     pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
     let score7 = score3 + residual[2];
     let slot7 = score7.lanes_lt(zero).select(
-        u32x8.splat(0x00008000),
-        u32x8.splat(0x00004000)
+        u32x8::splat(0x00008000),
+        u32x8::splat(0x00004000)
     );
     pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
         let score8 = residual[3];
         let slot8 = score8.lanes_lt(
             zero
-        ).select(u32x8.splat(0x00020000), u32x8.splat(0x00010000));
+        ).select(u32x8::splat(0x00020000), u32x8::splat(0x00010000));
         pending |= score8.abs().lanes_gt(cutoff).select(slot8, none);
         let score9 = score1 + residual[3];
         let slot9 = score9.lanes_lt(
             zero
-        ).select(u32x8.splat(0x00080000), u32x8.splat(0x00040000));
+        ).select(u32x8::splat(0x00080000), u32x8::splat(0x00040000));
         pending |= score9.abs().lanes_gt(pair).select(slot9, none);
         let score10 = score2 + residual[3];
         let slot10 = score10.lanes_lt(
             zero
-        ).select(u32x8.splat(0x00200000), u32x8.splat(0x00100000));
+        ).select(u32x8::splat(0x00200000), u32x8::splat(0x00100000));
         pending |= score10.abs().lanes_gt(pair).select(slot10, none);
         let score11 = score3 + residual[3];
         let slot11 = score11.lanes_lt(
             zero
-        ).select(u32x8.splat(0x00800000), u32x8.splat(0x00400000));
+        ).select(u32x8::splat(0x00800000), u32x8::splat(0x00400000));
         pending |= score11.abs().lanes_gt(pair).select(slot11, none);
         let score12 = score4 + residual[3];
         let slot12 = score12.lanes_lt(
             zero
-        ).select(u32x8.splat(0x02000000), u32x8.splat(0x01000000));
+        ).select(u32x8::splat(0x02000000), u32x8::splat(0x01000000));
         pending |= score12.abs().lanes_gt(pair).select(slot12, none);
         let score13 = score5 + residual[3];
         let slot13 = score13.lanes_lt(
             zero
-        ).select(u32x8.splat(0x08000000), u32x8.splat(0x04000000));
+        ).select(u32x8::splat(0x08000000), u32x8::splat(0x04000000));
         pending |= score13.abs().lanes_gt(pair).select(slot13, none);
         let score14 = score6 + residual[3];
         let slot14 = score14.lanes_lt(
             zero
-        ).select(u32x8.splat(0x20000000), u32x8.splat(0x10000000));
+        ).select(u32x8::splat(0x20000000), u32x8::splat(0x10000000));
         pending |= score14.abs().lanes_gt(pair).select(slot14, none);
         let score15 = score7 + residual[3];
         let slot15 = score15.lanes_lt(
             zero
-        ).select(u32x8.splat(0x80000000), u32x8.splat(0x40000000));
+        ).select(u32x8::splat(0x80000000), u32x8::splat(0x40000000));
         pending |= score15.abs().lanes_gt(cutoff).select(slot15, none);
     }
     // Each subset m has two slots, 2m and 2m+1. The projection sign
     // selects one of them. Each axis mask covers both slots for every
     // subset that moves the axis.
     let axes: u32[4] = [0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000];
-    let one = f32x8.splat(1.0);
+    let one = f32x8::splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
@@ -1379,11 +1379,11 @@ fn neighbors8<
         for (i in 0..D) {
             let moved = (bit & axes[i]).lanes_ne(none);
             local[i] -= moved.select(step, zero);
-            offset = offset +% moved.select(u32x8.splat(PRIME[i]), none);
+            offset = offset +% moved.select(u32x8::splat(PRIME[i]), none);
         }
         let code = backwards.select(*key -% offset, *key +% offset);
         // Finished lanes use radius zero so their weight cannot be positive.
-        let bound = bit.lanes_ne(none).select(f32x8.splat(radius), zero);
+        let bound = bit.lanes_ne(none).select(f32x8::splat(radius), zero);
         var sum = zero;
         for (i in 0..D) {
             sum += local[i];
@@ -1405,11 +1405,11 @@ fn neighbors8<
         let factor = sq * sq;
         var projection = zero;
         if (MODE == 0) {
-            var h = u32x8.splat(0);
+            var h = u32x8::splat(0);
             mix8(&code, &mut h);
             if (D == 3) {
-                let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
-                let b = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
+                let a = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(d[0], d[1]);
+                let b = h.lanes_lt(u32x8::splat(0x55555555)).select(d[1], d[2]);
                 let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
                 let sy = memory::bitcast<f32x8>(
                     memory::bitcast<u32x8>(b) ^ ((h & 2) << 30)
@@ -1419,7 +1419,7 @@ fn neighbors8<
                 // Move the independent gradient sign bits to the binary32 sign position.
                 // The top two bits give the omitted axis. The three remaining
                 // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-                let sign = i32x8.splat(0);
+                let sign = i32x8::splat(0);
                 let x = memory::bitcast<i32x8>(
                     h | (h << 1)
                 ).lanes_lt(sign).select(d[0], d[1]);
@@ -1442,12 +1442,12 @@ fn neighbors8<
 
         var normal: f32x8[4] = [zero; 4];
         let salt = code ^ 0xA24BAED5;
-        var word = u32x8.splat(0);
+        var word = u32x8::splat(0);
         mix8(&salt, &mut word);
         // At most four half-integer squares. Their sum is an exact multiple
         // of 1/4 below 65536, so the two partial sums can run independently.
-        var xy = f32x8.splat(0.0);
-        var zw = f32x8.splat(0.0);
+        var xy = f32x8::splat(0.0);
+        var zw = f32x8::splat(0.0);
         for (i in 0..D) {
             let octet = memory::bitcast<i32x8>(word & 255);
             let x = (octet as f32x8) - 127.5;
@@ -1459,7 +1459,7 @@ fn neighbors8<
             }
             word = word >> 8;
         }
-        let scale = f32x8.splat(1.0) / (xy + zw).sqrt();
+        let scale = f32x8::splat(1.0) / (xy + zw).sqrt();
         for (i in 0..D) {
             normal[i] *= scale;
         }
@@ -1471,11 +1471,11 @@ fn neighbors8<
             } else {
                 0.5773502691896258
             };
-            var h = u32x8.splat(0);
+            var h = u32x8::splat(0);
             mix8(&code, &mut h);
             if (D == 3) {
-                let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(d[0], d[1]);
-                let b = h.lanes_lt(u32x8.splat(0x55555555)).select(d[1], d[2]);
+                let a = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(d[0], d[1]);
+                let b = h.lanes_lt(u32x8::splat(0x55555555)).select(d[1], d[2]);
                 let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
                 let sy = memory::bitcast<f32x8>(
                     memory::bitcast<u32x8>(b) ^ ((h & 2) << 30)
@@ -1485,7 +1485,7 @@ fn neighbors8<
                 // Move the independent gradient sign bits to the binary32 sign position.
                 // The top two bits give the omitted axis. The three remaining
                 // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-                let sign = i32x8.splat(0);
+                let sign = i32x8::splat(0);
                 let x = memory::bitcast<i32x8>(
                     h | (h << 1)
                 ).lanes_lt(sign).select(d[0], d[1]);
@@ -1507,7 +1507,7 @@ fn neighbors8<
                 out[i] += factor * (normal[i] * projection);
             }
         } else {
-            var hash = u32x8.splat(0);
+            var hash = u32x8::splat(0);
             mix8(&code, &mut hash);
             for (i in 0..D) {
                 projection += normal[i] * d[i];
@@ -1551,12 +1551,12 @@ fn prefix8<
             advanced[i] -= 1.0;
             code = code +% PRIME[i];
         } else {
-            let next = rank[i].lanes_lt(f32x8.splat(K as f32));
-            advanced[i] -= next.select(f32x8.splat(1.0), f32x8.splat(0.0));
-            code = code +% next.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
+            let next = rank[i].lanes_lt(f32x8::splat(K as f32));
+            advanced[i] -= next.select(f32x8::splat(1.0), f32x8::splat(0.0));
+            code = code +% next.select(u32x8::splat(PRIME[i]), u32x8::splat(0));
         }
     }
-    corner8<D, MODE>(&code, &advanced, inverse, &f32x8.splat(radius), out);
+    corner8<D, MODE>(&code, &advanced, inverse, &f32x8::splat(radius), out);
 }
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
@@ -1586,9 +1586,9 @@ fn lattice8<
     };
     let unit: f32 = 1.0 / ((D + 1) as f32);
     let radius: f32 = if (D == 2) { 0.5 } else { 0.6 };
-    let zero = f32x8.splat(0.0);
-    let one = f32x8.splat(1.0);
-    var key = u32x8.splat(seed.cast_unsigned());
+    let zero = f32x8::splat(0.0);
+    let one = f32x8::splat(1.0);
+    var key = u32x8::splat(seed.cast_unsigned());
     var sum = zero;
     for (i in 0..D) {
         sum += pos[i];
@@ -1597,12 +1597,12 @@ fn lattice8<
     var rank: f32x8[4] = [zero; 4];
     for (i in 0..D) {
         let x = pos[i] + skew * sum;
-        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
+        let floor = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
         local[i] = x - floor;
-        var index = u32x8.splat(0);
+        var index = u32x8::splat(0);
         cpu::lattice8(&floor, &mut index);
         key = key +% (index *% PRIME[i]);
-        rank[i] = f32x8.splat(i as f32);
+        rank[i] = f32x8::splat(i as f32);
         for (j in 0..i) {
             let later = local[i].lanes_gt(local[j]).select(one, zero);
             rank[i] -= later;
@@ -1611,7 +1611,7 @@ fn lattice8<
     }
     var value: f32x8[4] = [zero; 4];
     if (FULL == 0) {
-        corner8<D, MODE>(&key, &local, inverse, &f32x8.splat(radius), &mut value);
+        corner8<D, MODE>(&key, &local, inverse, &f32x8::splat(radius), &mut value);
         prefix8<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
         prefix8<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
         if (D >= 3) {
@@ -1634,7 +1634,7 @@ fn lattice8<
     // Four squared fractions sum to at most four before projection.
     var distance = zero;
     for (k in 0..D + 1) {
-        let length = f32x8.splat(k as f32);
+        let length = f32x8::splat(k as f32);
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
@@ -1663,7 +1663,7 @@ fn lattice8<
     for (i in 0..D) {
         let next = rank[i].lanes_lt(prefix);
         center[i] -= next.select(one, zero);
-        best = best +% next.select(u32x8.splat(PRIME[i]), u32x8.splat(0));
+        best = best +% next.select(u32x8::splat(PRIME[i]), u32x8::splat(0));
     }
     neighbors8<D, MODE>(&best, &center, inverse, unit, &distance, &mut value);
     let gain: f32 = if (D == 2) { 18.0 } else if (D == 3) { 8.0 } else { 5.0 };
@@ -1677,7 +1677,7 @@ fn lattice8<
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn smooth8(pos: &f32x8[4], dim: usize, seed: i32, out: &mut f32x8) {
-    var value: f32x8[4] = [f32x8.splat(0.0); 4];
+    var value: f32x8[4] = [f32x8::splat(0.0); 4];
     if (dim == 2) {
         lattice8<2, 0, 1>(pos, seed, &mut value);
     } else if (dim == 3) {
@@ -1743,13 +1743,13 @@ fn mix16(code: &u32x16, out: &mut u32x16) {
 @codegen::target_feature("avx512f")
 @codegen::inline
 fn dot16<const D: usize>(key: &u32x16, d: &f32x16[4], out: &mut f32x16) {
-    var h = u32x16.splat(0);
+    var h = u32x16::splat(0);
     mix16(key, &mut h);
     if (D == 2) {
-        let zero = u32x16.splat(0);
+        let zero = u32x16::splat(0);
         let swap = (h & 4).lanes_ne(zero);
-        let long = f32x16.splat(kernel::LONG);
-        let short = f32x16.splat(kernel::SHORT);
+        let long = f32x16::splat(kernel::LONG);
+        let short = f32x16::splat(kernel::SHORT);
         let a = swap.select(short, long);
         let b = swap.select(long, short);
         let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(a) ^ (h << 31));
@@ -1758,8 +1758,8 @@ fn dot16<const D: usize>(key: &u32x16, d: &f32x16[4], out: &mut f32x16) {
         return;
     }
     if (D == 3) {
-        let a = h.lanes_lt(u32x16.splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let b = h.lanes_lt(u32x16.splat(0x55555555)).select(d[1], d[2]);
+        let a = h.lanes_lt(u32x16::splat(0xAAAAAAAA)).select(d[0], d[1]);
+        let b = h.lanes_lt(u32x16::splat(0x55555555)).select(d[1], d[2]);
         let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(a) ^ (h << 31));
         let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(b) ^ ((h & 2) << 30));
         *out = sx + sy;
@@ -1767,7 +1767,7 @@ fn dot16<const D: usize>(key: &u32x16, d: &f32x16[4], out: &mut f32x16) {
         // Move the independent gradient sign bits to the binary32 sign position.
         // The top two bits give the omitted axis. The three remaining
         // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-        let sign = i32x16.splat(0);
+        let sign = i32x16::splat(0);
         let x = memory::bitcast<i32x16>(h | (h << 1)).lanes_lt(sign).select(d[0], d[1]);
         let y = memory::bitcast<i32x16>(h).lanes_lt(sign).select(d[1], d[2]);
         let z = memory::bitcast<i32x16>(h & (h << 1)).lanes_lt(sign).select(d[2], d[3]);
@@ -1787,12 +1787,12 @@ fn direction16<const D: usize>(key: &u32x16, out: &mut f32x16[4]) {
     // Each square and their sum scale by 1/4, sqrt by 1/2, and the
     // reciprocal by 2. All intermediates are normal and finite, so
     // binary32 rounding commutes with each power-of-two scaling.
-    var word = u32x16.splat(0);
+    var word = u32x16::splat(0);
     mix16(key, &mut word);
     // At most four half-integer squares. Their sum is an exact multiple
     // of 1/4 below 65536, so the two partial sums can run independently.
-    var xy = f32x16.splat(0.0);
-    var zw = f32x16.splat(0.0);
+    var xy = f32x16::splat(0.0);
+    var zw = f32x16::splat(0.0);
     for (i in 0..D) {
         let octet = memory::bitcast<i32x16>(word & 255);
         let x = (octet as f32x16) - 127.5;
@@ -1804,7 +1804,7 @@ fn direction16<const D: usize>(key: &u32x16, out: &mut f32x16[4]) {
         }
         word = word >> 8;
     }
-    let scale = f32x16.splat(1.0) / (xy + zw).sqrt();
+    let scale = f32x16::splat(1.0) / (xy + zw).sqrt();
     for (i in 0..D) {
         out[i] *= scale;
     }
@@ -1813,8 +1813,8 @@ fn direction16<const D: usize>(key: &u32x16, out: &mut f32x16[4]) {
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 fn grid16<const D: usize>(pos: &f32x16[4], seed: i32, out: &mut f32x16[4]) {
-    let zero = f32x16.splat(0.0);
-    var base = u32x16.splat(seed.cast_unsigned());
+    let zero = f32x16::splat(0.0);
+    var base = u32x16::splat(seed.cast_unsigned());
     var weights: f32x16[4] = [zero; 4];
     for (i in 0..D) {
         let floor = pos[i].floor();
@@ -1874,7 +1874,7 @@ fn corner16<
     radius: &f32x16,
     out: &mut f32x16[4]
 ) {
-    let zero = f32x16.splat(0.0);
+    let zero = f32x16::splat(0.0);
     var sum = zero;
     for (i in 0..D) {
         sum += local[i];
@@ -1917,7 +1917,7 @@ fn corner16<
             out[i] += factor * (normal[i] * projection);
         }
     } else {
-        var hash = u32x16.splat(0);
+        var hash = u32x16::splat(0);
         mix16(key, &mut hash);
         for (i in 0..D) {
             projection += normal[i] * d[i];
@@ -1951,15 +1951,15 @@ fn roots16<const MODE: usize>(
     inverse: f32,
     out: &mut f32x16[4]
 ) {
-    let zero = f32x16.splat(0.0);
-    let one = f32x16.splat(1.0);
-    let fifth = f32x16.splat(4.0);
+    let zero = f32x16::splat(0.0);
+    let one = f32x16::splat(1.0);
+    let fifth = f32x16::splat(4.0);
     var low = zero;
     var high = zero;
     var from = fifth;
     var to = fifth;
     for (i in 0..4) {
-        let axis = f32x16.splat(i as f32);
+        let axis = f32x16::splat(i as f32);
         from = center[i].lanes_gt(high).select(axis, from);
         to = center[i].lanes_lt(low).select(axis, to);
         high = high.max(center[i]);
@@ -1967,16 +1967,16 @@ fn roots16<const MODE: usize>(
     }
     let projected = high - low;
     // At t = .73 the squared distance is at least .80645.
-    let valid = projected.lanes_ge(f32x16.splat(0.73));
+    let valid = projected.lanes_ge(f32x16::splat(0.73));
     if (!valid.any()) {
         return;
     }
     var local: f32x16[4] = [zero; 4];
     var code = *key;
-    let none = u32x16.splat(0);
+    let none = u32x16::splat(0);
     for (i in 0..4) {
-        let axis = f32x16.splat(i as f32);
-        let prime = u32x16.splat(PRIME[i]);
+        let axis = f32x16::splat(i as f32);
+        let prime = u32x16::splat(PRIME[i]);
         let minus = none -% prime;
         let advance = from.lanes_eq(axis);
         let retreat = to.lanes_eq(axis);
@@ -1989,7 +1989,7 @@ fn roots16<const MODE: usize>(
         code = code -% retreat.select(prime, right.select(minus, none));
     }
     var roots: f32x16[4] = [zero; 4];
-    corner16<4, MODE>(&code, &local, inverse, &f32x16.splat(0.8), &mut roots);
+    corner16<4, MODE>(&code, &local, inverse, &f32x16::splat(0.8), &mut roots);
     for (i in 0..4) {
         out[i] += valid.select(roots[i], zero);
     }
@@ -2011,8 +2011,8 @@ fn neighbors16<
     out: &mut f32x16[4]
 ) {
     let radius = (D as f32) * unit;
-    corner16<D, MODE>(key, center, inverse, &f32x16.splat(radius), out);
-    let zero = f32x16.splat(0.0);
+    corner16<D, MODE>(key, center, inverse, &f32x16::splat(radius), out);
+    let zero = f32x16::splat(0.0);
     var sum = zero;
     for (i in 0..D) {
         sum += center[i];
@@ -2023,7 +2023,7 @@ fn neighbors16<
     }
     // Three neighbors in 2D are cheaper to visit directly.
     if (D == 2) {
-        let one = f32x16.splat(1.0);
+        let one = f32x16::splat(1.0);
         let xy = PRIME[0] +% PRIME[1];
         let forward_x = residual[0].lanes_ge(zero);
         let forward_y = residual[1].lanes_ge(zero);
@@ -2032,7 +2032,7 @@ fn neighbors16<
         let ky = forward_y.select(*key +% PRIME[1], *key -% PRIME[1]);
         let kxy = forward_xy.select(*key +% xy, *key -% xy);
         var local = *center;
-        let r = f32x16.splat(radius);
+        let r = f32x16::splat(radius);
         local[0] -= forward_x.select(one, -one);
         corner16<D, MODE>(&kx, &local, inverse, &r, out);
         local[0] = center[0];
@@ -2055,91 +2055,91 @@ fn neighbors16<
     // in squared distance also covers rounding the cutoff itself.
     let cutoff = *distance * 0.5 - 0.0002;
     let pair = cutoff + (D as f32 - 2.0) * (0.5 * unit);
-    let none = u32x16.splat(0);
+    let none = u32x16::splat(0);
     var pending = none;
     let score1 = residual[0];
     let slot1 = score1.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00000008), u32x16.splat(0x00000004));
+    ).select(u32x16::splat(0x00000008), u32x16::splat(0x00000004));
     pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
     let score2 = residual[1];
     let slot2 = score2.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00000020), u32x16.splat(0x00000010));
+    ).select(u32x16::splat(0x00000020), u32x16::splat(0x00000010));
     pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
     let score3 = score1 + residual[1];
     let slot3 = score3.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00000080), u32x16.splat(0x00000040));
+    ).select(u32x16::splat(0x00000080), u32x16::splat(0x00000040));
     pending |= score3.abs().lanes_gt(pair).select(slot3, none);
     let score4 = residual[2];
     let slot4 = score4.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00000200), u32x16.splat(0x00000100));
+    ).select(u32x16::splat(0x00000200), u32x16::splat(0x00000100));
     pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
     let score5 = score1 + residual[2];
     let slot5 = score5.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00000800), u32x16.splat(0x00000400));
+    ).select(u32x16::splat(0x00000800), u32x16::splat(0x00000400));
     pending |= score5.abs().lanes_gt(pair).select(slot5, none);
     let score6 = score2 + residual[2];
     let slot6 = score6.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00002000), u32x16.splat(0x00001000));
+    ).select(u32x16::splat(0x00002000), u32x16::splat(0x00001000));
     pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
     let score7 = score3 + residual[2];
     let slot7 = score7.lanes_lt(
         zero
-    ).select(u32x16.splat(0x00008000), u32x16.splat(0x00004000));
+    ).select(u32x16::splat(0x00008000), u32x16::splat(0x00004000));
     pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
         let score8 = residual[3];
         let slot8 = score8.lanes_lt(
             zero
-        ).select(u32x16.splat(0x00020000), u32x16.splat(0x00010000));
+        ).select(u32x16::splat(0x00020000), u32x16::splat(0x00010000));
         pending |= score8.abs().lanes_gt(cutoff).select(slot8, none);
         let score9 = score1 + residual[3];
         let slot9 = score9.lanes_lt(
             zero
-        ).select(u32x16.splat(0x00080000), u32x16.splat(0x00040000));
+        ).select(u32x16::splat(0x00080000), u32x16::splat(0x00040000));
         pending |= score9.abs().lanes_gt(pair).select(slot9, none);
         let score10 = score2 + residual[3];
         let slot10 = score10.lanes_lt(
             zero
-        ).select(u32x16.splat(0x00200000), u32x16.splat(0x00100000));
+        ).select(u32x16::splat(0x00200000), u32x16::splat(0x00100000));
         pending |= score10.abs().lanes_gt(pair).select(slot10, none);
         let score11 = score3 + residual[3];
         let slot11 = score11.lanes_lt(
             zero
-        ).select(u32x16.splat(0x00800000), u32x16.splat(0x00400000));
+        ).select(u32x16::splat(0x00800000), u32x16::splat(0x00400000));
         pending |= score11.abs().lanes_gt(pair).select(slot11, none);
         let score12 = score4 + residual[3];
         let slot12 = score12.lanes_lt(
             zero
-        ).select(u32x16.splat(0x02000000), u32x16.splat(0x01000000));
+        ).select(u32x16::splat(0x02000000), u32x16::splat(0x01000000));
         pending |= score12.abs().lanes_gt(pair).select(slot12, none);
         let score13 = score5 + residual[3];
         let slot13 = score13.lanes_lt(
             zero
-        ).select(u32x16.splat(0x08000000), u32x16.splat(0x04000000));
+        ).select(u32x16::splat(0x08000000), u32x16::splat(0x04000000));
         pending |= score13.abs().lanes_gt(pair).select(slot13, none);
         let score14 = score6 + residual[3];
         let slot14 = score14.lanes_lt(
             zero
-        ).select(u32x16.splat(0x20000000), u32x16.splat(0x10000000));
+        ).select(u32x16::splat(0x20000000), u32x16::splat(0x10000000));
         pending |= score14.abs().lanes_gt(pair).select(slot14, none);
         let score15 = score7 + residual[3];
         let slot15 = score15.lanes_lt(
             zero
-        ).select(u32x16.splat(0x80000000), u32x16.splat(0x40000000));
+        ).select(u32x16::splat(0x80000000), u32x16::splat(0x40000000));
         pending |= score15.abs().lanes_gt(cutoff).select(slot15, none);
     }
     // Each subset m has two slots, 2m and 2m+1. The projection sign
     // selects one of them. Each axis mask covers both slots for every
     // subset that moves the axis.
     let axes: u32[4] = [0xCCCCCCCC, 0xF0F0F0F0, 0xFF00FF00, 0xFFFF0000];
-    let one = f32x16.splat(1.0);
+    let one = f32x16::splat(1.0);
     while (pending.lanes_ne(none).any()) {
         // Remove just the earliest remaining subset in each lane.
         let bit = pending & (none -% pending);
@@ -2151,11 +2151,11 @@ fn neighbors16<
         for (i in 0..D) {
             let moved = (bit & axes[i]).lanes_ne(none);
             local[i] -= moved.select(step, zero);
-            offset = offset +% moved.select(u32x16.splat(PRIME[i]), none);
+            offset = offset +% moved.select(u32x16::splat(PRIME[i]), none);
         }
         let code = backwards.select(*key -% offset, *key +% offset);
         // Finished lanes use radius zero so their weight cannot be positive.
-        let bound = bit.lanes_ne(none).select(f32x16.splat(radius), zero);
+        let bound = bit.lanes_ne(none).select(f32x16::splat(radius), zero);
         corner16<D, MODE>(&code, &local, inverse, &bound, out);
     }
     if (D == 4) {
@@ -2188,12 +2188,12 @@ fn prefix16<
             advanced[i] -= 1.0;
             code = code +% PRIME[i];
         } else {
-            let next = rank[i].lanes_lt(f32x16.splat(K as f32));
-            advanced[i] -= next.select(f32x16.splat(1.0), f32x16.splat(0.0));
-            code = code +% next.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
+            let next = rank[i].lanes_lt(f32x16::splat(K as f32));
+            advanced[i] -= next.select(f32x16::splat(1.0), f32x16::splat(0.0));
+            code = code +% next.select(u32x16::splat(PRIME[i]), u32x16::splat(0));
         }
     }
-    corner16<D, MODE>(&code, &advanced, inverse, &f32x16.splat(radius), out);
+    corner16<D, MODE>(&code, &advanced, inverse, &f32x16::splat(radius), out);
 }
 
 // Rank ties favor earlier axes. The nearest lattice site is one of
@@ -2223,9 +2223,9 @@ fn lattice16<
     };
     let unit: f32 = 1.0 / ((D + 1) as f32);
     let radius: f32 = if (D == 2) { 0.5 } else { 0.6 };
-    let zero = f32x16.splat(0.0);
-    let one = f32x16.splat(1.0);
-    var key = u32x16.splat(seed.cast_unsigned());
+    let zero = f32x16::splat(0.0);
+    let one = f32x16::splat(1.0);
+    var key = u32x16::splat(seed.cast_unsigned());
     var sum = zero;
     for (i in 0..D) {
         sum += pos[i];
@@ -2239,7 +2239,7 @@ fn lattice16<
         let cell = floor as i32x16; // Checked lattice range and integral floor.
         let index = memory::bitcast<u32x16>(cell);
         key = key +% (index *% PRIME[i]);
-        rank[i] = f32x16.splat(i as f32);
+        rank[i] = f32x16::splat(i as f32);
         for (j in 0..i) {
             let later = local[i].lanes_gt(local[j]).select(one, zero);
             rank[i] -= later;
@@ -2248,7 +2248,7 @@ fn lattice16<
     }
     var value: f32x16[4] = [zero; 4];
     if (FULL == 0) {
-        corner16<D, MODE>(&key, &local, inverse, &f32x16.splat(radius), &mut value);
+        corner16<D, MODE>(&key, &local, inverse, &f32x16::splat(radius), &mut value);
         prefix16<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
         prefix16<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
         if (D >= 3) {
@@ -2271,7 +2271,7 @@ fn lattice16<
     // Four squared fractions sum to at most four before projection.
     var distance = zero;
     for (k in 0..D + 1) {
-        let length = f32x16.splat(k as f32);
+        let length = f32x16::splat(k as f32);
         var squares = zero;
         var total = zero;
         for (i in 0..D) {
@@ -2300,7 +2300,7 @@ fn lattice16<
     for (i in 0..D) {
         let next = rank[i].lanes_lt(prefix);
         center[i] -= next.select(one, zero);
-        best = best +% next.select(u32x16.splat(PRIME[i]), u32x16.splat(0));
+        best = best +% next.select(u32x16::splat(PRIME[i]), u32x16::splat(0));
     }
     neighbors16<D, MODE>(&best, &center, inverse, unit, &distance, &mut value);
     let gain: f32 = if (D == 2) { 18.0 } else if (D == 3) { 8.0 } else { 5.0 };
@@ -2314,7 +2314,7 @@ fn lattice16<
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 pub(pkg) fn smooth16(pos: &f32x16[4], dim: usize, seed: i32, out: &mut f32x16) {
-    var value: f32x16[4] = [f32x16.splat(0.0); 4];
+    var value: f32x16[4] = [f32x16::splat(0.0); 4];
     if (dim == 2) {
         lattice16<2, 0, 1>(pos, seed, &mut value);
     } else if (dim == 3) {

@@ -290,10 +290,10 @@ fn checks(): void fails g::Error {
     try packets({ backend: .scalar });
     try packets({ backend: .portable4 });
     try packets({ backend: .auto, profile: .fast });
-    if (g::Backend.avx2.available()) {
+    if (g::Backend::avx2.available()) {
         try packets({ backend: .avx2 });
     }
-    if (g::Backend.avx512.available()) {
+    if (g::Backend::avx512.available()) {
         try packets({ backend: .avx512 });
     }
 

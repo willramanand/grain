@@ -10,7 +10,7 @@ import plan::Plan;
 import evaluate;
 
 /// A periodic rectangle with positive sample counts and arc lengths.
-pub struct Tile2 impl Copy {
+pub struct Tile2: Copy {
     /// Samples per horizontal period.
     pub width: usize;
     /// Samples per vertical period.

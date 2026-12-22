@@ -33,7 +33,7 @@ fn phase(id: i32) {
 }
 
 fn control() {
-    var data = ArrayList<i32>.with_capacity(black_box(4096));
+    var data = ArrayList<i32>::with_capacity(black_box(4096));
     data.push(42);
     data.reserve(8192);
     assert(black_box(data[0]) == 42);
@@ -107,7 +107,7 @@ fn confirm_dispatch(noise: &g::Noise) fails g::Error {
     @target::arch("x86_64") {
         available = arch::has_feature("avx2");
     }
-    assert(available == g::Backend.avx2.available());
+    assert(available == g::Backend::avx2.available());
     if (available) {
         assert(auto.describe().backend == .avx2);
     } else {
@@ -278,7 +278,7 @@ fn run() fails g::Error {
     }
     var volume: f32[816] = [0.0; 816];
     var rejected: f32[288] = [10.0; 288];
-    let start = Instant.now();
+    let start = Instant::now();
     for (i in 0..1001) {
         if (i == 1) {
             phase(5);

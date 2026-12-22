@@ -16,7 +16,7 @@ enum Failure {
 }
 
 fn bytes(samples: Slice<f32>): ArrayList<u8> {
-    var raw = ArrayList<u8>.with_capacity(samples.len() * 4);
+    var raw = ArrayList<u8>::with_capacity(samples.len() * 4);
     for (n in samples) {
         let word = n.to_bits().to_le_bytes();
         raw.extend_from_slice(&word);
@@ -36,7 +36,7 @@ fn tiles() fails Failure {
     let field = try hills.prepare2({});
     let grid = tile_grid(-128, -64);
     let seed: i32 = 1337;
-    var all = ArrayList<f32>.new();
+    var all = ArrayList<f32>::new();
     all.resize(257 * 129, 0.0);
     try field.fill_grid(all.as_mut_slice(), grid, seed);
     var tile: f32[33 * 33] = [0.0; 33 * 33];
@@ -75,7 +75,7 @@ fn tiles() fails Failure {
     }
     let raw = bytes(all.as_slice());
     try fs::write_file("tile.f32", raw.as_slice());
-    var image = ArrayList<u8>.with_capacity(all.len() + 16);
+    var image = ArrayList<u8>::with_capacity(all.len() + 16);
     image.extend_from_slice("P5\n257 129\n255\n".bytes());
     for (n in all.as_slice()) {
         let gray = ((*n + 1.0) * 127.5).min(255.0).max(0.0);
@@ -84,7 +84,7 @@ fn tiles() fails Failure {
     try fs::write_file("tile.pgm", image.as_slice());
     let recipe = try hills.encode2(.strict);
     try fs::write_file("tile.grain", recipe.as_slice());
-    var binding = ArrayList<u8>.new();
+    var binding = ArrayList<u8>::new();
     let words: i32[3] = [seed, -128, -64];
     for (value in words) {
         let word = value.cast_unsigned().to_le_bytes();
@@ -95,7 +95,7 @@ fn tiles() fails Failure {
 }
 
 fn word(data: Slice<u8>, i: usize): i32 {
-    return u32.from_le_bytes(
+    return u32::from_le_bytes(
         [data[i], data[i + 1], data[i + 2], data[i + 3]]
     ).cast_signed();
 }
@@ -111,7 +111,7 @@ fn replay() fails Failure {
     let recipe = try g::decode(input.as_slice());
     let field = try recipe.prepare2(.scalar);
     let grid = tile_grid(word(options, 4), word(options, 8));
-    var all = ArrayList<f32>.new();
+    var all = ArrayList<f32>::new();
     all.resize(257 * 129, 0.0);
     try field.fill_grid(all.as_mut_slice(), grid, word(options, 0));
     let actual = bytes(all.as_slice());
@@ -149,7 +149,7 @@ fn density() fails Failure {
         y: { origin: 67, count: 16 },
         z: { origin: -256, count: 512 }
     };
-    var whole = ArrayList<f32>.new();
+    var whole = ArrayList<f32>::new();
     whole.resize(16 * 16 * 512, 0.0);
     try field.fill_grid(whole.as_mut_slice(), grid, -1729);
     var slab: f32[16 * 16 * 17] = [0.0; 16 * 16 * 17];
@@ -201,7 +201,7 @@ fn density() fails Failure {
 }
 
 fn buffer(): ArrayList<f32> {
-    var data = ArrayList<f32>.new();
+    var data = ArrayList<f32>::new();
     data.resize(512 * 512, 0.0);
     return data;
 }
@@ -229,14 +229,14 @@ fn fused() fails Failure {
     var middle = buffer();
     var right = buffer();
     let seed: i32 = 1337;
-    let timer = Instant.now();
+    let timer = Instant::now();
     try scalar.fill_grid(baseline.as_mut_slice(), grid, seed);
     let scalar_ns = timer.elapsed().as_nanos().expect("elapsed nanoseconds");
-    let warm = Instant.now();
+    let warm = Instant::now();
     let result = try plan.fill_grid(output.as_mut_slice(), grid, seed);
     let fused_ns = warm.elapsed().as_nanos().expect("elapsed nanoseconds");
     let span = result.expect("nonempty tile");
-    let materialized = Instant.now();
+    let materialized = Instant::now();
     try first.fill_grid(left.as_mut_slice(), grid, seed);
     try second.fill_grid(middle.as_mut_slice(), grid, seed);
     try third.fill_grid(right.as_mut_slice(), grid, seed);

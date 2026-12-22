@@ -6,7 +6,7 @@ import kernel;
 import program::{Program, Instruction, CAPACITY};
 
 /// Per-point operands shared only between consecutive instructions.
-pub(pkg) struct State impl Copy {
+pub(pkg) struct State: Copy {
     control: f32[4] = [0.0; 4];
     vector: f32[4] = [0.0; 4];
 }

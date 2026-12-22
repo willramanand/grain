@@ -21,10 +21,10 @@ pub(pkg) fn index_bits4(v: f32x4): u32x4 {
 
 fn dot2x4(code: u32x4, x: f32x4, y: f32x4): f32x4 {
     let h = mix4(code);
-    let zero = u32x4.splat(0);
+    let zero = u32x4::splat(0);
     let swap = (h & 4).lanes_ne(zero);
-    let a = f32x4.splat(kernel::LONG);
-    let b = f32x4.splat(kernel::SHORT);
+    let a = f32x4::splat(kernel::LONG);
+    let b = f32x4::splat(kernel::SHORT);
     let gx = swap.select(b, a);
     let gy = swap.select(a, b);
     let signed_x = (h & 1).lanes_ne(zero).select(-gx, gx);
@@ -66,7 +66,7 @@ pub(pkg) fn block4(x: f32x4, y: f32x4, seed: i32): f32x4 {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn lattice8(i: &f32x8, out: &mut u32x8) {
-    *out = memory::bitcast<u32x8>(hw::_mm256_cvttps_epi32(hw::M256.from_repr(*i)));
+    *out = memory::bitcast<u32x8>(hw::_mm256_cvttps_epi32(hw::M256::from_repr(*i)));
 }
 
 /// Apply the revision-one mixer independently to each corner code.
@@ -84,15 +84,15 @@ pub(pkg) fn mix8(code: &u32x8, out: &mut u32x8) {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn gradient8(code: &u32x8, x: &mut f32x8, y: &mut f32x8) {
-    var h = u32x8.splat(0);
+    var h = u32x8::splat(0);
     mix8(code, &mut h);
     let a = kernel::LONG;
     let b = kernel::SHORT;
     let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
     let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
     let indices = memory::bitcast<hw::M256i>(h);
-    *x = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gx), indices).repr();
-    *y = hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), indices).repr();
+    *x = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gx), indices).repr();
+    *y = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), indices).repr();
 }
 
 /// Dot the planar gradient with a corner displacement.
@@ -100,8 +100,8 @@ pub(pkg) fn gradient8(code: &u32x8, x: &mut f32x8, y: &mut f32x8) {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
-    var gx = f32x8.splat(0.0);
-    var gy = f32x8.splat(0.0);
+    var gx = f32x8::splat(0.0);
+    var gy = f32x8::splat(0.0);
     gradient8(code, &mut gx, &mut gy);
     *out = *x * gx + *y * gy;
 }
@@ -111,21 +111,21 @@ pub(pkg) fn dot2x8(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut f32x8) {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
-    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
-    let j = hw::_mm256_floor_ps(hw::M256.from_repr(*y)).repr();
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(*y)).repr();
     let u = *x - i;
     let v = *y - j;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
     let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-    var ix = u32x8.splat(0);
+    var ix = u32x8::splat(0);
     lattice8(&i, &mut ix);
-    var iy = u32x8.splat(0);
+    var iy = u32x8::splat(0);
     lattice8(&j, &mut iy);
     let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     let base = row +% (iy *% kernel::Y_PRIME);
     let north = base +% kernel::Y_PRIME;
-    var left = f32x8.splat(0.0);
-    var right = f32x8.splat(0.0);
+    var left = f32x8::splat(0.0);
+    var right = f32x8::splat(0.0);
     dot2x8(&base, &u, &v, &mut left);
     dot2x8(&(base +% kernel::X_PRIME), &(u - 1.0), &v, &mut right);
     let a = left + s * (right - left);
@@ -137,9 +137,9 @@ pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
 
 fn dot3x4(code: u32x4, x: f32x4, y: f32x4, z: f32x4): f32x4 {
     let h = mix4(code);
-    let a = h.lanes_lt(u32x4.splat(0xAAAAAAAA)).select(x, y);
-    let b = h.lanes_lt(u32x4.splat(0x55555555)).select(y, z);
-    let zero = u32x4.splat(0);
+    let a = h.lanes_lt(u32x4::splat(0xAAAAAAAA)).select(x, y);
+    let b = h.lanes_lt(u32x4::splat(0x55555555)).select(y, z);
+    let zero = u32x4::splat(0);
     let signed_a = (h & 1).lanes_ne(zero).select(-a, a);
     let signed_b = (h & 2).lanes_ne(zero).select(-b, b);
     return signed_a + signed_b;
@@ -180,7 +180,7 @@ pub(pkg) fn perlin3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
 
 /// Evaluate 2D Perlin octaves in input units for 4 points.
 pub(pkg) fn fractal2x4(o: &kernel::Octaves, x: f32x4, y: f32x4, seed: i32): f32x4 {
-    var sum = f32x4.splat(0.0);
+    var sum = f32x4::splat(0.0);
     for (layer in 0..o.count) {
         let slot = layer as usize; // Validated octave count is 1..16.
         let s = o.scales[slot];
@@ -201,7 +201,7 @@ pub(pkg) fn fractal3x4(
     z: f32x4,
     seed: i32
 ): f32x4 {
-    var sum = f32x4.splat(0.0);
+    var sum = f32x4::splat(0.0);
     for (layer in 0..o.count) {
         let slot = layer as usize; // Validated octave count is 1..16.
         let s = o.scales[slot];
@@ -218,7 +218,7 @@ fn corner2x4(code: u32x4, dx: f32x4, dy: f32x4): f32x4 {
     let shift = (dx + dy) * kernel::UNSKEW2;
     let x = dx - shift;
     let y = dy - shift;
-    let r = (0.5 - x * x - y * y).max(f32x4.splat(0.0));
+    let r = (0.5 - x * x - y * y).max(f32x4::splat(0.0));
     let square = r * r;
     let ramp = dot2x4(code, x, y);
     return square * square * ramp;
@@ -235,15 +235,15 @@ pub(pkg) fn simplex2x4(x: f32x4, y: f32x4, seed: i32): f32x4 {
     let iy = memory::bitcast<u32x4>(j as i32x4); // Checked integral floor.
     let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     let base = row +% (iy *% kernel::Y_PRIME);
-    let one = f32x4.splat(1.0);
-    let zero = f32x4.splat(0.0);
+    let one = f32x4::splat(1.0);
+    let zero = f32x4::splat(0.0);
     let a = corner2x4(base, u, v);
     let x_first = u.lanes_ge(v);
     let dx = x_first.select(one, zero);
     let dy = x_first.select(zero, one);
     let offset = x_first.select(
-        u32x4.splat(kernel::X_PRIME),
-        u32x4.splat(kernel::Y_PRIME)
+        u32x4::splat(kernel::X_PRIME),
+        u32x4::splat(kernel::Y_PRIME)
     );
     let b = corner2x4(base +% offset, u - dx, v - dy);
     let c = corner2x4(base +% kernel::X_PRIME +% kernel::Y_PRIME, u - 1.0, v - 1.0);
@@ -255,7 +255,7 @@ fn corner3x4(code: u32x4, dx: f32x4, dy: f32x4, dz: f32x4): f32x4 {
     let x = dx - shift;
     let y = dy - shift;
     let z = dz - shift;
-    let r = (0.6 - x * x - y * y - z * z).max(f32x4.splat(0.0));
+    let r = (0.6 - x * x - y * y - z * z).max(f32x4::splat(0.0));
     let square = r * r;
     let ramp = dot3x4(code, x, y, z);
     return square * square * ramp;
@@ -276,12 +276,12 @@ pub(pkg) fn simplex3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     let plane = row +% (iy *% kernel::Y_PRIME);
     let base = plane +% (iz *% kernel::Z_PRIME);
-    let one = f32x4.splat(1.0);
-    let zero = f32x4.splat(0.0);
+    let one = f32x4::splat(1.0);
+    let zero = f32x4::splat(0.0);
     let a = corner3x4(base, u, v, w);
-    let x_prime = u32x4.splat(kernel::X_PRIME);
-    let y_prime = u32x4.splat(kernel::Y_PRIME);
-    let z_prime = u32x4.splat(kernel::Z_PRIME);
+    let x_prime = u32x4::splat(kernel::X_PRIME);
+    let y_prime = u32x4::splat(kernel::Y_PRIME);
+    let z_prime = u32x4::splat(kernel::Z_PRIME);
     let end = base +% x_prime +% y_prime +% z_prime;
 
     // First advance the largest coordinate. Ties prefer x, then y, then z.
@@ -312,10 +312,10 @@ pub(pkg) fn simplex3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn dot3x8(code: &u32x8, x: &f32x8, y: &f32x8, z: &f32x8, out: &mut f32x8) {
-    var h = u32x8.splat(0);
+    var h = u32x8::splat(0);
     mix8(code, &mut h);
-    let a = h.lanes_lt(u32x8.splat(0xAAAAAAAA)).select(*x, *y);
-    let b = h.lanes_lt(u32x8.splat(0x55555555)).select(*y, *z);
+    let a = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(*x, *y);
+    let b = h.lanes_lt(u32x8::splat(0x55555555)).select(*y, *z);
     // Toggle the sign bit directly, including for a zero displacement.
     let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (h << 31));
     let signed_b = memory::bitcast<f32x8>(memory::bitcast<u32x8>(b) ^ ((h & 2) << 30));
@@ -339,14 +339,14 @@ fn plane8(
     let y = *b;
     let depth = *z;
     let north = base +% kernel::Y_PRIME;
-    var lo_left = f32x8.splat(0.0);
+    var lo_left = f32x8::splat(0.0);
     dot3x8(&base, &x, &y, &depth, &mut lo_left);
-    var lo_right = f32x8.splat(0.0);
+    var lo_right = f32x8::splat(0.0);
     dot3x8(&(base +% kernel::X_PRIME), &(x - 1.0), &y, &depth, &mut lo_right);
     let lo = lo_left + *s * (lo_right - lo_left);
-    var hi_left = f32x8.splat(0.0);
+    var hi_left = f32x8::splat(0.0);
     dot3x8(&north, &x, &(y - 1.0), &depth, &mut hi_left);
-    var hi_right = f32x8.splat(0.0);
+    var hi_right = f32x8::splat(0.0);
     dot3x8(
         &(north +% kernel::X_PRIME),
         &(x - 1.0),
@@ -363,27 +363,27 @@ fn plane8(
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
-    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
     let u = *x - i;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
-    let j = hw::_mm256_floor_ps(hw::M256.from_repr(*y)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(*y)).repr();
     let v = *y - j;
     let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-    let k = hw::_mm256_floor_ps(hw::M256.from_repr(*z)).repr();
+    let k = hw::_mm256_floor_ps(hw::M256::from_repr(*z)).repr();
     let w = *z - k;
     let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-    var ix = u32x8.splat(0);
+    var ix = u32x8::splat(0);
     lattice8(&i, &mut ix);
-    var iy = u32x8.splat(0);
+    var iy = u32x8::splat(0);
     lattice8(&j, &mut iy);
-    var iz = u32x8.splat(0);
+    var iz = u32x8::splat(0);
     lattice8(&k, &mut iz);
     let row = seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     let plane = row +% (iy *% kernel::Y_PRIME);
     let base = plane +% (iz *% kernel::Z_PRIME);
-    var lo = f32x8.splat(0.0);
+    var lo = f32x8::splat(0.0);
     plane8(&base, &u, &v, &w, &s, &t, &mut lo);
-    var hi = f32x8.splat(0.0);
+    var hi = f32x8::splat(0.0);
     plane8(&(base +% kernel::Z_PRIME), &u, &v, &(w - 1.0), &s, &t, &mut hi);
     *out = (lo + r * (hi - lo)) * kernel::GAIN3 + 0.0;
 }
@@ -398,11 +398,11 @@ pub(pkg) fn fractal2x8(
     seed: i32,
     out: &mut f32x8
 ) {
-    var sum = f32x8.splat(0.0);
+    var sum = f32x8::splat(0.0);
     for (layer in 0..o.count) {
         let slot = layer as usize; // Validated octave count is 1..16.
         let s = o.scales[slot];
-        var n = f32x8.splat(0.0);
+        var n = f32x8::splat(0.0);
         block8(&(*x * s), &(*y * s), seed +% layer, &mut n);
         if (o.ridged) {
             n = 1.0 - 2.0 * n.abs();
@@ -423,11 +423,11 @@ pub(pkg) fn fractal3x8(
     seed: i32,
     out: &mut f32x8
 ) {
-    var sum = f32x8.splat(0.0);
+    var sum = f32x8::splat(0.0);
     for (layer in 0..o.count) {
         let slot = layer as usize; // Validated octave count is 1..16.
         let s = o.scales[slot];
-        var n = f32x8.splat(0.0);
+        var n = f32x8::splat(0.0);
         perlin3x8(&(*x * s), &(*y * s), &(*z * s), seed +% layer, &mut n);
         if (o.ridged) {
             n = 1.0 - 2.0 * n.abs();

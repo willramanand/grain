@@ -477,7 +477,7 @@ pub(pkg) fn vector(pos: f32[4], dim: usize, seed: i32, kind: i32): f32[4] {
 }
 
 /// Selected feature site and ranked distances in lattice units.
-pub(pkg) struct Cell impl Copy {
+pub(pkg) struct Cell: Copy {
     /// Site location for sampling a lookup field.
     pub(pkg) nearest: f32[4];
     /// Independent signed hash of the winning cell.

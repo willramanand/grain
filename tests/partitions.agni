@@ -67,7 +67,7 @@ fn checks() fails g::Error {
     let ridge = g::ridged(64.0, { octaves: 5, normalized: false });
     let backends: g::Backend[3] = [.scalar, .portable4, .avx2];
     for (b in backends) {
-        if (*b == .avx2 && !g::Backend.avx2.available()) {
+        if (*b == .avx2 && !g::Backend::avx2.available()) {
             continue;
         }
         let profiles: g::Profile[2] = [.strict, .fast];

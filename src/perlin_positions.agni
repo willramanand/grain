@@ -20,9 +20,9 @@ pub(pkg) const MIN_VOLUME: usize = 1024;
 fn pair_table(x: i32, y: i32, seed: i32, table: &mut u32x8) {
     let lanes: u32x8 = [0, 1, 2, 3, 4, 5, 6, 7];
     var key = seed.cast_unsigned() +% ((y.cast_unsigned() +% lanes) *% kernel::Y_PRIME) +% (x.cast_unsigned() +% 9) *% kernel::X_PRIME;
-    var bits = u32x8.splat(0);
+    var bits = u32x8::splat(0);
     for (_i in 0..10) {
-        var h = u32x8.splat(0);
+        var h = u32x8::splat(0);
         cpu::mix8(&key, &mut h);
         bits = (bits << 3) | (h & 7);
         key = key -% kernel::X_PRIME;
@@ -52,13 +52,13 @@ fn blend_pair(
     let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
     let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
     let l = *u * hw::_mm256_permutevar8x32_ps(
-        hw::M256.from_repr(gx),
+        hw::M256::from_repr(gx),
         pair
-    ).repr() + *v * hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), pair).repr();
+    ).repr() + *v * hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), pair).repr();
     let r = (*u - 1.0) * hw::_mm256_permutevar8x32_ps(
-        hw::M256.from_repr(gx),
+        hw::M256::from_repr(gx),
         right
-    ).repr() + *v * hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), right).repr();
+    ).repr() + *v * hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), right).repr();
     *out = l + *s * (r - l);
 }
 
@@ -80,27 +80,27 @@ pub(pkg) fn plane(
     if (highx - lowx > 8 || highy - lowy > 6) {
         return null;
     }
-    var table = u32x8.splat(0);
+    var table = u32x8::splat(0);
     pair_table(lowx, lowy, seed, &mut table);
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     for (group in 0..(out.len() / 8)) {
         let index = group * 8;
-        let x = f32x8.load(xs, index) * scale;
-        let y = f32x8.load(ys, index) * scale;
-        let i = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
-        let j = hw::_mm256_floor_ps(hw::M256.from_repr(y)).repr();
+        let x = f32x8::load(xs, index) * scale;
+        let y = f32x8::load(ys, index) * scale;
+        let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
+        let j = hw::_mm256_floor_ps(hw::M256::from_repr(y)).repr();
         let u = x - i;
         let v = y - j;
         let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
         let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-        var ix = u32x8.splat(0);
+        var ix = u32x8::splat(0);
         var iy = ix;
         cpu::lattice8(&i, &mut ix);
         cpu::lattice8(&j, &mut iy);
         let shift = (ix -% lowx.cast_unsigned()) *% 3;
         let row = iy -% lowy.cast_unsigned();
-        var a = f32x8.splat(0.0);
+        var a = f32x8::splat(0.0);
         var b = a;
         blend_pair(&table, &row, &shift, &u, &v, &s, &mut a);
         blend_pair(&table, &(row +% 1), &shift, &u, &(v - 1.0), &s, &mut b);
@@ -125,15 +125,15 @@ fn cubes(x: i32, y: i32, z: i32, seed: i32, table: &mut u32[512]) {
     let lanes: u32x8 = [0, 1, 2, 3, 4, 5, 6, 7];
     let base = seed.cast_unsigned() +% x.cast_unsigned() *% kernel::X_PRIME +% y.cast_unsigned() *% kernel::Y_PRIME +% z.cast_unsigned() *% kernel::Z_PRIME;
     var key = base +% lanes *% kernel::Y_PRIME;
-    var slice: u32x8[8] = [u32x8.splat(0); 8];
+    var slice: u32x8[8] = [u32x8::splat(0); 8];
     let size: usize = 9;
     for (k in 0..size) {
         var code = key;
-        var left = u32x8.splat(0);
+        var left = u32x8::splat(0);
         for (i in 0..size) {
-            var hash = u32x8.splat(0);
+            var hash = u32x8::splat(0);
             cpu::mix8(&code, &mut hash);
-            var h = u32x8.splat(0);
+            var h = u32x8::splat(0);
             simplex::encode3(&hash, &mut h);
             let north = hw::_mm256_permutevar8x32_epi32(
                 memory::bitcast<hw::M256i>(h),
@@ -166,7 +166,7 @@ fn cube_plane(
     t: &f32x8,
     out: &mut f32x8
 ) {
-    var a = f32x8.splat(0.0);
+    var a = f32x8::splat(0.0);
     var b = a;
     simplex::decoded_dot3(h, x, y, z, &mut a);
     simplex::decoded_dot3(&(*h >> 4), &(*x - 1.0), y, z, &mut b);
@@ -199,23 +199,23 @@ pub(pkg) fn volume(
     }
     var table: u32[512] = [0; 512];
     cubes(lowx, lowy, lowz, seed, &mut table);
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     for (group in 0..(out.len() / 8)) {
         let index = group * 8;
-        let x = f32x8.load(xs, index) * scale;
-        let y = f32x8.load(ys, index) * scale;
-        let z = f32x8.load(zs, index) * scale;
-        let i = hw::_mm256_floor_ps(hw::M256.from_repr(x)).repr();
-        let j = hw::_mm256_floor_ps(hw::M256.from_repr(y)).repr();
-        let k = hw::_mm256_floor_ps(hw::M256.from_repr(z)).repr();
+        let x = f32x8::load(xs, index) * scale;
+        let y = f32x8::load(ys, index) * scale;
+        let z = f32x8::load(zs, index) * scale;
+        let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
+        let j = hw::_mm256_floor_ps(hw::M256::from_repr(y)).repr();
+        let k = hw::_mm256_floor_ps(hw::M256::from_repr(z)).repr();
         let u = x - i;
         let v = y - j;
         let w = z - k;
         let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
         let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
         let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-        var ix = u32x8.splat(0);
+        var ix = u32x8::splat(0);
         var iy = ix;
         var iz = ix;
         cpu::lattice8(&i, &mut ix);
@@ -234,7 +234,7 @@ pub(pkg) fn volume(
             table[(addr[6] & 511) as usize],
             table[(addr[7] & 511) as usize]
         ];
-        var a = f32x8.splat(0.0);
+        var a = f32x8::splat(0.0);
         var b = a;
         cube_plane(&codes, &u, &v, &w, &s, &t, &mut a);
         cube_plane(&(codes >> 16), &u, &v, &(w - 1.0), &s, &t, &mut b);
@@ -273,19 +273,19 @@ fn finish<const D: usize>(
         let frequency = octaves.scales[slot];
         for (group in 0..(out.len() / 8)) {
             let index = group * 8;
-            let x = f32x8.load(xs, index) * frequency;
-            let y = f32x8.load(ys, index) * frequency;
-            var n = f32x8.splat(0.0);
+            let x = f32x8::load(xs, index) * frequency;
+            let y = f32x8::load(ys, index) * frequency;
+            var n = f32x8::splat(0.0);
             if (D == 2) {
                 cpu::block8(&x, &y, seed +% layer, &mut n);
             } else {
-                let z = f32x8.load(zs, index) * frequency;
+                let z = f32x8::load(zs, index) * frequency;
                 cpu::perlin3x8(&x, &y, &z, seed +% layer, &mut n);
             }
             if (octaves.ridged) {
                 n = 1.0 - 2.0 * n.abs();
             }
-            var value = f32x8.load(out[..], index) + octaves.amplitudes[slot] * n;
+            var value = f32x8::load(out[..], index) + octaves.amplitudes[slot] * n;
             if (layer + 1 == octaves.count) {
                 value = value / octaves.divisor + 0.0;
                 simplex::include(&mut low, &mut high, &value);
@@ -295,9 +295,9 @@ fn finish<const D: usize>(
     }
     if (out.len() % 8 != 0) {
         let tail = out.len() - 8;
-        var value = f32x8.splat(0.0);
-        let x = f32x8.load(xs, tail);
-        let y = f32x8.load(ys, tail);
+        var value = f32x8::splat(0.0);
+        let x = f32x8::load(xs, tail);
+        let y = f32x8::load(ys, tail);
         if (D == 2) {
             cpu::fractal2x8(octaves, &x, &y, seed, &mut value);
         } else {
@@ -305,7 +305,7 @@ fn finish<const D: usize>(
                 octaves,
                 &x,
                 &y,
-                &f32x8.load(zs, tail),
+                &f32x8::load(zs, tail),
                 seed,
                 &mut value
             );

@@ -45,7 +45,7 @@ struct GrainField {
     prepared: Prepared;
 }
 
-fn GrainField.description(self: &GrainField): g::Description {
+fn GrainField.description(): g::Description {
     return match &self.prepared {
         .plane { value } => value.describe(),
         .volume { value } => value.describe(),
@@ -121,7 +121,7 @@ export C unsafe fn grain_prepare(
             },
         };
         if let input = recipe {
-            let data = Slice.from_raw_parts(input, bytes);
+            let data = Slice::from_raw_parts(input, bytes);
             match prepare(data, selected) {
                 ok(value) => {
                     if let raw = memory::alloc(
@@ -268,9 +268,9 @@ export C unsafe fn grain_grid(
                 if ((*ptr).description().dimensions != dimensions) {
                     return 11;
                 }
-                let input = Slice.from_raw_parts(src, dimensions);
+                let input = Slice::from_raw_parts(src, dimensions);
                 var anchor: u8 = 0;
-                let target = SliceMut.from_raw_parts_mut(&mut anchor, base, length);
+                let target = SliceMut::from_raw_parts_mut(&mut anchor, base, length);
                 return match grid(&*ptr, input, seed, target) {
                     ok(values) => finish(span, values),
                     err(e) => e.exit_code(),
@@ -293,8 +293,8 @@ unsafe fn positions(
     let second = axes[1].data.expect("nonempty y");
     /// SAFETY(raw-rw): Callers supply n readable elements per active axis.
     unsafe {
-        let x = Slice.from_raw_parts(first, n);
-        let y = Slice.from_raw_parts(second, n);
+        let x = Slice::from_raw_parts(first, n);
+        let y = Slice::from_raw_parts(second, n);
         return match &field.prepared {
             .plane { value } => value.fill_positions(out, x, y, seed),
             .volume { value } => {
@@ -303,7 +303,7 @@ unsafe fn positions(
                     out,
                     x,
                     y,
-                    Slice.from_raw_parts(third, n),
+                    Slice::from_raw_parts(third, n),
                     seed
                 );
             },
@@ -314,8 +314,8 @@ unsafe fn positions(
                     out,
                     x,
                     y,
-                    Slice.from_raw_parts(third, n),
-                    Slice.from_raw_parts(fourth, n),
+                    Slice::from_raw_parts(third, n),
+                    Slice::from_raw_parts(fourth, n),
                     seed
                 );
             },
@@ -347,7 +347,7 @@ export C unsafe fn grain_positions(
                 if ((*ptr).description().dimensions != dimensions) {
                     return 11;
                 }
-                let input = Slice.from_raw_parts(src, dimensions);
+                let input = Slice::from_raw_parts(src, dimensions);
                 for (axis in input) {
                     if (axis.length != length) {
                         return 6;
@@ -369,7 +369,7 @@ export C unsafe fn grain_positions(
                     }
                 }
                 var anchor: u8 = 0;
-                let target = SliceMut.from_raw_parts_mut(&mut anchor, dest, length);
+                let target = SliceMut::from_raw_parts_mut(&mut anchor, dest, length);
                 return match positions(&*ptr, input, seed, target) {
                     ok(values) => finish(span, values),
                     err(e) => e.exit_code(),
@@ -407,7 +407,7 @@ export C unsafe fn grain_tileable(
             return match &(*ptr).prepared {
                 .space { value } => {
                     var anchor: u8 = 0;
-                    let target = SliceMut.from_raw_parts_mut(&mut anchor, base, length);
+                    let target = SliceMut::from_raw_parts_mut(&mut anchor, base, length);
                     return match value.fill_tileable(target, tile, seed) {
                         ok(values) => finish(span, values),
                         err(e) => e.exit_code(),

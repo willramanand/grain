@@ -24,7 +24,7 @@ struct Coordinates {
 }
 
 fn axis(stride: usize, period: usize, offset: f32): ArrayList<f32> {
-    var data = ArrayList<f32>.with_capacity(POINT_COUNT);
+    var data = ArrayList<f32>::with_capacity(POINT_COUNT);
     for (i in 0..POINT_COUNT) {
         data.push(((i * stride % period) as f32) * 0.25 + offset);
     }
@@ -40,7 +40,7 @@ fn coordinates(): Coordinates {
     };
 }
 
-enum Layout impl ops::Eq {
+enum Layout: ops::Eq {
     grid,
     positions,
     tileable
@@ -48,23 +48,23 @@ enum Layout impl ops::Eq {
 
 interface Work {
     fn fill(
-        self: &Self,
+        
         out: SliceMut<f32>,
         points: &Coordinates,
         mode: Layout,
         seed: i32
     ): g::Range;
-    fn describe(self: &Self): g::Description;
+    fn describe(): g::Description;
 }
 
-struct Work2 impl Work {
+struct Work2: Work {
     field: g::Field2;
 }
 
-fn Work2.describe(self: &Self): g::Description => self.field.describe();
+fn Work2.describe(): g::Description => self.field.describe();
 
 fn Work2.fill(
-    self: &Self,
+    
     out: SliceMut<f32>,
     points: &Coordinates,
     mode: Layout,
@@ -91,14 +91,14 @@ fn Work2.fill(
     };
 }
 
-struct Work3 impl Work {
+struct Work3: Work {
     field: g::Field3;
 }
 
-fn Work3.describe(self: &Self): g::Description => self.field.describe();
+fn Work3.describe(): g::Description => self.field.describe();
 
 fn Work3.fill(
-    self: &Self,
+    
     out: SliceMut<f32>,
     points: &Coordinates,
     mode: Layout,
@@ -127,14 +127,14 @@ fn Work3.fill(
     };
 }
 
-struct Work4 impl Work {
+struct Work4: Work {
     field: g::Field4;
 }
 
-fn Work4.describe(self: &Self): g::Description => self.field.describe();
+fn Work4.describe(): g::Description => self.field.describe();
 
 fn Work4.fill(
-    self: &Self,
+    
     out: SliceMut<f32>,
     points: &Coordinates,
     mode: Layout,
@@ -208,7 +208,7 @@ fn elapsed<W: Work>(
     mode: Layout,
     calls: usize
 ): u64 {
-    let start = Instant.now();
+    let start = Instant::now();
     for (i in 0..calls) {
         hint::black_box(job.fill(data, points, mode, SEEDS[i % 3]));
         hint::black_box(&data);
@@ -244,8 +244,8 @@ fn measure<W: Work>(
         .positions => "positions",
         .tileable => "tileable",
     };
-    var reference = ArrayList<f32>.new();
-    var data = ArrayList<f32>.new();
+    var reference = ArrayList<f32>::new();
+    var data = ArrayList<f32>::new();
     reference.resize(size, 0.0);
     data.resize(size, 0.0);
     var hashes: u32[4] = [2166136261; 4];
@@ -255,7 +255,7 @@ fn measure<W: Work>(
         // Reset each output outside timing. A missing store must fail even
         // when all backends omit the same sample or the previous seed agrees.
         for (j in 0..size) {
-            reference[j] = f32.from_bits(0x7fc00000);
+            reference[j] = f32::from_bits(0x7fc00000);
         }
         let span = work[0].fill(
             reference.as_mut_slice(),
@@ -271,7 +271,7 @@ fn measure<W: Work>(
         );
         for (i in 1..work.len()) {
             for (j in 0..size) {
-                data[j] = f32.from_bits(0x7fc00000);
+                data[j] = f32::from_bits(0x7fc00000);
             }
             let actual = work[i].fill(
                 data.as_mut_slice(),
@@ -327,9 +327,9 @@ fn measure<W: Work>(
 }
 
 fn family(settings: &Settings, id: StringView, noise: &g::Noise) fails io::IoError {
-    var two = ArrayList<Work2>.new();
-    var three = ArrayList<Work3>.new();
-    var four = ArrayList<Work4>.new();
+    var two = ArrayList<Work2>::new();
+    var three = ArrayList<Work3>::new();
+    var four = ArrayList<Work4>::new();
     let backends: g::Backend[4] = [.scalar, .portable4, .avx2, .avx512];
     for (backend in backends) {
         if (!backend.available()) {
@@ -381,9 +381,9 @@ fn warps(
     displacement: &g::Noise,
     layers: g::Fractal
 ) fails io::IoError {
-    var single = String.new();
-    var progressive = String.new();
-    var independent = String.new();
+    var single = String::new();
+    var progressive = String::new();
+    var independent = String::new();
     single.write($"{id}_warp");
     progressive.write($"{id}_progressive");
     independent.write($"{id}_independent");

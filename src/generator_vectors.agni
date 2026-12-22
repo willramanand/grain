@@ -57,8 +57,8 @@ pub(pkg) fn checkerboard4(
         parity ^= cpu::index_bits4(w.floor());
     }
     return (parity & 1).lanes_eq(
-        u32x4.splat(0)
-    ).select(f32x4.splat(-1.0), f32x4.splat(1.0));
+        u32x4::splat(0)
+    ).select(f32x4::splat(-1.0), f32x4::splat(1.0));
 }
 
 fn fade4(t: f32x4): f32x4 => t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
@@ -135,7 +135,7 @@ pub(pkg) fn white8(
     seed: i32,
     out: &mut f32x8
 ) {
-    var h = u32x8.splat(0);
+    var h = u32x8::splat(0);
     cpu::mix8(
         &(seed.cast_unsigned() +% (memory::bitcast<u32x8>(*x + 0.0) *% kernel::X_PRIME)),
         &mut h
@@ -157,7 +157,7 @@ pub(pkg) fn white8(
 @codegen::inline
 @codegen::target_feature("avx2")
 fn index8(x: &f32x8, out: &mut u32x8) {
-    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
     cpu::lattice8(&i, out);
 }
 
@@ -174,8 +174,8 @@ pub(pkg) fn checkerboard8(
     _seed: i32,
     out: &mut f32x8
 ) {
-    var parity = u32x8.splat(0);
-    var n = u32x8.splat(0);
+    var parity = u32x8::splat(0);
+    var n = u32x8::splat(0);
     index8(x, &mut parity);
     index8(y, &mut n);
     parity ^= n;
@@ -188,15 +188,15 @@ pub(pkg) fn checkerboard8(
         parity ^= n;
     }
     // Toggle just the sign of -1.0 on odd squares.
-    *out = memory::bitcast<f32x8>(u32x8.splat(0xBF800000) ^ (parity << 31));
+    *out = memory::bitcast<f32x8>(u32x8::splat(0xBF800000) ^ (parity << 31));
 }
 
 @target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
 fn add_axis8(x: &f32x8, prime: u32, key: &mut u32x8, weight: &mut f32x8) {
-    let i = hw::_mm256_floor_ps(hw::M256.from_repr(*x)).repr();
-    var n = u32x8.splat(0);
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
+    var n = u32x8::splat(0);
     cpu::lattice8(&i, &mut n);
     *key = *key +% (n *% prime);
     let t = *x - i;
@@ -207,7 +207,7 @@ fn add_axis8(x: &f32x8, prime: u32, key: &mut u32x8, weight: &mut f32x8) {
 @codegen::inline
 @codegen::target_feature("avx2")
 fn corner8(base: &u32x8, out: &mut f32x8) {
-    var hash = u32x8.splat(0);
+    var hash = u32x8::splat(0);
     cpu::mix8(base, &mut hash);
     signed8(&hash, out);
 }
@@ -217,7 +217,7 @@ fn corner8(base: &u32x8, out: &mut f32x8) {
 @codegen::target_feature("avx2")
 fn plane8(base: &u32x8, a: &f32x8, b: &f32x8, out: &mut f32x8) {
     let north = *base +% kernel::Y_PRIME;
-    var p = f32x8.splat(0.0);
+    var p = f32x8::splat(0.0);
     var q = p;
     var r = p;
     var s = p;
@@ -240,9 +240,9 @@ fn cube8(base: u32, a: &f32x8, b: &f32x8, c: &f32x8, out: &mut f32x8) {
     let y = kernel::Y_PRIME;
     let z = kernel::Z_PRIME;
     let offsets: u32x8 = [0, x, y, x +% y, z, z +% x, z +% y, z +% x +% y];
-    var v = f32x8.splat(0.0);
-    corner8(&(u32x8.splat(base) +% offsets), &mut v);
-    var plane: f32x8[2] = [f32x8.splat(0.0); 2];
+    var v = f32x8::splat(0.0);
+    corner8(&(u32x8::splat(base) +% offsets), &mut v);
+    var plane: f32x8[2] = [f32x8::splat(0.0); 2];
     for (i in 0..2) {
         let j = i * 4;
         let lo = v[j] + *a * (v[j + 1] - v[j]);
@@ -264,8 +264,8 @@ pub(pkg) fn value8(
     seed: i32,
     out: &mut f32x8
 ) {
-    var base = u32x8.splat(seed.cast_unsigned());
-    var a = f32x8.splat(0.0);
+    var base = u32x8::splat(seed.cast_unsigned());
+    var a = f32x8::splat(0.0);
     var b = a;
     var c = a;
     var d = a;
@@ -277,9 +277,9 @@ pub(pkg) fn value8(
     if (dim == 4) {
         add_axis8(w, W_PRIME, &mut base, &mut d);
     }
-    var p = f32x8.splat(0.0);
+    var p = f32x8::splat(0.0);
     var q = p;
-    if (dim >= 3 && base.lanes_eq(u32x8.splat(base[0])).all()) {
+    if (dim >= 3 && base.lanes_eq(u32x8::splat(base[0])).all()) {
         cube8(base[0], &a, &b, &c, &mut p);
         if (dim == 4) {
             cube8(base[0] +% W_PRIME, &a, &b, &c, &mut q);
@@ -327,8 +327,8 @@ pub(pkg) fn dense_value<const D: usize>(
     out: SliceMut<f32>
 ): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
-    let zero = f32x8.splat(0.0);
-    var low = f32x8.splat(3.4028234e38);
+    let zero = f32x8::splat(0.0);
+    var low = f32x8::splat(3.4028234e38);
     var high = -low;
     let width = g.x.count;
     let frames: usize = if (D == 4) { g.w.count } else { 1 };
@@ -338,7 +338,7 @@ pub(pkg) fn dense_value<const D: usize>(
         col = col.min(width - 8);
         let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
         let x = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
-        var column = u32x8.splat(seed.cast_unsigned());
+        var column = u32x8::splat(seed.cast_unsigned());
         var a = zero;
         add_axis8(&x, kernel::X_PRIME, &mut column, &mut a);
         var edge: f32x8[8] = [zero; 8];
@@ -396,12 +396,12 @@ pub(pkg) fn dense_value<const D: usize>(
                     value += 0.0;
                     value.store(out[..], index);
                     low = hw::_mm256_min_ps(
-                        hw::M256.from_repr(low),
-                        hw::M256.from_repr(value)
+                        hw::M256::from_repr(low),
+                        hw::M256::from_repr(value)
                     ).repr();
                     high = hw::_mm256_max_ps(
-                        hw::M256.from_repr(high),
-                        hw::M256.from_repr(value)
+                        hw::M256::from_repr(high),
+                        hw::M256::from_repr(value)
                     ).repr();
                     index += width;
                 }

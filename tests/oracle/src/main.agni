@@ -11,8 +11,8 @@ fn read_axis(stream: &mut io::Stdin, axis: SliceMut<f32>) fails io::IoError {
     try io::read_exact(stream, &mut packet);
     for (i in 0..axis.len()) {
         let j = i * 4;
-        axis[i] = f32.from_bits(
-            u32.from_le_bytes(
+        axis[i] = f32::from_bits(
+            u32::from_le_bytes(
                 [packet[j], packet[j + 1], packet[j + 2], packet[j + 3]]
             )
         );
@@ -119,9 +119,9 @@ fn run() fails Failure {
     var input = io::stdin();
     var word: u8[4] = [0; 4];
     try io::read_exact(&mut input, &mut word);
-    let seed = i32.from_le_bytes(word);
+    let seed = i32::from_le_bytes(word);
     try io::read_exact(&mut input, &mut word);
-    let size = f32.from_bits(u32.from_le_bytes(word));
+    let size = f32::from_bits(u32::from_le_bytes(word));
     try io::read_exact(&mut input, &mut word);
     let backend: g::Backend = match word[0] {
         0 => .scalar,

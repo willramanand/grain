@@ -13,7 +13,7 @@ import std::time::Instant;
 const SIDE: usize = 512;
 
 fn allocate(rows: usize): ArrayList<f32> {
-    var data = ArrayList<f32>.with_capacity(rows * SIDE);
+    var data = ArrayList<f32>::with_capacity(rows * SIDE);
     data.resize(rows * SIDE, 0.0);
     return data;
 }
@@ -35,14 +35,14 @@ fn fill(field: &g::Field2, start: usize, output: SliceMut<f32>) {
 // The client owns thread creation and lifetime. Each worker gets exclusive
 // ownership of one preallocated slab, which it returns through its handle.
 fn measure(field: &g::Field2, workers: usize, expected: Slice<f32>) fails io::IoError {
-    var buffers = ArrayList<ArrayList<f32>>.with_capacity(workers);
+    var buffers = ArrayList<ArrayList<f32>>::with_capacity(workers);
     for (n in 0..workers) {
         let start = n * SIDE / workers;
         let end = (n + 1) * SIDE / workers;
         buffers.push(allocate(end - start));
     }
-    var handles = ArrayList<thread::JoinHandle<ArrayList<f32>>>.with_capacity(workers);
-    let begin = Instant.now();
+    var handles = ArrayList<thread::JoinHandle<ArrayList<f32>>>::with_capacity(workers);
+    let begin = Instant::now();
     thread::scope(
         fn(scope: &thread::Scope) {
             for (n in 0..workers) {

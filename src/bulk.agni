@@ -130,15 +130,15 @@ fn valid_prefix4<const D: usize>(
     ws: Slice<f32>,
     limit: f32
 ): usize {
-    let bound = f32x4.splat(limit);
+    let bound = f32x4::splat(limit);
     var index: usize = 0;
     while (index + 4 <= xs.len()) {
-        let x = f32x4.load(xs, index).abs().lanes_le(bound);
-        let y = f32x4.load(ys, index).abs().lanes_le(bound);
+        let x = f32x4::load(xs, index).abs().lanes_le(bound);
+        let y = f32x4::load(ys, index).abs().lanes_le(bound);
         if (D >= 3) {
-            let z = f32x4.load(zs, index).abs().lanes_le(bound);
+            let z = f32x4::load(zs, index).abs().lanes_le(bound);
             if (D == 4) {
-                let w = f32x4.load(ws, index).abs().lanes_le(bound);
+                let w = f32x4::load(ws, index).abs().lanes_le(bound);
                 if (!(x & y & z & w).all()) {
                     break;
                 }
@@ -168,20 +168,20 @@ fn valid_prefix<const D: usize>(
     // Positive IEEE 754 encodings follow magnitude order, with every
     // infinity and NaN above a finite bound. Defer horizontal reduction
     // to the end. On failure replay in point order to report the first axis.
-    var x = u32x8.splat(0);
+    var x = u32x8::splat(0);
     var y = x;
     var z = x;
     var w = x;
     var index: usize = 0;
     var step = (xs.len() - 1) % 8 + 1;
     while (index + 8 <= xs.len()) {
-        x = x.max(memory::bitcast<u32x8>(f32x8.load(xs, index).abs()));
-        y = y.max(memory::bitcast<u32x8>(f32x8.load(ys, index).abs()));
+        x = x.max(memory::bitcast<u32x8>(f32x8::load(xs, index).abs()));
+        y = y.max(memory::bitcast<u32x8>(f32x8::load(ys, index).abs()));
         if (D >= 3) {
-            z = z.max(memory::bitcast<u32x8>(f32x8.load(zs, index).abs()));
+            z = z.max(memory::bitcast<u32x8>(f32x8::load(zs, index).abs()));
         }
         if (D == 4) {
-            w = w.max(memory::bitcast<u32x8>(f32x8.load(ws, index).abs()));
+            w = w.max(memory::bitcast<u32x8>(f32x8::load(ws, index).abs()));
         }
         index += step;
         step = 8;
@@ -377,16 +377,16 @@ fn evaluate4(p: &Plan, x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
 
 fn grid4(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     let lanes: f32x4 = [0.0, 1.0, 2.0, 3.0];
-    var lo = f32x4.splat(3.4028234e38);
+    var lo = f32x4::splat(3.4028234e38);
     var hi = -lo;
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
     for (k in 0..grid.z.count) {
         let z = grid.z.at(k);
-        let zs = f32x4.splat(z);
+        let zs = f32x4::splat(z);
         for (j in 0..grid.y.count) {
             let y = grid.y.at(j);
-            let ys = f32x4.splat(y);
+            let ys = f32x4::splat(y);
             var x: usize = 0;
             while (x + 4 <= grid.x.count) {
                 let g = (grid.x.origin + (x as i64)) as f32; // Checked axis bounds guarantee exact integer conversion.
@@ -419,14 +419,14 @@ fn positions4(
     zs: Slice<f32>,
     seed: i32
 ): Range {
-    var lo = f32x4.splat(3.4028234e38);
+    var lo = f32x4::splat(3.4028234e38);
     var hi = -lo;
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
     while (index + 4 <= out.len()) {
-        let x = f32x4.load(xs, index);
-        let y = f32x4.load(ys, index);
-        let z = f32x4.load(zs, index);
+        let x = f32x4::load(xs, index);
+        let y = f32x4::load(ys, index);
+        let z = f32x4::load(zs, index);
         let values = evaluate4(p, x, y, z, seed);
         values.store(out[..], index);
         lo = values.lanes_lt(lo).select(values, lo);
@@ -470,9 +470,9 @@ fn evaluate8(
     };
     if (p.info.dimensions == 2) {
         if (fused) {
-            var first = f32x8.splat(0.0);
-            var second = f32x8.splat(0.0);
-            var third = f32x8.splat(0.0);
+            var first = f32x8::splat(0.0);
+            var second = f32x8::splat(0.0);
+            var third = f32x8::splat(0.0);
             cpu::fractal2x8(&p.base, &x, &y, seed, &mut first);
             cpu::fractal2x8(&p.ridge, &x, &y, seed, &mut second);
             cpu::block8(&(x * p.mask), &(y * p.mask), seed, &mut third);
@@ -498,22 +498,22 @@ fn evaluate8(
 @codegen::target_feature("avx2")
 fn grid8(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     var index: usize = 0;
     for (k in 0..grid.z.count) {
         let z = grid.z.at(k);
-        let zs = f32x8.splat(z);
+        let zs = f32x8::splat(z);
         for (j in 0..grid.y.count) {
             let y = grid.y.at(j);
-            let ys = f32x8.splat(y);
+            let ys = f32x8::splat(y);
             var x: usize = 0;
             while (x < grid.x.count) {
                 let count = (grid.x.count - x).min(8);
                 let last = (count - 1) as f32; // Checked lane index.
                 let g = (grid.x.origin + (x as i64)) as f32; // Checked axis bounds guarantee exact integer conversion.
-                let xs = (lanes.min(f32x8.splat(last)) + g) * grid.x.step + grid.x.offset;
-                var values = f32x8.splat(0.0);
+                let xs = (lanes.min(f32x8::splat(last)) + g) * grid.x.step + grid.x.offset;
+                var values = f32x8::splat(0.0);
                 evaluate8(p, &xs, &ys, &zs, seed, &mut values);
                 if (count == 8) {
                     values.store(out[..], index);
@@ -542,7 +542,7 @@ fn positions8(
     zs: Slice<f32>,
     seed: i32
 ): Range {
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     var span = Range { min: 3.4028234e38, max: -3.4028234e38 };
     var index: usize = 0;
@@ -557,10 +557,10 @@ fn positions8(
         // Re-evaluate the last complete packet for a short tail. No
         // read extends past the validated slices.
         index = index.min(out.len() - 8);
-        let x = f32x8.load(xs, index);
-        let y = f32x8.load(ys, index);
-        let z = f32x8.load(zs, index);
-        var values = f32x8.splat(0.0);
+        let x = f32x8::load(xs, index);
+        let y = f32x8::load(ys, index);
+        let z = f32x8::load(zs, index);
+        var values = f32x8::splat(0.0);
         if (layers && plane) {
             cpu::fractal2x8(&p.base, &x, &y, seed, &mut values);
         } else if (layers) {

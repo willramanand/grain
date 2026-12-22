@@ -13,7 +13,7 @@ import std::time::Instant;
 fn ns(start: Instant): u64 => start.elapsed().as_nanos().expect("timer overflow");
 
 fn storage(count: usize): ArrayList<f32> {
-    var data = ArrayList<f32>.new();
+    var data = ArrayList<f32>::new();
     data.resize(count, 0.0);
     return data;
 }
@@ -63,7 +63,7 @@ fn widths(field: &g::Field3) fails io::IoError {
             z: { count: 5 }
         };
         var data = storage(*w * 55);
-        let t = Instant.now();
+        let t = Instant::now();
         for (i in 0..1000) {
             grid3(field, data.as_mut_slice(), grid, i);
             hint::black_box(data.as_slice());
@@ -88,7 +88,7 @@ fn positions(field: &g::Field3) fails io::IoError {
             y[i] = ((i * 11 % 107) as f32) - 63.5;
             z[i] = ((i * 29 % 109) as f32) - 23.75;
         }
-        let t = Instant.now();
+        let t = Instant::now();
         for (i in 0..64) {
             match field.fill_positions(
                 data.as_mut_slice(),
@@ -115,7 +115,7 @@ fn points(field: &g::Field3) fails io::IoError {
     let locations: f32[4] = [0.0, -64.0, -64.125, 1048576.0];
     for (p in locations) {
         let x = *p;
-        let t = Instant.now();
+        let t = Instant::now();
         for (i in 0..100000) {
             match field.sample(x, -32.5, 16.25, i) {
                 ok(value) => {
@@ -135,14 +135,14 @@ fn fractals() fails io::IoError {
     var data = storage(256);
     for (count in counts) {
         let layers = *count;
-        let t0 = Instant.now();
+        let t0 = Instant::now();
         let noise = g::fbm(256.0, { octaves: layers, normalized: false });
         let field = plane(&noise);
         let prep = ns(t0);
-        let t1 = Instant.now();
+        let t1 = Instant::now();
         grid2(&field, data.as_mut_slice(), 16, 0);
         let first = ns(t1);
-        let t = Instant.now();
+        let t = Instant::now();
         for (i in 0..1000) {
             grid2(&field, data.as_mut_slice(), 16, i);
             hint::black_box(data.as_slice());
@@ -158,7 +158,7 @@ fn fractals() fails io::IoError {
 fn cache(field: &g::Field2, buffers: usize) fails io::IoError {
     let size: usize = 262144;
     var data = storage(size * buffers);
-    let t = Instant.now();
+    let t = Instant::now();
     for (i in 0..128) {
         let first = ((i as usize) % buffers) * size;
         grid2(field, &mut data.as_mut_slice()[first..first + size], 512, i);
@@ -181,7 +181,7 @@ fn pipeline() fails io::IoError {
     };
     var surface = storage(256);
     var voxels = storage(131072);
-    let t = Instant.now();
+    let t = Instant::now();
     for (i in 0..32) {
         grid2(&heights, surface.as_mut_slice(), 16, i);
         grid3(&density, voxels.as_mut_slice(), grid, i + 101);

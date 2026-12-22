@@ -5,7 +5,7 @@ import std::math;
 import std::collection::ArrayList;
 
 /// Perlin octave settings. Preparation validates the complete sequence of scales.
-pub struct Fractal impl Copy {
+pub struct Fractal: Copy {
     /// Number of evaluations, from one through sixteen.
     pub octaves: i32;
     /// Amplitude multiplier per octave, in the closed interval from zero to one.
@@ -17,7 +17,7 @@ pub struct Fractal impl Copy {
 }
 
 /// Typed operation categories in the portable graph.
-pub(pkg) enum Op impl Copy, ops::Eq {
+pub(pkg) enum Op: Copy, ops::Eq {
     perlin,
     simplex,
     fbm,
@@ -89,7 +89,7 @@ pub(pkg) enum Op impl Copy, ops::Eq {
 // One-based references. Zero means the original domain or an absent operand.
 
 /// One instruction with one-based references to earlier nodes.
-pub(pkg) struct Node impl Copy {
+pub(pkg) struct Node: Copy {
     /// Operation defining the meanings of both inputs and the parameter words.
     pub(pkg) op: Op;
     /// First input, or zero for the original coordinate domain.
@@ -122,7 +122,7 @@ pub(pkg) struct Graph {
 
 /// Start an expression at one generator.
 pub(pkg) fn single(node: Node): Graph {
-    var nodes = ArrayList<Node>.with_capacity(1);
+    var nodes = ArrayList<Node>::with_capacity(1);
     nodes.push(node);
     return { nodes: move nodes };
 }
@@ -238,7 +238,7 @@ pub(pkg) fn join(lhs: &Graph, rhs: &Graph, op: Op): Graph {
 
 /// Combine two expressions with a parameterized operator.
 pub(pkg) fn combine(lhs: &Graph, rhs: &Graph, var n: Node): Graph {
-    var nodes = ArrayList<Node>.with_capacity(lhs.nodes.len() + rhs.nodes.len() + 1);
+    var nodes = ArrayList<Node>::with_capacity(lhs.nodes.len() + rhs.nodes.len() + 1);
     let a = append_graph(&mut nodes, lhs, 0);
     let b = append_graph(&mut nodes, rhs, 0);
     if (nodes.len() <= 256) {
@@ -251,7 +251,7 @@ pub(pkg) fn combine(lhs: &Graph, rhs: &Graph, var n: Node): Graph {
 
 /// Prepend a coordinate transform or append a value operation.
 pub(pkg) fn unary(source: &Graph, var n: Node): Graph {
-    var nodes = ArrayList<Node>.with_capacity(source.nodes.len() + 1);
+    var nodes = ArrayList<Node>::with_capacity(source.nodes.len() + 1);
     if (n.op == .transform && extended(source.nodes.as_slice())) {
         // Wrap the complete field. Pushing this transform through a
         // source fractal would translate each octave independently.
@@ -284,7 +284,7 @@ pub(pkg) fn unary(source: &Graph, var n: Node): Graph {
 
 /// Combine up to four children with shared dependency storage.
 pub(pkg) fn multi(a: &Graph, b: &Graph, c: &Graph, d: &Graph, var n: Node): Graph {
-    var nodes = ArrayList<Node>.new();
+    var nodes = ArrayList<Node>::new();
     n.a = append_graph(&mut nodes, a, 0);
     n.b = append_graph(&mut nodes, b, 0);
     n.c = append_graph(&mut nodes, c, 0);
@@ -302,7 +302,7 @@ pub(pkg) fn multi(a: &Graph, b: &Graph, c: &Graph, d: &Graph, var n: Node): Grap
 
 /// Copy a bounded expression for reuse in an owned group of controls.
 pub(pkg) fn copy_graph(g: &Graph): Graph {
-    var nodes = ArrayList<Node>.with_capacity(g.nodes.len());
+    var nodes = ArrayList<Node>::with_capacity(g.nodes.len());
     nodes.extend_from_slice(g.nodes.as_slice());
     return { nodes: move nodes };
 }

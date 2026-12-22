@@ -33,7 +33,7 @@ fn run_octaves<const B: usize>(
     let a = step.node.a;
     let dest = step.slot;
     for (g in 0..count) {
-        var value = f32x8.splat(0.0);
+        var value = f32x8::splat(0.0);
         if (volume) {
             cpu::fractal3x8(
                 &step.octaves,
@@ -79,7 +79,7 @@ fn execute<const B: usize>(
             },
             .simplex => {
                 for (g in 0..count) {
-                    var value = f32x8.splat(0.0);
+                    var value = f32x8::splat(0.0);
                     let s = step.octaves.scales[0];
                     let x = work[a].x[g] * s;
                     let y = work[a].y[g] * s;
@@ -109,7 +109,7 @@ fn execute<const B: usize>(
             },
             .constant => {
                 for (g in 0..count) {
-                    let value = f32x8.splat(n.p);
+                    let value = f32x8::splat(n.p);
                     work[dest].x[g] = value + 0.0;
                 }
             },
@@ -128,8 +128,8 @@ fn execute<const B: usize>(
             .minimum => {
                 for (g in 0..count) {
                     let value = hw::_mm256_min_ps(
-                        hw::M256.from_repr(work[a].x[g]),
-                        hw::M256.from_repr(work[n.b].x[g])
+                        hw::M256::from_repr(work[a].x[g]),
+                        hw::M256::from_repr(work[n.b].x[g])
                     ).repr();
                     work[dest].x[g] = value + 0.0;
                 }
@@ -137,8 +137,8 @@ fn execute<const B: usize>(
             .maximum => {
                 for (g in 0..count) {
                     let value = hw::_mm256_max_ps(
-                        hw::M256.from_repr(work[a].x[g]),
-                        hw::M256.from_repr(work[n.b].x[g])
+                        hw::M256::from_repr(work[a].x[g]),
+                        hw::M256::from_repr(work[n.b].x[g])
                     ).repr();
                     work[dest].x[g] = value + 0.0;
                 }
@@ -147,10 +147,10 @@ fn execute<const B: usize>(
                 for (g in 0..count) {
                     let value = hw::_mm256_min_ps(
                         hw::_mm256_max_ps(
-                            hw::M256.from_repr(work[a].x[g]),
-                            hw::M256.from_repr(f32x8.splat(n.p))
+                            hw::M256::from_repr(work[a].x[g]),
+                            hw::M256::from_repr(f32x8::splat(n.p))
                         ),
-                        hw::M256.from_repr(f32x8.splat(n.q))
+                        hw::M256::from_repr(f32x8::splat(n.q))
                     ).repr();
                     work[dest].x[g] = value + 0.0;
                 }
@@ -180,12 +180,12 @@ fn store(
     hi: &mut f32x8
 ) {
     *lo = hw::_mm256_min_ps(
-        hw::M256.from_repr(*n),
-        hw::M256.from_repr(*lo)
+        hw::M256::from_repr(*n),
+        hw::M256::from_repr(*lo)
     ).repr();
     *hi = hw::_mm256_max_ps(
-        hw::M256.from_repr(*n),
-        hw::M256.from_repr(*hi)
+        hw::M256::from_repr(*n),
+        hw::M256::from_repr(*hi)
     ).repr();
     if (width == 8) {
         (*n).store(out[..], index);
@@ -204,11 +204,11 @@ pub(pkg) fn grid<
     const B: usize
 >(p: &Plan, out: SliceMut<f32>, g: Grid3, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var work: Slot<B>[N] = [
         Slot<B> { x: [zero; B], y: [zero; B], z: [zero; B] }; N
     ];
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     var index: usize = 0;
     // When each row fits one vector, share dispatch across adjacent
@@ -216,15 +216,15 @@ pub(pkg) fn grid<
     if (B > 1 && g.x.count <= 8) {
         let first = g.x.origin as f32; // Checked exact global index.
         let last = (g.x.count - 1) as f32; // Validated nonempty row.
-        let x = (lanes.min(f32x8.splat(last)) + first) * g.x.step + g.x.offset;
+        let x = (lanes.min(f32x8::splat(last)) + first) * g.x.step + g.x.offset;
         for (k in 0..g.z.count) {
-            let z = f32x8.splat(g.z.at(k));
+            let z = f32x8::splat(g.z.at(k));
             var row: usize = 0;
             while (row < g.y.count) {
                 let count = (g.y.count - row).min(B);
                 for (t in 0..count) {
                     work[0].x[t] = x;
-                    work[0].y[t] = f32x8.splat(g.y.at(row + t));
+                    work[0].y[t] = f32x8::splat(g.y.at(row + t));
                     work[0].z[t] = z;
                 }
                 let dest = execute<B>(p, &mut work, count, seed);
@@ -245,9 +245,9 @@ pub(pkg) fn grid<
         return { min: lo.reduce_min(), max: hi.reduce_max() };
     }
     for (k in 0..g.z.count) {
-        let z = f32x8.splat(g.z.at(k));
+        let z = f32x8::splat(g.z.at(k));
         for (j in 0..g.y.count) {
-            let y = f32x8.splat(g.y.at(j));
+            let y = f32x8::splat(g.y.at(j));
             var start: usize = 0;
             while (start < g.x.count) {
                 let length = (g.x.count - start).min(8 * B);
@@ -255,7 +255,7 @@ pub(pkg) fn grid<
                 for (t in 0..count) {
                     let first = (g.x.origin + ((start + 8 * t) as i64)) as f32; // Checked exact global index.
                     let last = (length - 1 - 8 * t) as f32; // Checked remaining offset, at most 31.
-                    work[0].x[t] = (lanes.min(f32x8.splat(last)) + first) * g.x.step + g.x.offset;
+                    work[0].x[t] = (lanes.min(f32x8::splat(last)) + first) * g.x.step + g.x.offset;
                     work[0].y[t] = y;
                     work[0].z[t] = z;
                 }
@@ -286,20 +286,20 @@ pub(pkg) fn positions<
     zs: Slice<f32>,
     seed: i32
 ): Range {
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var work: Slot<B>[N] = [
         Slot<B> { x: [zero; B], y: [zero; B], z: [zero; B] }; N
     ];
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     var index: usize = 0;
     while (index + 8 <= out.len()) {
         let count = ((out.len() - index) / 8).min(B);
         for (t in 0..count) {
             let i = index + t * 8;
-            work[0].x[t] = f32x8.load(xs, i);
-            work[0].y[t] = f32x8.load(ys, i);
-            work[0].z[t] = f32x8.load(zs, i);
+            work[0].x[t] = f32x8::load(xs, i);
+            work[0].y[t] = f32x8::load(ys, i);
+            work[0].z[t] = f32x8::load(zs, i);
         }
         let dest = execute<B>(p, &mut work, count, seed);
         for (t in 0..count) {
@@ -307,12 +307,12 @@ pub(pkg) fn positions<
             n.store(out[..], index);
             index += 8;
             lo = hw::_mm256_min_ps(
-                hw::M256.from_repr(n),
-                hw::M256.from_repr(lo)
+                hw::M256::from_repr(n),
+                hw::M256::from_repr(lo)
             ).repr();
             hi = hw::_mm256_max_ps(
-                hw::M256.from_repr(n),
-                hw::M256.from_repr(hi)
+                hw::M256::from_repr(n),
+                hw::M256::from_repr(hi)
             ).repr();
         }
     }

@@ -46,9 +46,9 @@ fn fixtures() fails g::Error {
 fn boundaries() fails g::Error {
     // The original reflected 3D simplex jumps between these adjacent
     // inputs. The compact-support variant must meet across the same face.
-    let y = f32.from_bits(0xbe2cacad);
-    let z = f32.from_bits(0xbf2babac);
-    let x = f32.from_bits(0xbe2cacae);
+    let y = f32::from_bits(0xbe2cacad);
+    let z = f32::from_bits(0xbf2babac);
+    let x = f32::from_bits(0xbe2cacae);
     let old = try g::simplex(1.0).prepare3({});
     let legacy_a = try old.sample(y, y, z, 0);
     let legacy_b = try old.sample(x, y, z, 0);
@@ -108,7 +108,7 @@ fn positions(noise: &g::Noise, options: g::Options) fails g::Error {
         w[i] = t * (-27.8125) + 32.5;
     }
     x[1] = -0.0;
-    y[2] = f32.from_bits(0x00000008);
+    y[2] = f32::from_bits(0x00000008);
     z[3] = -1.0;
     w[4] = 0.0;
     for (count in 0..COUNT + 1) {
@@ -199,10 +199,10 @@ fn checks() fails g::Error {
     try boundaries();
     try backends({ backend: .portable4 });
     try backends({ backend: .auto, profile: .fast });
-    if (g::Backend.avx512.available()) {
+    if (g::Backend::avx512.available()) {
         try backends({ backend: .avx512 });
     }
-    if (g::Backend.avx2.available()) {
+    if (g::Backend::avx2.available()) {
         try backends({ backend: .avx2 });
     }
     return ok();

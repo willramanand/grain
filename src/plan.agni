@@ -17,7 +17,7 @@ pub(pkg) const TILE_GROUPS: usize = 8;
 pub(pkg) const SPARSE_GROUPS: usize = 32;
 
 /// Execution strategy chosen during preparation. A schedule handles general expressions.
-pub enum Kind impl Copy, ops::Eq {
+pub enum Kind: Copy, ops::Eq {
     perlin,
     simplex,
     fractal,
@@ -27,7 +27,7 @@ pub enum Kind impl Copy, ops::Eq {
 }
 
 /// Copyable diagnostic snapshot for a prepared field.
-pub struct Description impl Copy {
+pub struct Description: Copy {
     /// Numerical lineage, independent of the package version.
     pub revision: usize = 1;
     /// Number of spatial axes.
@@ -111,7 +111,7 @@ fn prepare_octaves(n: Node, id: usize): Octaves fails Error {
 
 fn resolve(requested: Backend): Backend fails Error {
     if (requested == .auto) {
-        if (Backend.avx2.available()) {
+        if (Backend::avx2.available()) {
             return ok(.avx2);
         }
         return ok(.portable4);
@@ -131,7 +131,7 @@ const UNIT: Octaves = Octaves {
 };
 
 /// An instruction in a validated schedule.
-pub(pkg) struct Step impl Copy {
+pub(pkg) struct Step: Copy {
     /// Operation with references rewritten to live slots.
     pub(pkg) node: Node;
     /// Destination slot after the last read of either operand.
@@ -277,13 +277,13 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
                 base: UNIT,
                 ridge: UNIT,
                 mask: 1.0,
-                steps: ArrayList<Step>.new(),
+                steps: ArrayList<Step>::new(),
                 expanded: move instructions
             }
         );
     }
     let last = try validate_links(nodes);
-    var steps = ArrayList<Step>.with_capacity(nodes.len());
+    var steps = ArrayList<Step>::with_capacity(nodes.len());
     var slots: usize[257] = [0; 257];
     var free: usize[257] = [0; 257];
     var bounds: f32[257] = [0.0; 257];
@@ -322,7 +322,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         steps.push(Step { node: n, slot: slots[id], octaves: o });
     }
     let limit = try input_limit(steps.as_slice(), nodes);
-    var kind = Kind.schedule;
+    var kind = Kind::schedule;
     var ridge = UNIT;
     var mask: f32 = 1.0;
     if (nodes.len() == 1 && recipe::is_leaf(nodes[0].op)) {
@@ -365,7 +365,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
                 base: UNIT,
                 ridge: UNIT,
                 mask: 1.0,
-                steps: ArrayList<Step>.new(),
+                steps: ArrayList<Step>::new(),
                 expanded: move instructions
             }
         );
@@ -378,7 +378,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
     let base = steps[0].octaves;
     if (kind != .schedule) {
         live = 0;
-        steps = ArrayList<Step>.new();
+        steps = ArrayList<Step>::new();
     }
     let info = Description {
         dimensions: dimensions,
@@ -405,7 +405,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
 }
 
 /// Bulk schedule array storage in bytes. Excludes kernel locals, tile coordinates, spills and call frames.
-pub fn Description.scratch_bytes(self: &Description): usize {
+pub fn Description.scratch_bytes(): usize {
     if (self.kind == .expanded) {
         return program::CAPACITY * self.lanes * 4;
     }

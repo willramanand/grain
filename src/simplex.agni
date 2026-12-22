@@ -38,12 +38,12 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
 @codegen::target_feature("avx2")
 pub(pkg) fn include(lo: &mut f32x8, hi: &mut f32x8, values: &f32x8) {
     *lo = hw::_mm256_min_ps(
-        hw::M256.from_repr(*values),
-        hw::M256.from_repr(*lo)
+        hw::M256::from_repr(*values),
+        hw::M256::from_repr(*lo)
     ).repr();
     *hi = hw::_mm256_max_ps(
-        hw::M256.from_repr(*values),
-        hw::M256.from_repr(*hi)
+        hw::M256::from_repr(*values),
+        hw::M256::from_repr(*hi)
     ).repr();
 }
 
@@ -89,8 +89,8 @@ fn table2(p: Cell, seed: i32, out: &mut u32x8) {
     let y: u32x8 = [0, 0, 0, 0, 1, 1, 1, 1];
     let row = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME);
     let code = row +% ((y +% p.y.cast_unsigned()) *% kernel::Y_PRIME);
-    var low = u32x8.splat(0);
-    var high = u32x8.splat(0);
+    var low = u32x8::splat(0);
+    var high = u32x8::splat(0);
     cpu::mix8(&code, &mut low);
     cpu::mix8(&(code +% kernel::Y_PRIME +% kernel::Y_PRIME), &mut high);
     let h0 = (low[0] & 7) | ((low[1] & 7) << 8) | ((low[2] & 7) << 16) | ((low[3] & 7) << 24);
@@ -105,9 +105,9 @@ fn table2(p: Cell, seed: i32, out: &mut u32x8) {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn encode3(h: &u32x8, code: &mut u32x8) {
-    let zero = u32x8.splat(0);
-    let first = h.lanes_ge(u32x8.splat(0xAAAAAAAA)).select(u32x8.splat(4), zero);
-    let second = h.lanes_ge(u32x8.splat(0x55555555)).select(u32x8.splat(8), zero);
+    let zero = u32x8::splat(0);
+    let first = h.lanes_ge(u32x8::splat(0xAAAAAAAA)).select(u32x8::splat(4), zero);
+    let second = h.lanes_ge(u32x8::splat(0x55555555)).select(u32x8::splat(8), zero);
     *code = (*h & 3) | first | second;
 }
 
@@ -120,14 +120,14 @@ fn table3(p: Cell, seed: i32, out: &mut u32x8) {
     let row = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME);
     let base = row +% ((y +% p.y.cast_unsigned()) *% kernel::Y_PRIME);
     var code = base +% (p.z.cast_unsigned() *% kernel::Z_PRIME);
-    var bits = u32x8.splat(0);
+    var bits = u32x8::splat(0);
     for (_slice in 0..4) {
-        var a = u32x8.splat(0);
-        var b = u32x8.splat(0);
+        var a = u32x8::splat(0);
+        var b = u32x8::splat(0);
         cpu::mix8(&code, &mut a);
         cpu::mix8(&(code +% kernel::Y_PRIME +% kernel::Y_PRIME), &mut b);
-        var lo = u32x8.splat(0);
-        var hi = u32x8.splat(0);
+        var lo = u32x8::splat(0);
+        var hi = u32x8::splat(0);
         encode3(&a, &mut lo);
         encode3(&b, &mut hi);
         bits = (bits >> 8) | (lo << 24) | (hi << 28);
@@ -151,7 +151,7 @@ fn nibble(table: &u32x8, code: &u32x8, out: &mut u32x8) {
     );
 }
 
-enum Gradients2 impl ops::Eq {
+enum Gradients2: ops::Eq {
     direct,
     bytes,
     nibbles
@@ -170,13 +170,13 @@ fn corner2(
     let shift = (*dx + *dy) * kernel::UNSKEW2;
     let x = *dx - shift;
     let y = *dy - shift;
-    let r = (0.5 - x * x - y * y).max(f32x8.splat(0.0));
+    let r = (0.5 - x * x - y * y).max(f32x8::splat(0.0));
     let square = r * r;
 
-    var ramp = f32x8.splat(0.0);
+    var ramp = f32x8::splat(0.0);
     if (method != .direct) {
         let h = if (method == .nibbles) {
-            var id = u32x8.splat(0);
+            var id = u32x8::splat(0);
             nibble(table, code, &mut id);
             memory::bitcast<hw::M256i>(id)
         } else {
@@ -190,9 +190,9 @@ fn corner2(
         let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
         let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
         ramp = x * hw::_mm256_permutevar8x32_ps(
-            hw::M256.from_repr(gx),
+            hw::M256::from_repr(gx),
             h
-        ).repr() + y * hw::_mm256_permutevar8x32_ps(hw::M256.from_repr(gy), h).repr();
+        ).repr() + y * hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), h).repr();
     } else {
         cpu::dot2x8(code, &x, &y, &mut ramp);
     }
@@ -213,17 +213,17 @@ fn evaluate2(
     let x = *xs;
     let y = *ys;
     let skew = (x + y) * kernel::SKEW2;
-    let i = hw::_mm256_floor_ps(hw::M256.from_repr(x + skew)).repr();
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(x + skew)).repr();
     let u = x + skew - i;
-    let j = hw::_mm256_floor_ps(hw::M256.from_repr(y + skew)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(y + skew)).repr();
     let v = y + skew - j;
-    var ix = u32x8.splat(0);
+    var ix = u32x8::splat(0);
     cpu::lattice8(&i, &mut ix);
-    var iy = u32x8.splat(0);
+    var iy = u32x8::splat(0);
     cpu::lattice8(&j, &mut iy);
     var sx: u32 = 1;
     var sy = pitch;
-    var base = u32x8.splat(0);
+    var base = u32x8::splat(0);
     if (method != .direct) {
         base = ix +% (iy *% sy) -% bias;
     } else {
@@ -231,7 +231,7 @@ fn evaluate2(
         sy = kernel::Y_PRIME;
         base = bias +% (ix *% sx) +% (iy *% sy);
     }
-    var a = f32x8.splat(0.0);
+    var a = f32x8::splat(0.0);
     corner2(method, table, &base, &u, &v, &mut a);
 
     // Both fractions are in [0, 1], with +0 from exact cancellation.
@@ -244,9 +244,9 @@ fn evaluate2(
     let dy = memory::bitcast<f32x8>(y_first & one.to_bits());
     let dx = memory::bitcast<f32x8>((y_first ^ 0xFFFFFFFF) & one.to_bits());
     let offset = (y_first & (sx ^ sy)) ^ sx;
-    var b = f32x8.splat(0.0);
+    var b = f32x8::splat(0.0);
     corner2(method, table, &(base +% offset), &(u - dx), &(v - dy), &mut b);
-    var c = f32x8.splat(0.0);
+    var c = f32x8::splat(0.0);
     corner2(method, table, &(base +% sx +% sy), &(u - 1.0), &(v - 1.0), &mut c);
     *out = (a + b + c) * 100.0 + 0.0;
 }
@@ -254,7 +254,7 @@ fn evaluate2(
 /// Evaluate eight bounded simplex positions in lattice units.
 @codegen::target_feature("avx2")
 pub(pkg) fn block2(xs: &f32x8, ys: &f32x8, seed: i32, out: &mut f32x8) {
-    evaluate2(.direct, 0, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, out);
+    evaluate2(.direct, 0, &u32x8::splat(0), seed.cast_unsigned(), xs, ys, out);
 }
 
 // Sparse rows hash each corner directly. Reuse one strip of scaled x
@@ -262,7 +262,7 @@ pub(pkg) fn block2(xs: &f32x8, ys: &f32x8, seed: i32, out: &mut f32x8) {
 @codegen::target_feature("avx2")
 fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     var indices = lanes + (g.x.origin as f32); // Checked exact grid origin.
     var end: usize = 0;
@@ -270,7 +270,7 @@ fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     if (g.x.count >= 16) {
         let groups = g.x.count / 8;
         end = groups * 8;
-        var cache: f32x8[SPARSE_GROUPS] = [f32x8.splat(0.0); SPARSE_GROUPS];
+        var cache: f32x8[SPARSE_GROUPS] = [f32x8::splat(0.0); SPARSE_GROUPS];
         for (strip in 0..((groups + SPARSE_GROUPS - 1) / SPARSE_GROUPS)) {
             let start = strip * SPARSE_GROUPS;
             let count = (groups - start).min(SPARSE_GROUPS);
@@ -279,11 +279,11 @@ fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 indices += 8.0;
             }
             for (row in 0..g.y.count) {
-                let y = f32x8.splat(g.y.at(row) * scale);
+                let y = f32x8::splat(g.y.at(row) * scale);
                 let offset = row * g.x.count + start * 8;
                 var data = out[offset..offset + count * 8];
                 for (group in 0..count) {
-                    var values = f32x8.splat(0.0);
+                    var values = f32x8::splat(0.0);
                     block2(&cache[group], &y, seed, &mut values);
                     values.store(data[..], group * 8);
                     include(&mut lo, &mut hi, &values);
@@ -294,17 +294,17 @@ fn sparse_plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     if (end < g.x.count) {
         let last = (g.x.origin + (g.x.count as i64) - 1) as f32; // Checked exact global index.
         let paired = g.x.count - end > 8;
-        var first = f32x8.splat(0.0);
+        var first = f32x8::splat(0.0);
         if (paired) {
             first = (indices * g.x.step + g.x.offset) * scale;
             indices += 8.0;
             end += 8;
         }
-        let x = (indices.min(f32x8.splat(last)) * g.x.step + g.x.offset) * scale;
+        let x = (indices.min(f32x8::splat(last)) * g.x.step + g.x.offset) * scale;
         for (row in 0..g.y.count) {
-            let y = f32x8.splat(g.y.at(row) * scale);
+            let y = f32x8::splat(g.y.at(row) * scale);
             let index = row * g.x.count + end;
-            var values = f32x8.splat(0.0);
+            var values = f32x8::splat(0.0);
             if (paired) {
                 block2(&first, &y, seed, &mut values);
                 values.store(out[..], index - 8);
@@ -340,7 +340,7 @@ fn columns(cache: &mut Columns, axis: Axis, start: usize, end: usize, scale: f32
     }
     if ((end - start) % 8 != 0) {
         let last = (axis.origin + (end as i64) - 1) as f32; // Checked exact global index.
-        cache[groups] = (indices.min(f32x8.splat(last)) * axis.step + axis.offset) * scale;
+        cache[groups] = (indices.min(f32x8::splat(last)) * axis.step + axis.offset) * scale;
     }
 }
 
@@ -368,7 +368,7 @@ fn tile_side(step: f32): usize {
 @codegen::target_feature("avx2")
 fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     let side = tile_side(spacing(g.x).max(spacing(g.y)) * scale);
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     for (yy in 0..((g.y.count + side - 1) / side)) {
         let y0 = yy * side;
@@ -379,7 +379,7 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
             let width = x1 - x0;
             let groups = width / 8;
             let tail = width % 8;
-            var cache: Columns = [f32x8.splat(0.0); TILE_GROUPS];
+            var cache: Columns = [f32x8::splat(0.0); TILE_GROUPS];
             // For a narrow strip, keep x fixed and fill lanes down y.
             // columns() duplicates the last active row in a partial packet.
             let height = y1 - y0;
@@ -387,9 +387,9 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
             if (width < 8 && width * packets < height) {
                 columns(&mut cache, g.y, y0, y1, scale);
                 for (i in x0..x1) {
-                    let x = f32x8.splat(g.x.at(i) * scale);
+                    let x = f32x8::splat(g.x.at(i) * scale);
                     for (group in 0..packets) {
-                        var v = f32x8.splat(0.0);
+                        var v = f32x8::splat(0.0);
                         block2(&x, &cache[group], seed, &mut v);
                         include(&mut lo, &mut hi, &v);
                         let top = y0 + group * 8;
@@ -404,17 +404,17 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
             let q = start2(g.x.at(x1 - 1) * scale, g.y.at(y1 - 1) * scale);
             let cached = x1 - x0 >= 8 && fits(p, q);
             let bias = origin_code(p);
-            var table = u32x8.splat(0);
+            var table = u32x8::splat(0);
             if (cached) {
                 table2(p, seed, &mut table);
             }
             columns(&mut cache, g.x, x0, x1, scale);
             for (row_index in y0..y1) {
-                let y = f32x8.splat(g.y.at(row_index) * scale);
+                let y = f32x8::splat(g.y.at(row_index) * scale);
                 let offset = x0 + g.x.count * row_index;
                 var row = out[offset..offset + width];
                 for (group in 0..groups) {
-                    var values = f32x8.splat(0.0);
+                    var values = f32x8::splat(0.0);
                     if (cached) {
                         evaluate2(
                             .bytes,
@@ -433,7 +433,7 @@ fn plane(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 }
                 if (tail > 0) {
                     let x = cache[groups];
-                    var values = f32x8.splat(0.0);
+                    var values = f32x8::splat(0.0);
                     block2(&x, &y, seed, &mut values);
                     include(&mut lo, &mut hi, &values);
                     for (lane in 0..tail) {
@@ -456,8 +456,8 @@ pub(pkg) fn decoded_dot3(
     z: &f32x8,
     out: &mut f32x8
 ) {
-    let a = (*h & 4).lanes_ne(u32x8.splat(0)).select(*y, *x);
-    let b = (*h & 8).lanes_ne(u32x8.splat(0)).select(*z, *y);
+    let a = (*h & 4).lanes_ne(u32x8::splat(0)).select(*y, *x);
+    let b = (*h & 8).lanes_ne(u32x8::splat(0)).select(*z, *y);
     let signed_a = memory::bitcast<f32x8>(memory::bitcast<u32x8>(a) ^ (*h << 31));
     let signed_b = memory::bitcast<f32x8>(
         memory::bitcast<u32x8>(b) ^ ((*h & 2) << 30)
@@ -480,12 +480,12 @@ fn corner3(
     let x = *dx - shift;
     let y = *dy - shift;
     let z = *dz - shift;
-    let r = (0.6 - x * x - y * y - z * z).max(f32x8.splat(0.0));
+    let r = (0.6 - x * x - y * y - z * z).max(f32x8::splat(0.0));
     let square = r * r;
 
-    var ramp = f32x8.splat(0.0);
+    var ramp = f32x8::splat(0.0);
     if (cached) {
-        var h = u32x8.splat(0);
+        var h = u32x8::splat(0);
         nibble(table, code, &mut h);
         decoded_dot3(&h, &x, &y, &z, &mut ramp);
     } else {
@@ -509,22 +509,22 @@ fn evaluate3(
     let y = *ys;
     let z = *zs;
     let skew = (x + y + z) * kernel::SKEW3;
-    let i = hw::_mm256_floor_ps(hw::M256.from_repr(x + skew)).repr();
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(x + skew)).repr();
     let u = x + skew - i;
-    let j = hw::_mm256_floor_ps(hw::M256.from_repr(y + skew)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(y + skew)).repr();
     let v = y + skew - j;
-    let k = hw::_mm256_floor_ps(hw::M256.from_repr(z + skew)).repr();
+    let k = hw::_mm256_floor_ps(hw::M256::from_repr(z + skew)).repr();
     let w = z + skew - k;
-    var ix = u32x8.splat(0);
+    var ix = u32x8::splat(0);
     cpu::lattice8(&i, &mut ix);
-    var iy = u32x8.splat(0);
+    var iy = u32x8::splat(0);
     cpu::lattice8(&j, &mut iy);
-    var iz = u32x8.splat(0);
+    var iz = u32x8::splat(0);
     cpu::lattice8(&k, &mut iz);
     var sx: u32 = 1;
     var sy: u32 = 4;
     var sz: u32 = 16;
-    var base = u32x8.splat(0);
+    var base = u32x8::splat(0);
     if (cached) {
         base = ix +% (iy << 2) +% (iz << 4) -% bias;
     } else {
@@ -533,11 +533,11 @@ fn evaluate3(
         sz = kernel::Z_PRIME;
         base = bias +% (ix *% sx) +% (iy *% sy) +% (iz *% sz);
     }
-    let one = f32x8.splat(1.0);
-    let zero = f32x8.splat(0.0);
-    let x_prime = u32x8.splat(sx);
-    let y_prime = u32x8.splat(sy);
-    let z_prime = u32x8.splat(sz);
+    let one = f32x8::splat(1.0);
+    let zero = f32x8::splat(0.0);
+    let x_prime = u32x8::splat(sx);
+    let y_prime = u32x8::splat(sy);
+    let z_prime = u32x8::splat(sz);
     let end = base +% x_prime +% y_prime +% z_prime;
 
     // Subtracting each floor gives a fraction in [0, 1] with +0 on
@@ -555,10 +555,10 @@ fn evaluate3(
     let bx = u - first_x.select(one, zero);
     let by = v - first_y.select(one, zero);
     let bz = w - first_z.select(one, zero);
-    var a = f32x8.splat(0.0);
+    var a = f32x8::splat(0.0);
     corner3(cached, table, &base, &u, &v, &w, &mut a);
     let first = first_y.select(y_prime, x_before_z.select(x_prime, z_prime));
-    var b = f32x8.splat(0.0);
+    var b = f32x8::splat(0.0);
     corner3(cached, table, &(base +% first), &bx, &by, &bz, &mut b);
 
     // The smallest coordinate is the last to advance.
@@ -569,9 +569,9 @@ fn evaluate3(
     let cy = v - last_y.select(zero, one);
     let cz = w - last_z.select(zero, one);
     let last = last_y.select(y_prime, x_before_z.select(z_prime, x_prime));
-    var c = f32x8.splat(0.0);
+    var c = f32x8::splat(0.0);
     corner3(cached, table, &(end -% last), &cx, &cy, &cz, &mut c);
-    var d = f32x8.splat(0.0);
+    var d = f32x8::splat(0.0);
     corner3(cached, table, &end, &(u - 1.0), &(v - 1.0), &(w - 1.0), &mut d);
     *out = (a + b + c + d) * 32.0 + 0.0;
 }
@@ -579,7 +579,7 @@ fn evaluate3(
 /// Evaluate eight bounded simplex positions in lattice units.
 @codegen::target_feature("avx2")
 pub(pkg) fn block3(xs: &f32x8, ys: &f32x8, zs: &f32x8, seed: i32, out: &mut f32x8) {
-    evaluate3(false, &u32x8.splat(0), seed.cast_unsigned(), xs, ys, zs, out);
+    evaluate3(false, &u32x8::splat(0), seed.cast_unsigned(), xs, ys, zs, out);
 }
 
 @codegen::target_feature("avx2")
@@ -587,7 +587,7 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
     let side = tile_side(
         spacing(g.x).max(spacing(g.y)).max(spacing(g.z)) * scale
     );
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
 
     for (zz in 0..((g.z.count + side - 1) / side)) {
@@ -602,7 +602,7 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 let width = x1 - x0;
                 let groups = width / 8;
                 let tail = width % 8;
-                var cache: Columns = [f32x8.splat(0.0); TILE_GROUPS];
+                var cache: Columns = [f32x8::splat(0.0); TILE_GROUPS];
                 // For a narrow strip, keep x fixed and fill lanes down y.
                 // columns() duplicates the last active row in a partial packet.
                 let height = y1 - y0;
@@ -610,11 +610,11 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 if (width < 8 && width * packets < height) {
                     columns(&mut cache, g.y, y0, y1, scale);
                     for (depth in z0..z1) {
-                        let z = f32x8.splat(g.z.at(depth) * scale);
+                        let z = f32x8::splat(g.z.at(depth) * scale);
                         for (i in x0..x1) {
-                            let x = f32x8.splat(g.x.at(i) * scale);
+                            let x = f32x8::splat(g.x.at(i) * scale);
                             for (group in 0..packets) {
-                                var v = f32x8.splat(0.0);
+                                var v = f32x8::splat(0.0);
                                 block3(&x, &cache[group], &z, seed, &mut v);
                                 include(&mut lo, &mut hi, &v);
                                 let top = y0 + group * 8;
@@ -639,22 +639,22 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                 );
                 let cached = x1 - x0 >= 8 && fits(p, q);
                 let bias = origin_code(p);
-                var table = u32x8.splat(0);
+                var table = u32x8::splat(0);
                 if (cached) {
                     table3(p, seed, &mut table);
                 }
                 columns(&mut cache, g.x, x0, x1, scale);
                 for (depth in z0..z1) {
                     let zs = g.z.at(depth) * scale;
-                    let z = f32x8.splat(zs);
+                    let z = f32x8::splat(zs);
                     for (row_index in y0..y1) {
                         let ys = g.y.at(row_index) * scale;
-                        let y = f32x8.splat(ys);
+                        let y = f32x8::splat(ys);
                         let offset = x0 + g.x.count * (row_index + g.y.count * depth);
                         var row = out[offset..offset + width];
                         for (group in 0..groups) {
                             let x = cache[group];
-                            var values = f32x8.splat(0.0);
+                            var values = f32x8::splat(0.0);
                             if (cached) {
                                 evaluate3(true, &table, bias, &x, &y, &z, &mut values);
                             } else {
@@ -665,7 +665,7 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
                         }
                         if (tail > 0) {
                             let x = cache[groups];
-                            var values = f32x8.splat(0.0);
+                            var values = f32x8::splat(0.0);
                             block3(&x, &y, &z, seed, &mut values);
                             include(&mut lo, &mut hi, &values);
                             for (lane in 0..tail) {
@@ -681,7 +681,7 @@ fn volume(out: SliceMut<f32>, g: Grid3, scale: f32, seed: i32): Range {
 }
 
 /// Bounds of all complete groups, excluding any scalar tail.
-pub(pkg) struct Bounds impl Copy {
+pub(pkg) struct Bounds: Copy {
     /// Minimum and maximum unscaled x coordinates.
     pub x: Range;
     /// Minimum and maximum unscaled y coordinates.
@@ -702,8 +702,8 @@ pub(pkg) fn scan<const D: usize>(
     limit: f32,
     checked: &mut usize
 ): Bounds? {
-    let bound = f32x8.splat(limit);
-    var lx = f32x8.splat(3.4028234e38);
+    let bound = f32x8::splat(limit);
+    var lx = f32x8::splat(3.4028234e38);
     var hx = -lx;
     var ly = lx;
     var hy = hx;
@@ -711,12 +711,12 @@ pub(pkg) fn scan<const D: usize>(
     var hz = hx;
     let groups = xs.len() / 8;
     for (group in 0..groups) {
-        let x = f32x8.load(xs, group * 8);
-        let y = f32x8.load(ys, group * 8);
+        let x = f32x8::load(xs, group * 8);
+        let y = f32x8::load(ys, group * 8);
         let z: f32x8 = if (D == 3) {
-            f32x8.load(zs, group * 8)
+            f32x8::load(zs, group * 8)
         } else {
-            f32x8.splat(0.0)
+            f32x8::splat(0.0)
         };
         if (!(x.abs().lanes_le(bound) & y.abs().lanes_le(bound) & z.abs().lanes_le(bound)).all()) {
             *checked = group * 8;
@@ -768,10 +768,10 @@ fn position_table2(
     }
     // Pack eight consecutive indices at a time. Unused keys stay zero
     // and cannot be addressed by a validated input.
-    var bits = u32x8.splat(0);
+    var bits = u32x8::splat(0);
     for (group in 0..(codes.len() / 8)) {
-        var h = u32x8.splat(0);
-        cpu::mix8(&u32x8.load(&codes, group * 8), &mut h);
+        var h = u32x8::splat(0);
+        cpu::mix8(&u32x8::load(&codes, group * 8), &mut h);
         bits = (bits >> 4) | ((h & 7) << 28);
     }
     *table = bits;
@@ -788,20 +788,20 @@ pub(pkg) fn positions2(
     scale: f32,
     seed: i32
 ): Range {
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     let groups: usize = if (out.len() >= 8) { (out.len() + 7) / 8 } else { 0 };
     var bias: u32 = 0;
-    var table = u32x8.splat(0);
+    var table = u32x8::splat(0);
     var pitch: u32 = 0;
     if let rectangle = bounds {
         pitch = position_table2(&rectangle, scale, seed, &mut bias, &mut table);
     }
     for (group in 0..groups) {
         let index = (group * 8).min(out.len() - 8);
-        let x = f32x8.load(xs, index) * scale;
-        let y = f32x8.load(ys, index) * scale;
-        var values = f32x8.splat(0.0);
+        let x = f32x8::load(xs, index) * scale;
+        let y = f32x8::load(ys, index) * scale;
+        var values = f32x8::splat(0.0);
         // Scanned bounds cover only disjoint full groups. Hash an overlapping tail directly.
         if (pitch > 0 && group < out.len() / 8) {
             evaluate2(.nibbles, pitch, &table, bias, &x, &y, &mut values);
@@ -830,15 +830,15 @@ pub(pkg) fn positions3(
     scale: f32,
     seed: i32
 ): Range {
-    var lo = f32x8.splat(3.4028234e38);
+    var lo = f32x8::splat(3.4028234e38);
     var hi = -lo;
     let groups: usize = if (out.len() >= 8) { (out.len() + 7) / 8 } else { 0 };
     for (group in 0..groups) {
         let index = (group * 8).min(out.len() - 8);
-        let x = f32x8.load(xs, index) * scale;
-        let y = f32x8.load(ys, index) * scale;
-        let z = f32x8.load(zs, index) * scale;
-        var values = f32x8.splat(0.0);
+        let x = f32x8::load(xs, index) * scale;
+        let y = f32x8::load(ys, index) * scale;
+        let z = f32x8::load(zs, index) * scale;
+        var values = f32x8::splat(0.0);
         block3(&x, &y, &z, seed, &mut values);
         values.store(out[..], index);
         include(&mut lo, &mut hi, &values);
@@ -861,9 +861,9 @@ pub(pkg) fn positions3(
 fn square_table(p: Cell, seed: i32, table: &mut u32x8) {
     let x: u32x8 = [0, 1, 2, 3, 4, 5, 6, 7];
     var base = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME) +% (p.y.cast_unsigned() *% kernel::Y_PRIME);
-    var bits = u32x8.splat(0);
+    var bits = u32x8::splat(0);
     for (_i in 0..8) {
-        var h = u32x8.splat(0);
+        var h = u32x8::splat(0);
         cpu::mix8(&base, &mut h);
         bits = (bits >> 4) | ((h & 7) << 28);
         base = base +% kernel::Y_PRIME;
@@ -894,11 +894,11 @@ fn accumulate<
     table: &u32x8
 ) {
     for (i in 0..strip.len()) {
-        var x: f32x8[3] = [f32x8.splat(0.0); 3];
+        var x: f32x8[3] = [f32x8::splat(0.0); 3];
         for (axis in 0..D) {
             x[axis] = (strip[i][axis] * p.frequency + 0.0) * p.scale + 0.0;
         }
-        var value = f32x8.splat(0.0);
+        var value = f32x8::splat(0.0);
         if (D == 2) {
             if (SIDE == 4) {
                 evaluate2(.bytes, 4, table, bias, &x[0], &x[1], &mut value);
@@ -939,7 +939,7 @@ pub(pkg) fn layers<const D: usize>(
     sum: SliceMut<f32x8>
 ) {
     let f = path.root.fractal;
-    let high = f32x8.splat(3.4028234e38);
+    let high = f32x8::splat(3.4028234e38);
     var lower: f32[3] = [0.0; 3];
     var upper: f32[3] = [0.0; 3];
     for (axis in 0..D) {
@@ -959,7 +959,7 @@ pub(pkg) fn layers<const D: usize>(
         seed: seed
     };
     for (_octave in 0..f.octaves) {
-        var table = u32x8.splat(0);
+        var table = u32x8::splat(0);
         // Positive scales and skew make the endpoint cells monotone.
         // Skewed lattice indices have magnitude below 2^24, so their
         // differences fit i32. Allow one upper neighbor on every axis.

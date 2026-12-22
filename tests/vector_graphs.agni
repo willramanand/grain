@@ -38,7 +38,7 @@ fn wide(): g::Noise {
 fn check_plan(info: g::Description, options: g::Options, large: bool) {
     var backend = options.backend;
     if (backend == .auto) {
-        backend = if (g::Backend.avx2.available()) { .avx2 } else { .portable4 };
+        backend = if (g::Backend::avx2.available()) { .avx2 } else { .portable4 };
     }
     assert(info.kind == .schedule && info.backend == backend);
     assert(info.profile == options.profile && info.workspace_bytes == 0);
@@ -146,8 +146,8 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
         z[i] = ((i * 19 % 23) as f32) * 0.875 - 7.875;
     }
     x[1] = -0.0;
-    y[1] = f32.from_bits(1);
-    z[1] = -f32.from_bits(1);
+    y[1] = f32::from_bits(1);
+    z[1] = -f32::from_bits(1);
     x[8] = limit;
     y[9] = -limit;
     z[17] = limit;
@@ -169,8 +169,8 @@ fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
         let center: f32 = if (lane < 4) { 0.25 } else { -0.25 };
         x[49 + lane] = center;
         y[49 + lane] = match lane % 4 {
-            0 => f32.from_bits(center.to_bits() - 1),
-            1 => f32.from_bits(center.to_bits() + 1),
+            0 => f32::from_bits(center.to_bits() - 1),
+            1 => f32::from_bits(center.to_bits() + 1),
             _ => center,
         };
     }
@@ -274,11 +274,11 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
     // Check the first and last vectors, the vector-to-tail boundary and
     // the scalar tail. A later failing x cannot hide an earlier invalid y.
     let starts: usize[4] = [0, FULL - 2, FULL - 1, POINTS - 2];
-    let beyond = f32.from_bits(plane.describe().input_limit.to_bits() + 1);
+    let beyond = f32::from_bits(plane.describe().input_limit.to_bits() + 1);
     let invalid: f32[4] = [
-        f32.from_bits(0x7fc00000),
+        f32::from_bits(0x7fc00000),
         -beyond,
-        f32.from_bits(0xff800000),
+        f32::from_bits(0xff800000),
         beyond
     ];
     var pixels: f32[POINTS] = [GUARD; POINTS];
@@ -314,8 +314,8 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
 fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
     let plane = try noise.prepare2(options);
     let volume = try noise.prepare3(options);
-    let bad = f32.from_bits(0x7fc00000);
-    let beyond = f32.from_bits(plane.describe().input_limit.to_bits() + 1);
+    let bad = f32::from_bits(0x7fc00000);
+    let beyond = f32::from_bits(plane.describe().input_limit.to_bits() + 1);
     for (i in 0..MAX_WIDTH) {
         var x: f32[MAX_WIDTH] = [0.5; MAX_WIDTH];
         var y: f32[MAX_WIDTH] = [0.25; MAX_WIDTH];
@@ -339,7 +339,7 @@ fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
         // The first invalid point determines the axis, even when a later
         // lane in the same block has a failing earlier component.
         if (i + 1 < MAX_WIDTH) {
-            x[i + 1] = f32.from_bits(0x7f800000);
+            x[i + 1] = f32::from_bits(0x7f800000);
         }
         y[i] = -beyond;
         match plane.fill_positions(&mut out, &x, &y, 0) {
@@ -398,7 +398,7 @@ fn checks(): void fails g::Error {
     try exercise({ backend: .portable4 });
     try exercise({ backend: .auto });
     try exercise({ backend: .auto, profile: .fast });
-    if (g::Backend.avx2.available()) {
+    if (g::Backend::avx2.available()) {
         try exercise({ backend: .avx2 });
     } else {
         let graph = mixed();

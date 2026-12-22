@@ -16,7 +16,7 @@ pub(pkg) const INPUTS: usize = 5;
 pub(pkg) const CAPACITY: usize = 261;
 
 /// One operation with physical registers and prepared scalar parameters.
-pub(pkg) struct Instruction impl Copy {
+pub(pkg) struct Instruction: Copy {
     /// Vector result component used by lookup or warp.
     pub(pkg) component: usize = 0;
     /// Operation to evaluate.
@@ -37,7 +37,7 @@ pub(pkg) struct Instruction impl Copy {
 
 /// A fused evaluation of a generator or a fixed sequence of layers.
 /// The original instructions remain authoritative for validation and scalar evaluation.
-pub(pkg) struct Pipeline impl Copy {
+pub(pkg) struct Pipeline: Copy {
     /// False for general graphs.
     pub(pkg) enabled: bool = false;
     /// Outermost operation with its original parameters.
@@ -188,7 +188,7 @@ pub(pkg) struct Program {
 /// Empty storage for revision-one schedules.
 pub(pkg) fn empty(): Program {
     return {
-        code: ArrayList<Instruction>.new(),
+        code: ArrayList<Instruction>::new(),
         output: ZERO,
         slots: 0,
         work: 0,
@@ -1064,9 +1064,9 @@ fn validate(nodes: Slice<Node>): void fails Error {
 // are read before releasing the final reference to a physical register.
 fn allocate(program: &mut Program): bool {
     let count = INPUTS + program.code.len();
-    var last = ArrayList<usize>.with_capacity(count);
+    var last = ArrayList<usize>::with_capacity(count);
     last.resize(count, 0);
-    var slot = ArrayList<usize>.with_capacity(count);
+    var slot = ArrayList<usize>::with_capacity(count);
     slot.resize(count, 0);
     for (i in 0..INPUTS) {
         slot[i] = i;
@@ -1120,9 +1120,9 @@ fn allocate(program: &mut Program): bool {
 pub(pkg) fn prepare(nodes: Slice<Node>, dim: usize): Program fails Error {
     try validate(nodes);
     var builder = Builder {
-        vectors: ArrayList<SavedVector>.new(),
-        cache: ArrayList<Entry>.new(),
-        code: ArrayList<Instruction>.new()
+        vectors: ArrayList<SavedVector>::new(),
+        cache: ArrayList<Entry>::new(),
+        code: ArrayList<Instruction>::new()
     };
     var ctx = Context { axes: [ZERO; 4], dim: dim, seed: 0 };
     for (i in 0..dim) {

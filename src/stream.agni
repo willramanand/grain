@@ -86,7 +86,7 @@ fn fractal<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) 
     let f = p.root.fractal;
     var frequency = if (leaf) { p.scale } else { 1.0 };
     var amp: f32 = 1.0;
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var sum = zero;
     var point: Point = [zero; 4];
     var value = zero;
@@ -119,7 +119,7 @@ fn warp<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
         _ => false,
     };
     var moved = *x;
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var point: Point = [zero; 4];
     var delta: Point = [zero; 4];
     for (i in 0..f.octaves) {
@@ -148,11 +148,11 @@ fn warp<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
 fn warp_by<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
     let n = p.root;
     let axes: f32[4] = [n.p, n.q, n.r, n.s];
-    var point: Point = [f32x8.splat(0.0); 4];
-    var amount = f32x8.splat(0.0);
+    var point: Point = [f32x8::splat(0.0); 4];
+    var amount = f32x8::splat(0.0);
     amplitude<D>(p, x, seed, &mut amount);
     scaled<D>(x, p.warp_scale, &mut point);
-    var delta: Point = [f32x8.splat(0.0); 4];
+    var delta: Point = [f32x8::splat(0.0); 4];
     support::vector8(&point, D, seed, p.basis, &mut delta);
     for (i in 0..D) {
         let scale = amount * axes[i] + 0.0;
@@ -164,8 +164,8 @@ fn warp_by<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) 
 
 @codegen::target_feature("avx2")
 fn amplitude<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
-    var point: Point = [f32x8.splat(0.0); 4];
-    var amount = f32x8.splat(p.amplitude_parameter);
+    var point: Point = [f32x8::splat(0.0); 4];
+    var amount = f32x8::splat(p.amplitude_parameter);
     if (p.amplitude != .constant) {
         scaled<D>(x, p.amplitude_parameter, &mut point);
         noise<D>(p.amplitude, &point, seed, &mut amount);
@@ -186,7 +186,7 @@ fn cells<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
         args: [n.p, n.q, n.r, n.s],
         integer: n.integer
     };
-    var point: Point = [f32x8.splat(0.0); 4];
+    var point: Point = [f32x8::splat(0.0); 4];
     var sites = point;
     let lookup = match n.op {
         .cellular_lookup => true,
@@ -202,7 +202,7 @@ fn cells<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
 
 @codegen::target_feature("avx2")
 fn lookup_site<const D: usize>(p: &Pipeline, sites: &Point, seed: i32, out: &mut f32x8) {
-    var point: Point = [f32x8.splat(0.0); 4];
+    var point: Point = [f32x8::splat(0.0); 4];
     for (i in 0..D) {
         point[i] = (sites[i] * p.root.p + 0.0) * p.scale + 0.0;
     }
@@ -226,8 +226,8 @@ pub(pkg) fn dense_cells<
     let lookup = n.op == .cellular_lookup;
     let scale = if (lookup) { p.warp_scale } else { p.scale };
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
-    let zero = f32x8.splat(0.0);
-    var low = f32x8.splat(3.4028234e38);
+    let zero = f32x8::splat(0.0);
+    var low = f32x8::splat(3.4028234e38);
     var high = -low;
     let width = g.x.count;
     var col: usize = 0;
@@ -237,8 +237,8 @@ pub(pkg) fn dense_cells<
         col = col.min(width - 8);
         let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
         let x0 = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
-        let cell = hw::_mm256_floor_ps(hw::M256.from_repr(x0)).repr();
-        var column = u32x8.splat(0);
+        let cell = hw::_mm256_floor_ps(hw::M256::from_repr(x0)).repr();
+        var column = u32x8::splat(0);
         cpu::lattice8(&cell, &mut column);
         let xcode = seed.cast_unsigned() +% column *% kernel::X_PRIME;
         var pos: Point = [x0, zero, zero, zero];
@@ -250,7 +250,7 @@ pub(pkg) fn dense_cells<
                 let scaled = g.z.at(k) * scale + 0.0;
                 let iz = scaled.floor() as i32; // Checked integral lattice coordinate.
                 code = code +% (iz.cast_unsigned() *% kernel::Z_PRIME);
-                pos[2] = f32x8.splat(scaled);
+                pos[2] = f32x8::splat(scaled);
             }
             var previous: f32 = 0.0;
             for (j in 0..g.y.count) {
@@ -262,7 +262,7 @@ pub(pkg) fn dense_cells<
                     search::populate8<D>(&base, n.q, cache[..]);
                     previous = current;
                 }
-                pos[1] = f32x8.splat(scaled);
+                pos[1] = f32x8::splat(scaled);
                 var sites: Point = [zero; 4];
                 var out = zero;
                 search::cached8<D>(op, &pos, seed, &mut sites, &mut out, cache[..]);
@@ -272,12 +272,12 @@ pub(pkg) fn dense_cells<
                 out += 0.0;
                 out.store(data[..], (k * g.y.count + j) * width + col);
                 low = hw::_mm256_min_ps(
-                    hw::M256.from_repr(low),
-                    hw::M256.from_repr(out)
+                    hw::M256::from_repr(low),
+                    hw::M256::from_repr(out)
                 ).repr();
                 high = hw::_mm256_max_ps(
-                    hw::M256.from_repr(high),
-                    hw::M256.from_repr(out)
+                    hw::M256::from_repr(high),
+                    hw::M256::from_repr(out)
                 ).repr();
             }
         }
@@ -309,7 +309,7 @@ pub(pkg) fn dense_cells<
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut f32x8) {
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     let n = p.root;
     match n.op {
         .gradient => {
@@ -386,7 +386,7 @@ pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut 
                     );
                 },
                 .sine => {
-                    var product = f32x8.splat(1.0);
+                    var product = f32x8::splat(1.0);
                     for (i in 0..D) {
                         var factor = zero;
                         rounded::sine(&point[i], &mut factor);
@@ -420,8 +420,8 @@ pub(pkg) fn dense_grid<
     width: usize
 ): Range {
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
-    let zero = f32x8.splat(0.0);
-    var low = f32x8.splat(3.4028234e38);
+    let zero = f32x8::splat(0.0);
+    var low = f32x8::splat(3.4028234e38);
     var high = -low;
     let height = g.y.count;
     let depth: usize = if (D >= 3) { g.z.count } else { 1 };
@@ -439,11 +439,11 @@ pub(pkg) fn dense_grid<
         col = col.min(width - 8);
         let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
         let x: f32x8 = if (TILE == 1) {
-            f32x8.load(xs, col)
+            f32x8::load(xs, col)
         } else {
             (lanes + start) * g.x.step + g.x.offset
         };
-        let y: f32x8 = if (TILE == 1) { f32x8.load(ys, col) } else { zero };
+        let y: f32x8 = if (TILE == 1) { f32x8::load(ys, col) } else { zero };
         var offset: usize = 0;
         while (offset < rows) {
             let n = (rows - offset).min(input.len());
@@ -452,15 +452,15 @@ pub(pkg) fn dense_grid<
                 input[j][0] = x;
                 if (TILE == 1) {
                     input[j][1] = y;
-                    input[j][2] = f32x8.splat(zs[row]);
-                    input[j][3] = f32x8.splat(ws[row]);
+                    input[j][2] = f32x8::splat(zs[row]);
+                    input[j][3] = f32x8::splat(ws[row]);
                 } else {
-                    input[j][1] = f32x8.splat(g.y.at(row % height));
+                    input[j][1] = f32x8::splat(g.y.at(row % height));
                     if (D >= 3) {
-                        input[j][2] = f32x8.splat(g.z.at(row / height % depth));
+                        input[j][2] = f32x8::splat(g.z.at(row / height % depth));
                     }
                     if (D == 4) {
-                        input[j][3] = f32x8.splat(g.w.at(row / height / depth));
+                        input[j][3] = f32x8::splat(g.w.at(row / height / depth));
                     }
                 }
                 moved[j] = input[j];
@@ -470,7 +470,7 @@ pub(pkg) fn dense_grid<
             var point: Point = [zero; 4];
             var delta: Point = [zero; 4];
             for (i in 0..f.octaves) {
-                var last = u32x8.splat(0);
+                var last = u32x8::splat(0);
                 for (j in 0..n) {
                     if (progressive) {
                         scaled<D>(&moved[j], frequency, &mut point);
@@ -506,12 +506,12 @@ pub(pkg) fn dense_grid<
                 value += 0.0;
                 value.store(data[..], (offset + j) * width + col);
                 low = hw::_mm256_min_ps(
-                    hw::M256.from_repr(low),
-                    hw::M256.from_repr(value)
+                    hw::M256::from_repr(low),
+                    hw::M256::from_repr(value)
                 ).repr();
                 high = hw::_mm256_max_ps(
-                    hw::M256.from_repr(high),
-                    hw::M256.from_repr(value)
+                    hw::M256::from_repr(high),
+                    hw::M256::from_repr(value)
                 ).repr();
             }
             offset += n;
@@ -544,7 +544,7 @@ fn warp_basis<
     var frequency: f32 = 1.0;
     var amp = p.root.p / p.divisor;
     let progressive = p.root.op == .progressive;
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var point: Point = [zero; 4];
     var delta: Point = [zero; 4];
     if (p.root.op == .warp_by) {
@@ -586,7 +586,7 @@ pub(pkg) fn warp_strip<
     const D: usize,
     const GROUPS: usize
 >(p: &Pipeline, input: Slice<Point>, seed: i32, out: SliceMut<f32x8>) {
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     var moved: Point[GROUPS] = [[zero; 4]; GROUPS];
     for (i in 0..input.len()) {
         moved[i] = input[i];
@@ -631,8 +631,8 @@ const PRIMES: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D
 
 @codegen::target_feature("avx2")
 fn project_xy(local: &Point, code: &u32x8, table: &mut Projection[16]) {
-    let one = u32x8.splat(0x3f800000);
-    let zero = u32x8.splat(0);
+    let one = u32x8::splat(0x3f800000);
+    let zero = u32x8::splat(0);
     for (i in 0..16) {
         var key = *code;
         for (j in 0..4) {
@@ -648,18 +648,18 @@ fn project_xy(local: &Point, code: &u32x8, table: &mut Projection[16]) {
         let index = h >> 30;
         let gx = memory::bitcast<f32x8>(index.lanes_eq(zero).select(zero, a));
         let gy = memory::bitcast<f32x8>(
-            index.lanes_eq(u32x8.splat(1)).select(
+            index.lanes_eq(u32x8::splat(1)).select(
                 zero,
                 index.lanes_eq(zero).select(a, b)
             )
         );
         table[i][1] = memory::bitcast<f32x8>(
             index.lanes_eq(
-                u32x8.splat(2)
-            ).select(zero, index.lanes_lt(u32x8.splat(2)).select(b, c))
+                u32x8::splat(2)
+            ).select(zero, index.lanes_lt(u32x8::splat(2)).select(b, c))
         );
         table[i][2] = memory::bitcast<f32x8>(
-            index.lanes_eq(u32x8.splat(3)).select(zero, c)
+            index.lanes_eq(u32x8::splat(3)).select(zero, c)
         );
         let dx = if ((i & 1) == 0) { local[0] } else { local[0] - 1.0 };
         let dy = if ((i & 2) == 0) { local[1] } else { local[1] - 1.0 };
@@ -676,13 +676,13 @@ fn project(
     table: &mut Projection[16],
     out: &mut f32x8
 ) {
-    let zero = f32x8.splat(0.0);
-    var code = u32x8.splat(seed.cast_unsigned());
+    let zero = f32x8::splat(0.0);
+    var code = u32x8::splat(seed.cast_unsigned());
     var local: Point = [zero; 4];
     var fade = local;
     for (i in 0..4) {
-        let floor = hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr();
-        var idx = u32x8.splat(0);
+        let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
+        var idx = u32x8::splat(0);
         cpu::lattice8(&floor, &mut idx);
         code = code +% idx *% PRIMES[i];
         let t = pos[i] - floor;
@@ -726,10 +726,10 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
     zs: Slice<f32>,
     ws: Slice<f32>
 ): Range {
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     let lanes: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     let rows = data.len() / width;
-    var low = f32x8.splat(3.4028234e38);
+    var low = f32x8::splat(3.4028234e38);
     var high = -low;
     var table: Projection[16] = [[zero; 3]; 16];
     let depth = if (TILE == 1) { rows } else { g.z.count * g.w.count };
@@ -742,8 +742,8 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
         var x = zero;
         var y = zero;
         if (TILE == 1) {
-            x = f32x8.load(xs, col);
-            y = f32x8.load(ys, col);
+            x = f32x8::load(xs, col);
+            y = f32x8::load(ys, col);
         } else {
             let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
             x = (lanes + start) * g.x.step + g.x.offset;
@@ -756,12 +756,12 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
                 input[j][0] = x;
                 if (TILE == 1) {
                     input[j][1] = y;
-                    input[j][2] = f32x8.splat(zs[row]);
-                    input[j][3] = f32x8.splat(ws[row]);
+                    input[j][2] = f32x8::splat(zs[row]);
+                    input[j][3] = f32x8::splat(ws[row]);
                 } else {
-                    input[j][1] = f32x8.splat(g.y.at(row / depth));
-                    input[j][2] = f32x8.splat(g.z.at(row % g.z.count));
-                    input[j][3] = f32x8.splat(g.w.at(row / g.z.count % g.w.count));
+                    input[j][1] = f32x8::splat(g.y.at(row / depth));
+                    input[j][2] = f32x8::splat(g.z.at(row % g.z.count));
+                    input[j][3] = f32x8::splat(g.w.at(row / g.z.count % g.w.count));
                 }
             }
             let f = p.root.fractal;
@@ -769,7 +769,7 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
             var amp: f32 = 1.0;
             var sum: f32x8[32] = [zero; 32];
             for (i in 0..f.octaves) {
-                var last = u32x8.splat(0);
+                var last = u32x8::splat(0);
                 for (j in 0..n) {
                     scaled<4>(&input[j], frequency, &mut point);
                     var value = zero;
@@ -795,12 +795,12 @@ pub(pkg) fn perlin_rows<const TILE: usize>(
                 let r = if (TILE == 1) { a } else { a / depth + g.y.count * (a % depth) };
                 v.store(data[..], r * width + col);
                 low = hw::_mm256_min_ps(
-                    hw::M256.from_repr(low),
-                    hw::M256.from_repr(v)
+                    hw::M256::from_repr(low),
+                    hw::M256::from_repr(v)
                 ).repr();
                 high = hw::_mm256_max_ps(
-                    hw::M256.from_repr(high),
-                    hw::M256.from_repr(v)
+                    hw::M256::from_repr(high),
+                    hw::M256::from_repr(v)
                 ).repr();
             }
             offset += n;
@@ -853,20 +853,20 @@ fn column_tail<
     let height = g.y.count;
     let depth: usize = if (D >= 3) { g.z.count } else { 1 };
     let rows = data.len() / width;
-    let zero = f32x8.splat(0.0);
+    let zero = f32x8::splat(0.0);
     for (x in columns..width) {
         var point: Point = [zero; 4];
         if (TILE == 1) {
-            point[0] = f32x8.splat(xs[x]);
-            point[1] = f32x8.splat(ys[x]);
+            point[0] = f32x8::splat(xs[x]);
+            point[1] = f32x8::splat(ys[x]);
         } else {
-            point[0] = f32x8.splat(g.x.at(x));
+            point[0] = f32x8::splat(g.x.at(x));
         }
         for (packet in 0..((rows + 7) / 8)) {
             let first = (packet * 8).min(rows - 8);
             if (TILE == 1) {
-                point[2] = f32x8.load(zs, first);
-                point[3] = f32x8.load(ws, first);
+                point[2] = f32x8::load(zs, first);
+                point[3] = f32x8::load(ws, first);
             } else {
                 for (lane in 0..8) {
                     let row = first + lane;
@@ -890,12 +890,12 @@ fn column_tail<
                 data[(first + lane) * width + x] = v[lane];
             }
             *low = hw::_mm256_min_ps(
-                hw::M256.from_repr(*low),
-                hw::M256.from_repr(v)
+                hw::M256::from_repr(*low),
+                hw::M256::from_repr(v)
             ).repr();
             *high = hw::_mm256_max_ps(
-                hw::M256.from_repr(*high),
-                hw::M256.from_repr(v)
+                hw::M256::from_repr(*high),
+                hw::M256::from_repr(v)
             ).repr();
         }
     }

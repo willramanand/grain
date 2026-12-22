@@ -79,8 +79,8 @@ fn rounded() fails g::Error {
         1.5707964,
         1.0e-12,
         -1.0e-12,
-        f32.from_bits(1),
-        f32.from_bits(0x007fffff)
+        f32::from_bits(1),
+        f32::from_bits(0x007fffff)
     ];
     for (_batch in 0..32) {
         for (i in 0..x.len()) {
@@ -133,12 +133,12 @@ fn gradient_packets(graph: &g::Noise, seed: i32) fails g::Error {
         w[i] = 1.0 + ((i * 7 % 8) as f32) * 0.125;
     }
     y[0] = -0.0;
-    y[1] = f32.from_bits(0x80000001); // A negative subnormal can round to zero after scaling.
-    w[7] = f32.from_bits(0x3fffffff);
+    y[1] = f32::from_bits(0x80000001); // A negative subnormal can round to zero after scaling.
+    w[7] = f32::from_bits(0x3fffffff);
     w[15] = 2.0;
     // Cross a negative cell boundary by one ulp. A tail can overlap
     // this packet and bring in additional cells on all four axes.
-    z[16] = f32.from_bits(0xc0000001);
+    z[16] = f32::from_bits(0xc0000001);
     for (i in 24..x.len()) {
         let step = (i - 23) as f32;
         x[i] -= step;
@@ -238,7 +238,7 @@ fn perlin_positions(graph: &g::Noise) fails g::Error {
     }
     for (shape in 0..3) {
         x[0] = if (shape == 1) { 4.125 } else { -0.0 };
-        y[0] = if (shape == 2) { 3.125 } else { f32.from_bits(1) };
+        y[0] = if (shape == 2) { 3.125 } else { f32::from_bits(1) };
         for (n in 255..264) {
             var actual: f32[265] = [91.0; 265];
             for (seed in seeds) {
@@ -265,9 +265,9 @@ fn perlin_positions(graph: &g::Noise) fails g::Error {
         }
     }
     y[0] = 0.0;
-    y[262] = f32.from_bits(0x7fc00001);
+    y[262] = f32::from_bits(0x7fc00001);
     reject_position(&fast, x[..], y[..], 1);
-    x[257] = f32.from_bits(0xff800000);
+    x[257] = f32::from_bits(0xff800000);
     reject_position(&fast, x[..], y[..], 0);
     return ok();
 }
@@ -294,7 +294,7 @@ fn perlin_volume(graph: &g::Noise) fails g::Error {
     }
     for (shape in 0..4) {
         x[0] = if (shape == 1) { 4.0 } else { -0.0 };
-        y[0] = if (shape == 2) { 4.0 } else { f32.from_bits(1) };
+        y[0] = if (shape == 2) { 4.0 } else { f32::from_bits(1) };
         z[0] = if (shape == 3) { 4.0 } else { 0.0 };
         for (n in 1023..1032) {
             var actual: f32[1033] = [91.0; 1033];
@@ -325,7 +325,7 @@ fn perlin_volume(graph: &g::Noise) fails g::Error {
     }
     z[0] = -0.0;
     var guard: f32[1031] = [91.0; 1031];
-    z[1030] = f32.from_bits(0xff800001);
+    z[1030] = f32::from_bits(0xff800001);
     match fast.fill_positions(guard[..], x[..], y[..], z[..], -1) {
         err(.domain_out_of_range { axis }) => {
             assert(axis == 2);
@@ -334,7 +334,7 @@ fn perlin_volume(graph: &g::Noise) fails g::Error {
             assert(false);
         },
     }
-    y[1023] = f32.from_bits(0x7f800000);
+    y[1023] = f32::from_bits(0x7f800000);
     match fast.fill_positions(guard[..], x[..], y[..], z[..], -1) {
         err(.domain_out_of_range { axis }) => {
             assert(axis == 1);
@@ -355,8 +355,8 @@ fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
     let field = try graph.prepare2(options);
     let scalar = try graph.prepare2({ backend: .scalar });
     let seed: i32 = 2147483645;
-    let invalid = f32.from_bits(0x7fc00000);
-    let beyond = f32.from_bits(field.describe().input_limit.to_bits() + 1);
+    let invalid = f32::from_bits(0x7fc00000);
+    let beyond = f32::from_bits(field.describe().input_limit.to_bits() + 1);
     var x: f32[21] = [invalid; 21];
     var y: f32[22] = [invalid; 22];
     var expected: f32[19] = [0.0; 19];
@@ -367,7 +367,7 @@ fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
             y[i + 2] = ((i * 37 % 83) as f32) * 1.375 - 32.25;
         }
         x[1] = -0.0;
-        y[2] = f32.from_bits(1);
+        y[2] = f32::from_bits(1);
         let span = try field.fill_positions(
             actual[1..n + 1],
             x[1..n + 1],
@@ -448,7 +448,7 @@ fn magnitude_bounds() fails g::Error {
     var w: f32[17] = [0.0; 17];
     let invalid: u32[5] = [0x7f800000, 0xff800000, 0x7fc00001, 0xffc00001, 0xff800001];
     for (bits in invalid) {
-        z[8] = f32.from_bits(*bits);
+        z[8] = f32::from_bits(*bits);
         w[7] = z[8];
         match three.fill_positions(values[1..18], x[..], y[..], z[..], -1) {
             err(.domain_out_of_range { axis }) => {
@@ -474,8 +474,8 @@ fn magnitude_bounds() fails g::Error {
             },
         }
     }
-    x[16] = f32.from_bits(0x7fffffff);
-    y[7] = -f32.from_bits(four.describe().input_limit.to_bits() + 1);
+    x[16] = f32::from_bits(0x7fffffff);
+    y[7] = -f32::from_bits(four.describe().input_limit.to_bits() + 1);
     match four.fill_positions(
         values[1..18],
         x[..],
@@ -530,7 +530,7 @@ fn dense(field: &g::Noise) fails g::Error {
 // Odd rows exercise carries and overlapping position tails, including
 // negative coordinates and seed wrap.
 fn layer_strips(graph: &g::Noise) fails g::Error {
-    let backend: g::Backend = if (g::Backend.avx2.available()) { .avx2 } else { .auto };
+    let backend: g::Backend = if (g::Backend::avx2.available()) { .avx2 } else { .auto };
     let plane = try graph.prepare2({ backend: backend });
     let scalar2 = try graph.prepare2({ backend: .scalar });
     let volume = try graph.prepare3({ backend: backend });
@@ -674,7 +674,7 @@ fn checks() fails g::Error {
     try perlin_volume(&g::ridged(1.0, { octaves: 4, lacunarity: 1.875, gain: 0.625 }));
     try perlin_positions(&g::fbm(1.0, { octaves: 4, gain: 0.625, lacunarity: 1.875 }));
     try perlin_positions(&g::ridged(1.0, { octaves: 3, normalized: false }));
-    if (g::Backend.avx2.available()) {
+    if (g::Backend::avx2.available()) {
         try dense(&g::value(1.7));
         let source = g::simplex(5.125);
         let vector = g::vector(2.75, .gradient);
