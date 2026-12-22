@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work"
 AGNI = WORK / "pin/bin/agni.exe"
-DIGEST = "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63"
+DIGEST = "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
 PIN = WORK / "pin/share/agni/stdlib"
 TILE = "12f1f582eb689d4b897b121e5ba768a2b48826de6bd296348f0585dd96b9a829"
 
@@ -77,7 +77,7 @@ def main():
     parser.add_argument("--oracle", action="store_true", help="also run full AVX2 host matrix using NumPy")
     parser.add_argument("--native", action="store_true", help="also build and test the C ABI with CMake and C11")
     args = parser.parse_args()
-    if sha(AGNI) != DIGEST or stdlib_digest() != "eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9":
+    if sha(AGNI) != DIGEST or stdlib_digest() != "390e36c6d1283044c046a49a4901fee48db29b2cac97306f24c615dc1e3ba97f":
         raise RuntimeError("Unexpected compiler or standard library. See tools/pin.ps1")
     print(run(AGNI, "--version"), stdlib_digest())
     json.loads(run(AGNI, "capabilities", "--format", "json"))

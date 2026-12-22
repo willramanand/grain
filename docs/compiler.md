@@ -5,7 +5,7 @@ See [revision 2 target support](target-support.md) for the six object targets, A
 ## Pin and reproduction
 
 Tested on Windows 11 Pro 10.0.26300, Intel Core i9-13900K, 32 logical
-processors. The pin is [Agni 0.9.0 for Windows x64](https://github.com/willramanand/agni/releases/tag/v0.9.0)
+processors. The pin is [Agni 0.10.0 for Windows x64](https://github.com/willramanand/agni/releases/tag/v0.10.0)
 with LLVM 23.1.6 and the same archive's standard library. The compiler
 reports host `windows-x64`. The arithmetic probe emitted target triple
 `x86_64-pc-windows-msvc` with `agni build probes/simd/arithmetic.agni
@@ -14,8 +14,20 @@ together in `.work/pin`. No compiler development build enters this matrix.
 
 | Artifact | SHA-256 |
 |---|---|
-| agni-0.9.0-windows-x64.zip | `81189ef8e2364b15f08eba804be849e7af46ffc6f69b9a37dd9d13bcce0ad275` |
-| bin/agni.exe | `507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63` |
+| agni-0.10.0-windows-x64.zip | `4013aae3d318b4a7c131d7af7ed7fcd04bd4d6ddee68be171a5006b37d6cde76` |
+| bin/agni.exe | `6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed` |
+| share/agni/stdlib, 285 files, digest from [verify.py](../tools/verify.py) | `390e36c6d1283044c046a49a4901fee48db29b2cac97306f24c615dc1e3ba97f` |
+
+The sources moved from 0.9.0 to 0.10.0 without an intended change in
+output. The tests, oracles, replay fixtures and rejection probes pass on
+0.10.0, and the wide-vector reproducer below still crashes. The allocation
+probe again observed no allocations in cold, warm and rejected fills. The
+recorded instruction counts, build costs and timings in this repository
+were measured with 0.9.0.
+
+Agni 0.10.0 reports E0110 for calls such as `f32x8::load` in the branches
+of an `if` expression that initializes a local without a declared type.
+Declare the type, as in `let x: f32x8 = if (wide) { f32x8::load(xs, 0) } else { zero };`.
 
 From the Grain root in PowerShell, with the pin extracted, run
 

@@ -113,14 +113,14 @@ GRAIN_API int32_t grain_positions(const GrainField *field, const GrainSlice *axe
 // SAFETY: Use a live field. The output and optional span must be writable and disjoint.
 GRAIN_API int32_t grain_tileable(const GrainField *field, size_t width, size_t height, float step_x, float step_y, int32_t seed, float *out, size_t length, GrainRange *span);
 
-// ABI check: the library generated with this header defines GRAIN_CRUX_ABI_8147717e8e7686b0.
-// "undefined symbol GRAIN_CRUX_ABI_8147717e8e7686b0" = this header and the library come from different builds;
+// ABI check: the library generated with this header defines GRAIN_AGNI_ABI_8147717e8e7686b0.
+// "undefined symbol GRAIN_AGNI_ABI_8147717e8e7686b0" = this header and the library come from different builds;
 // regenerate the header with the library (agni --emit-header).
-GRAIN_API extern const unsigned char GRAIN_CRUX_ABI_8147717e8e7686b0;
+GRAIN_API extern const unsigned char GRAIN_AGNI_ABI_8147717e8e7686b0;
 #if defined(_MSC_VER)
-#pragma comment(linker, "/include:__imp_GRAIN_CRUX_ABI_8147717e8e7686b0")
+#pragma comment(linker, "/include:__imp_GRAIN_AGNI_ABI_8147717e8e7686b0")
 #else
-static const unsigned char* const GRAIN_crux_abi_ref __attribute__((used)) = &GRAIN_CRUX_ABI_8147717e8e7686b0;
+static const unsigned char* const GRAIN_agni_abi_ref __attribute__((used)) = &GRAIN_AGNI_ABI_8147717e8e7686b0;
 #endif
 
 #if defined(__cplusplus)

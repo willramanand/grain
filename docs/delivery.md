@@ -16,7 +16,7 @@ This report covers the adaptive traversal build before revision 2. See the [curr
 | N5 · Stable artifacts | Passed on this pin | [Format and frozen tile](recipes.md), [malformed records](../tests/recipes.agni), [replay](verification.log), [concurrency](compiler.md). Preserve the revision and previous fixtures. |
 | N6 · Qualification | Passed in both fast sessions on the tested host | [Equivalent-work audit](adaptive-review.md), [quality](../bench/results/adaptive/quality.json), [measurements](../bench/results/adaptive/README.md). Recheck on each additional target or compiler revision. The upstream x64 build has no scalar backend. |
 
-The compiler branch was left unchanged. This package uses the Agni 0.9.0 Windows x64 release and matching standard library under `.work/pin`. The compiler and release archive hashes are in [the ledger](compiler.md). The 285-file standard library digest is `eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9`, computed by [verify.py](../tools/verify.py) from file hashes and relative paths. No development compiler build was substituted. No other platform is certified.
+The compiler branch was left unchanged. This revision used the Agni 0.9.0 Windows x64 release and matching standard library under `.work/pin`. The current compiler and release archive hashes are in [the ledger](compiler.md). The 285-file standard library digest is `eaae9d082a0b30642a40cc2c2a133e280e9e33881b262a7ac8fcfc2b370303d9`, computed by [verify.py](../tools/verify.py) from file hashes and relative paths. No development compiler build was substituted. No other platform is certified.
 
 ## Reproduction and results
 

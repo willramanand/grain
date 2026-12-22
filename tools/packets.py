@@ -1,6 +1,6 @@
 """Emit width specializations of the same Agni lattice algorithm.
 
-Agni 0.9 takes literal SIMD widths and passes feature-specific vectors
+Agni takes literal SIMD widths and passes feature-specific vectors
 by reference. Keep all three implementations in one reviewed template.
 """
 import argparse

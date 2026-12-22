@@ -4,7 +4,7 @@ Compare 39 Grain workloads with independently constructed FastNoise2 v1.1.1 grap
 
 ## Reproduce on Windows x64
 
-Use the ClangCL and CMake environment from [the pinned reference](../reference/README.md), Agni 0.9.0, Python 3.10+ and NumPy for CPU pinning. From the repository root, run the first command if the pinned release library is missing.
+Use the ClangCL and CMake environment from [the pinned reference](../reference/README.md), Agni 0.10.0, Python 3.10+ and NumPy for CPU pinning. From the repository root, run the first command if the pinned release library is missing.
 
 ```powershell
 ./bench/reference/build.ps1

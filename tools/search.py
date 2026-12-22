@@ -1,6 +1,6 @@
 """Generate portable, AVX2 and AVX-512 cellular searches from one Agni template.
 
-Agni 0.9 requires literal SIMD widths and target-feature attributes.
+Agni requires literal SIMD widths and target-feature attributes.
 Keep the rank selection, tie rules and exclusion bounds shared.
 """
 import argparse

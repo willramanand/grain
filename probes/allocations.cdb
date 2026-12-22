@@ -1,6 +1,6 @@
 bp grain_probe!phase ".printf \"PHASE %u\\n\", @ecx; gc"
-bp grain_probe!crux_rt_allocate ".printf \"ALLOC %I64u\\n\", @rcx; gc"
-bp grain_probe!crux_rt_reallocate ".printf \"REALLOC %I64u\\n\", @r9; gc"
+bp grain_probe!agni_rt_allocate ".printf \"ALLOC %I64u\\n\", @rcx; gc"
+bp grain_probe!agni_rt_reallocate ".printf \"REALLOC %I64u\\n\", @r9; gc"
 bp ntdll!RtlAllocateHeap ".printf \"HEAP %I64u\\n\", @r8; gc"
 bp ntdll!RtlReAllocateHeap ".printf \"RESIZE %I64u\\n\", @r9; gc"
 g
