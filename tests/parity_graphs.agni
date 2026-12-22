@@ -1,9 +1,9 @@
 module parity_graphs;
 
 import grain as g;
+import std::collection::ArrayList;
 import std::math;
 import std::option;
-import std::collection::ArrayList;
 
 fn expect(graph: &g::Noise, x: f32, y: f32, expected: f32): void fails g::Error {
     let field = try graph.prepare2({});

@@ -21,7 +21,7 @@ SEEDS = (0, 1337, -1729, -2147483648, 2147483647)
 
 def build(source, compiler, folder, release):
     """Use the exact production modules with a private packet reader as entry."""
-    for name in ("agni.toml", "agni-lint.toml"):
+    for name in ("agni.toml", "agni-lint.toml", "agni-fmt.toml"):
         shutil.copyfile(source / name, folder / name)
     (folder / "src").mkdir()
     for name in ("generators.agni", "kernel.agni"):

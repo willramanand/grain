@@ -1,8 +1,8 @@
 module limits;
 
-import std::math;
-import program::{Instruction, Program, CAPACITY, INPUTS};
 import domain::Error;
+import program::{Instruction, Program, CAPACITY, INPUTS};
+import std::math;
 
 struct Span {
     low: f32;

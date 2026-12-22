@@ -1,8 +1,8 @@
 module main;
-import std::arch;
-import std::math;
 import generators;
 import rounded;
+import std::arch;
+import std::math;
 
 fn next(seed: &mut u32): u32 {
     var t = *seed;

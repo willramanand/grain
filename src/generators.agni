@@ -1,7 +1,7 @@
 module generators;
 
-import std::math;
 import kernel;
+import std::math;
 
 // Lattice positions arrive scaled and validated. Inactive axes are zero.
 // All hashes wrap in 32 bits, including offsets at negative cells.

@@ -832,7 +832,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         generated = Path(tmp) / dest.name
         generated.write_text(source(), encoding='utf8')
-        subprocess.run([args.agni, 'fmt', generated], check=True)
+        subprocess.run([args.agni, 'fmt', '--config', ROOT / 'agni-fmt.toml', generated], check=True)
         text = generated.read_text(encoding='utf8')
         if args.check:
             if dest.read_text(encoding='utf8') != text:

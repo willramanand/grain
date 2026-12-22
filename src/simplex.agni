@@ -1,16 +1,16 @@
 @target::arch("x86_64")
 module simplex;
 
-import std::ops;
 import cpu;
-import std::memory;
+import domain::{Axis, Grid3, Range};
 import std::arch::x86_64 as hw;
 import std::math;
-import domain::{Axis, Grid3, Range};
+import std::memory;
+import std::ops;
 
-import program::Pipeline;
-import plan::{Plan, TILE_GROUPS, SPARSE_GROUPS};
 import kernel;
+import plan::{Plan, TILE_GROUPS, SPARSE_GROUPS};
+import program::Pipeline;
 
 /// Stream a validated simplex grid including its masked tail. Integer
 /// index lanes stay below 2^24, so adding eight is exact. Apply step,

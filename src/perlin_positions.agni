@@ -1,13 +1,13 @@
 @target::arch("x86_64")
 module perlin_positions;
 
-import std::memory;
+import cpu;
+import domain::Range;
+import kernel;
+import simplex;
 import std::arch::x86_64 as hw;
 import std::math;
-import domain::Range;
-import cpu;
-import simplex;
-import kernel;
+import std::memory;
 
 /// Minimum points to amortize packing one register of planar gradients.
 pub(pkg) const MIN_PLANE: usize = 256;

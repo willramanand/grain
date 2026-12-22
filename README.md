@@ -97,7 +97,7 @@ python probes/check.py
 python tools/targets.py --portable16
 ```
 
-The first command runs the offline package checks, strict lint and format checks, documentation validation, tests, sample programs, replay and scorer tests. Studio checks require Node.js 18 or newer. The full oracle adds NumPy and requires AVX2 on this pin. The optional native interface tests use CMake and C11. The probe driver additionally uses the Windows SDK debugger for allocation and instruction evidence. See [compiler notes](docs/compiler.md), [original](tests/oracle/README.md) and [extended oracle methods](tests/parity_oracle/README.md) and [benchmark reproduction](bench/reference/README.md).
+The first command runs the offline package checks, first-party lint and format checks, documentation validation, tests, sample programs, replay and scorer tests. Studio checks require Node.js 18 or newer. The full oracle adds NumPy and requires AVX2 on this pin. The optional native interface tests use CMake and C11. The probe driver additionally uses the Windows SDK debugger for allocation and instruction evidence. See [compiler notes](docs/compiler.md), [original](tests/oracle/README.md) and [extended oracle methods](tests/parity_oracle/README.md) and [benchmark reproduction](bench/reference/README.md).
 
 To inspect the tile, run the showcase in a fresh output directory. It writes `tile.f32`, `tile.pgm`, `tile.binding` and `tile.grain` there. The grayscale preview maps the fixed interval [−1, 1] to [0, 255].
 

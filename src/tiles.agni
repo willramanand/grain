@@ -1,13 +1,13 @@
 module tiles;
 
-import std::math;
-import domain::{Error, Range};
 import batches;
+import domain::{Error, Range};
 import program::{ZERO, CAPACITY};
+import std::math;
 @target::arch("x86_64")
 import std::arch;
-import plan::Plan;
 import evaluate;
+import plan::Plan;
 
 /// A periodic rectangle with positive sample counts and arc lengths.
 pub struct Tile2: Copy {

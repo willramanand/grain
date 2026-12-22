@@ -39,7 +39,7 @@ def source_digest():
     files = []
     for package in (ROOT, ROOT / "probes/consumer", ROOT / "bench/families"):
         files.extend((package / "src").glob("*.agni"))
-        files.extend(package / name for name in ("agni.toml", "agni.lock", "agni-lint.toml"))
+        files.extend(package / name for name in ("agni.toml", "agni.lock", "agni-lint.toml", "agni-fmt.toml"))
     files.extend((ROOT / "tests").glob("*.agni"))
     files.append(ROOT / "bench/families/run.py")
     # Hash text as stored in Git, including manifests from older checkouts.
@@ -104,7 +104,7 @@ def check_target(directory, target, objdump):
 def portable16(directory):
     """Exercise unchanged 16-lane math without requiring AVX512F hardware."""
     copy = directory / "portable16"
-    for rel in ("src", "tests", "bench/families", "agni.toml", "agni-lint.toml", "agni.lock"):
+    for rel in ("src", "tests", "bench/families", "agni.toml", "agni-lint.toml", "agni-fmt.toml", "agni.lock"):
         src = ROOT / rel
         if src.is_dir():
             shutil.copytree(src, copy / rel, ignore=shutil.ignore_patterns(".agni", "__pycache__"))

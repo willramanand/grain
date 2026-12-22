@@ -1,9 +1,9 @@
 module evaluate;
 
-import std::math;
 import generators;
 import kernel;
 import program::{Program, Instruction, CAPACITY};
+import std::math;
 
 /// Per-point operands shared only between consecutive instructions.
 pub(pkg) struct State: Copy {

@@ -1,9 +1,9 @@
 module schedule4;
 
+import cpu;
 import domain::{Grid3, Range};
 import plan::Plan;
 import std::math;
-import cpu;
 
 // Slot zero holds coordinates. Only transforms produce another xyz
 // triple. All other steps read and write just x for scalar fields.

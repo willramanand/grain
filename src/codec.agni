@@ -1,11 +1,11 @@
 module codec;
 
-import std::math;
-import std::collection::ArrayList;
-import recipe::{Graph, Node, Op};
-import plan;
-import recipe;
 import domain::{Profile, Error};
+import plan;
+import recipe::{Graph, Node, Op};
+import recipe;
+import std::collection::ArrayList;
+import std::math;
 
 // Fixed little-endian words. Schema and numeric lineage evolve independently.
 const MAGIC: u32 = 0x4e415247;

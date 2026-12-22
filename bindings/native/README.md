@@ -16,7 +16,7 @@ python bindings/tests/check.py
 ```
 
 The independent tests require the [Studio sampler](../../tools/studio/README.md),
-CMake 3.20 or newer and a C11 compiler. The build checks formatting, runs strict lint and
+CMake 3.20 or newer and a C11 compiler. The build checks formatting, runs first-party lint and
 checks the locked package offline. Agni's standalone driver then uses
 [plan.toml](plan.toml) with `--release --lib shared --emit-header`.
 Both package roots point to live sources in this checkout.

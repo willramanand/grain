@@ -53,7 +53,7 @@ def source_hashes():
     files = [Path(__file__).resolve()]
     for folder in (ROOT, HERE):
         files.extend((folder / "src").rglob("*.agni"))
-        files.extend(folder / name for name in ("agni.toml", "agni.lock", "agni-lint.toml"))
+        files.extend(folder / name for name in ("agni.toml", "agni.lock", "agni-lint.toml", "agni-fmt.toml"))
     return {
         path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(files)

@@ -1,12 +1,12 @@
 @target::arch("x86_64")
 module plane;
 
-import std::math;
 import cpu;
-import std::arch::x86_64 as hw;
-import kernel;
 import domain::{Range, Grid3, Axis};
+import kernel;
 import plan::Plan;
+import std::arch::x86_64 as hw;
+import std::math;
 
 const HEIGHT: usize = 32;
 type Strip = f32x8[HEIGHT];

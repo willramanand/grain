@@ -11,7 +11,7 @@ python -B tests/parity_oracle/check.py --release
 [The driver](check.py) copies the unchanged [generator](../../src/generators.agni)
 and [kernel](../../src/kernel.agni) modules into a temporary executable
 package with [a private test entry point](probe.agni). It uses Agni's
-offline build, strict lint and format checks. The probe receives coordinates
+offline build, first-party lint and format checks. The probe receives coordinates
 already scaled to lattice units. Checks here cover the scalar and
 vector-valued displacement kernels. Public
 API, domain validation, persistence and backend tests run separately.

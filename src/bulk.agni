@@ -5,19 +5,19 @@ import std::math;
 import std::arch;
 @target::arch("x86_64")
 import std::memory;
-import std::slice;
-import domain;
-import domain::{Grid3, Range, Error};
-import plan::Plan;
-import kernel;
 import cpu;
+import domain::{Grid3, Range, Error};
+import domain;
+import kernel;
+import plan::Plan;
 import schedule;
+import std::slice;
 @target::arch("x86_64")
 import volume;
 @target::arch("x86_64")
 import plane;
-import evaluate;
 import batches;
+import evaluate;
 @target::arch("x86_64")
 import simplex;
 @target::arch("x86_64")

@@ -1,7 +1,7 @@
 module recipes;
 import grain as g;
-import std::math;
 import std::collection::ArrayList;
+import std::math;
 
 fn rejected(data: Slice<u8>, code: i32) {
     match g::decode(data) {

@@ -1,18 +1,18 @@
 module lib;
 
-import std::math;
 import plan;
+import std::math;
 pub import plan::{Description, Kind};
-import plan::Plan;
-import bulk;
 import batches;
+import bulk;
+import plan::Plan;
 import tiles;
 pub import tiles::Tile2;
-import evaluate;
 import codec;
-import std::collection::ArrayList;
 import domain;
+import evaluate;
 import recipe;
+import std::collection::ArrayList;
 pub import domain::{Axis, Backend, Options, Profile, Grid2, Grid3, Grid4, Range, Error};
 pub import recipe::Fractal;
 

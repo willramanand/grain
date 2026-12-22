@@ -5,9 +5,9 @@ import std::math;
 import std::memory;
 @target::arch("x86_64")
 import std::arch::x86_64 as hw;
-import program::Instruction;
-import kernel;
 import cpu;
+import kernel;
+import program::Instruction;
 @target::arch("x86_64")
 import wide;
 import generators;

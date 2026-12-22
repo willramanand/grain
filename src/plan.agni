@@ -1,15 +1,15 @@
 module plan;
 
-import std::math;
-import std::slice;
-import std::collection::ArrayList;
-import recipe;
-import program;
-import limits;
-import std::ops;
-import kernel::Octaves;
-import recipe::{Graph, Node, Op};
 import domain::{Backend, Options, Profile, Error};
+import kernel::Octaves;
+import limits;
+import program;
+import recipe::{Graph, Node, Op};
+import recipe;
+import std::collection::ArrayList;
+import std::math;
+import std::ops;
+import std::slice;
 
 /// Number of eight-lane x groups in a 64-column AVX2 simplex tile.
 pub(pkg) const TILE_GROUPS: usize = 8;

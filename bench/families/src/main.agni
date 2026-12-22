@@ -1,12 +1,12 @@
 module main;
 
 import grain as g;
-import std::ops;
 import std::collection::ArrayList;
 import std::env;
 import std::hint;
 import std::io;
 import std::math;
+import std::ops;
 import std::option;
 import std::process;
 import std::string::{String, StringView};

@@ -112,12 +112,12 @@ fn confirm_dispatch(noise: &g::Noise) fails g::Error {
         assert(auto.describe().backend == .avx2);
     } else {
         assert(auto.describe().backend == .portable4);
-        match noise.prepare2({ backend: .avx2 }) {
-            err(.unsupported_backend { requested: .avx2 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match noise.prepare2({ backend: .avx2 }) {
+                err(.unsupported_backend { requested: .avx2 }) => true,
+                _ => false,
+            }
+        );
     }
     return ok();
 }

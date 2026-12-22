@@ -1,8 +1,8 @@
 module main;
 
+import generators;
 import std::io;
 import std::math;
-import generators;
 
 fn word(stream: &mut io::Stdin): u32 fails io::IoError {
     var bytes: u8[4] = [0; 4];

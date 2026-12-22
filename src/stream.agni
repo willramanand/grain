@@ -1,20 +1,20 @@
 @target::arch("x86_64")
 module stream;
 
+import cpu;
+import domain::{Range, Grid4};
+import generator_vectors;
+import kernel;
+import packets;
 import program::{Pipeline, Instruction};
 import recipe::Op;
-import cpu;
-import packets;
-import simplex;
-import generator_vectors;
-import support;
+import rounded;
 import search;
-import domain::{Range, Grid4};
-import kernel;
+import simplex;
+import std::arch::x86_64 as hw;
 import std::math;
 import std::memory;
-import std::arch::x86_64 as hw;
-import rounded;
+import support;
 
 type Point = f32x8[4];
 

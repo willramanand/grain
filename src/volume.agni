@@ -1,12 +1,12 @@
 @target::arch("x86_64")
 module volume;
 
-import domain::{Grid3, Range, Axis};
-import plan::Plan;
-import kernel;
-import std::math;
 import cpu;
+import domain::{Grid3, Range, Axis};
+import kernel;
+import plan::Plan;
 import std::arch::x86_64 as hw;
+import std::math;
 
 const DEPTH: usize = 64;
 type Stripe = f32x8[DEPTH];

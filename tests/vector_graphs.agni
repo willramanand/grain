@@ -287,19 +287,19 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
             let i = *start;
             y[i] = *failure;
             x[i + 1] = *failure;
-            match plane.fill_positions(&mut pixels, &x, &y, 0) {
-                err(.domain_out_of_range { axis: 1 }) => {},
-                _ => {
-                    assert(false);
-                },
-            }
+            assert(
+                match plane.fill_positions(&mut pixels, &x, &y, 0) {
+                    err(.domain_out_of_range { axis: 1 }) => true,
+                    _ => false,
+                }
+            );
             x[i] = *failure;
-            match plane.fill_positions(&mut pixels, &x, &y, 0) {
-                err(.domain_out_of_range { axis: 0 }) => {},
-                _ => {
-                    assert(false);
-                },
-            }
+            assert(
+                match plane.fill_positions(&mut pixels, &x, &y, 0) {
+                    err(.domain_out_of_range { axis: 0 }) => true,
+                    _ => false,
+                }
+            );
             for (value in pixels) {
                 assert(*value == GUARD);
             }
@@ -322,53 +322,53 @@ fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
         var z: f32[MAX_WIDTH] = [-0.5; MAX_WIDTH];
         var out: f32[MAX_WIDTH] = [GUARD; MAX_WIDTH];
         y[i] = -beyond;
-        match plane.fill_positions(&mut out, &x, &y, 0) {
-            err(.domain_out_of_range { axis: 1 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match plane.fill_positions(&mut out, &x, &y, 0) {
+                err(.domain_out_of_range { axis: 1 }) => true,
+                _ => false,
+            }
+        );
         z[i] = bad;
         y[i] = 0.25;
-        match volume.fill_positions(&mut out, &x, &y, &z, 0) {
-            err(.domain_out_of_range { axis: 2 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match volume.fill_positions(&mut out, &x, &y, &z, 0) {
+                err(.domain_out_of_range { axis: 2 }) => true,
+                _ => false,
+            }
+        );
         // The first invalid point determines the axis, even when a later
         // lane in the same block has a failing earlier component.
         if (i + 1 < MAX_WIDTH) {
             x[i + 1] = f32::from_bits(0x7f800000);
         }
         y[i] = -beyond;
-        match plane.fill_positions(&mut out, &x, &y, 0) {
-            err(.domain_out_of_range { axis: 1 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match plane.fill_positions(&mut out, &x, &y, 0) {
+                err(.domain_out_of_range { axis: 1 }) => true,
+                _ => false,
+            }
+        );
         y[i] = 0.25;
-        match volume.fill_positions(&mut out, &x, &y, &z, 0) {
-            err(.domain_out_of_range { axis: 2 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match volume.fill_positions(&mut out, &x, &y, &z, 0) {
+                err(.domain_out_of_range { axis: 2 }) => true,
+                _ => false,
+            }
+        );
         x[i] = bad;
         y[i] = -beyond;
-        match plane.fill_positions(&mut out, &x, &y, 0) {
-            err(.domain_out_of_range { axis: 0 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
-        match volume.fill_positions(&mut out, &x, &y, &z, 0) {
-            err(.domain_out_of_range { axis: 0 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match plane.fill_positions(&mut out, &x, &y, 0) {
+                err(.domain_out_of_range { axis: 0 }) => true,
+                _ => false,
+            }
+        );
+        assert(
+            match volume.fill_positions(&mut out, &x, &y, &z, 0) {
+                err(.domain_out_of_range { axis: 0 }) => true,
+                _ => false,
+            }
+        );
         for (value in out) {
             assert(*value == GUARD);
         }
@@ -402,12 +402,12 @@ fn checks(): void fails g::Error {
         try exercise({ backend: .avx2 });
     } else {
         let graph = mixed();
-        match graph.prepare3({ backend: .avx2 }) {
-            err(.unsupported_backend { requested: .avx2 }) => {},
-            _ => {
-                assert(false);
-            },
-        }
+        assert(
+            match graph.prepare3({ backend: .avx2 }) {
+                err(.unsupported_backend { requested: .avx2 }) => true,
+                _ => false,
+            }
+        );
     }
     return ok();
 }

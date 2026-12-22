@@ -1,9 +1,9 @@
 @target::arch("x86_64")
 module wide;
 
-import std::memory;
-import std::math;
 import kernel;
+import std::math;
+import std::memory;
 
 // Pass vector arguments by reference across target-feature boundaries.
 /// Integer floors are bounded by the prepared field, including simplex skew.

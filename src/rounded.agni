@@ -1,8 +1,8 @@
 @target::arch("x86_64")
 module rounded;
 
-import std::memory;
 import std::arch::x86_64 as hw;
+import std::memory;
 
 // These interval filters only accept a result when BOTH endpoints
 // round to the same f32. Agni's correctly rounded scalar operation

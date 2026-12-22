@@ -27,7 +27,7 @@ def measure(n):
         folder = Path(tmp)
         library = folder / "grain"
         shutil.copytree(ROOT / "src", library / "src")
-        for name in ("agni.toml", "agni.lock", "agni-lint.toml"):
+        for name in ("agni.toml", "agni.lock", "agni-lint.toml", "agni-fmt.toml"):
             shutil.copyfile(ROOT / name, library / name)
         consumer = library / "examples/basic"
         shutil.copytree(ROOT / "examples/basic", consumer, ignore=shutil.ignore_patterns(".agni"))

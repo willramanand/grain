@@ -46,14 +46,14 @@ def check_diagnostics(report):
 
 
 def verify_package(root):
-    policy = (root / "agni-lint.toml").read_text().strip()
-    if policy != 'profile = "strict"':
-        raise RuntimeError(f"Expected strict policy at {root}")
+    for name in ("agni-lint.toml", "agni-fmt.toml"):
+        if (root / name).read_text().strip() != 'profile = "first-party"':
+            raise RuntimeError(f"Expected the first-party profile in {root / name}")
     run(AGNI, "fmt", "--check", cwd=root)
     for command in (["check"], ["lint", "--test", "--deny-warnings"]):
         check_diagnostics(json.loads(run(AGNI, *command, "--format", "json",
                                          "--locked", "--offline", cwd=root)))
-    print(root.relative_to(ROOT), "strict format, check and lint passed", flush=True)
+    print(root.relative_to(ROOT), "first-party format, check and lint passed", flush=True)
 
 
 def verify_examples(profile, release):
@@ -91,7 +91,7 @@ def main():
         verify_package(package)
     check_diagnostics(json.loads(run(AGNI, "check", "--doc-check", "--deny-warnings", "--format", "json")))
     run(AGNI, "doc", "--out", WORK / "api")
-    run(AGNI, "fmt", "--check", ROOT / "probes/simd")
+    run(AGNI, "fmt", "--check", ROOT / "probes")
     for probe in (ROOT / "probes/simd").glob("*.agni"):
         run(AGNI, "check", probe, "--lint", "--deny-warnings")
     for profile, release in (("dev", []), ("release", ["--release"])):

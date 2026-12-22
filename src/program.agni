@@ -1,10 +1,10 @@
 module program;
 
+import domain::Error;
+import recipe::{Op, Node, Fractal};
+import recipe;
 import std::collection::ArrayList;
 import std::math;
-import recipe;
-import recipe::{Op, Node, Fractal};
-import domain::Error;
 
 // The first four registers are the original coordinates. Register four
 // is zero. Generated instructions start at five.

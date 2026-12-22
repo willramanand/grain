@@ -9,7 +9,7 @@ python bench/families/run.py --output .work/families-strict.json
 python bench/families/run.py --rounds 9 --profile fast --output .work/families-fast.json
 ```
 
-The runner checks the locked package offline, checks formatting and strict lint, builds in release mode, and writes a JSON report after validation. The default is seven rounds of the strict profile. A round count divisible by the number of available backends balances their execution order.
+The runner checks the locked package offline, checks formatting and first-party lint, builds in release mode, and writes a JSON report after validation. The default is seven rounds of the strict profile. A round count divisible by the number of available backends balances their execution order.
 
 ## Workloads
 

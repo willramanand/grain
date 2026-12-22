@@ -10,19 +10,19 @@ import std::arch;
 import domain::{Range, Grid4, Axis};
 @target::arch("x86_64")
 import std::arch::x86_64 as hw;
+import cpu;
+import packets;
 import plan::Plan;
 import program::{Program, Pipeline, CAPACITY, ZERO};
 import recipe::Op;
-import cpu;
-import packets;
 @target::arch("x86_64")
 import simplex;
 @target::arch("x86_64")
 import wide;
 import evaluate;
 import generator_vectors;
-import support;
 import search;
+import support;
 @target::arch("x86_64")
 import rounded;
 @target::arch("x86_64")

@@ -1,12 +1,12 @@
 @target::arch("x86_64")
 module schedule8;
 
+import cpu;
 import domain::{Grid3, Range};
 import plan::{Plan, Step};
-import std::math;
-import std::arch::x86_64 as hw;
-import cpu;
 import simplex;
+import std::arch::x86_64 as hw;
+import std::math;
 
 // B is the maximum number of eight-lane groups per instruction.
 // Use four for small plans and one for the 257-slot fallback. Only

@@ -1,8 +1,8 @@
 module recipe;
 
-import std::ops;
-import std::math;
 import std::collection::ArrayList;
+import std::math;
+import std::ops;
 
 /// Perlin octave settings. Preparation validates the complete sequence of scales.
 pub struct Fractal: Copy {
