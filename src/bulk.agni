@@ -470,25 +470,28 @@ fn evaluate8(
     };
     if (p.info.dimensions == 2) {
         if (fused) {
-            let first = cpu::fractal2x8(&p.base, x, y, seed);
-            let second = cpu::fractal2x8(&p.ridge, x, y, seed);
-            let third = cpu::block8(x * p.mask, y * p.mask, seed);
+            var first = f32x8::splat(0.0);
+            var second = f32x8::splat(0.0);
+            var third = f32x8::splat(0.0);
+            cpu::fractal2x8(&p.base, &x, &y, seed, &mut first);
+            cpu::fractal2x8(&p.ridge, &x, &y, seed, &mut second);
+            cpu::block8(&(x * p.mask), &(y * p.mask), seed, &mut third);
             *out = first + second * third + 0.0;
             return;
         }
         if (perlin) {
-            *out = cpu::block8(u, v, seed);
+            cpu::block8(&u, &v, seed, out);
             return;
         }
-        *out = cpu::fractal2x8(&p.base, x, y, seed);
+        cpu::fractal2x8(&p.base, &x, &y, seed, out);
         return;
     }
     let w = z * scale;
     if (perlin) {
-        *out = cpu::perlin3x8(u, v, w, seed);
+        cpu::perlin3x8(&u, &v, &w, seed, out);
         return;
     }
-    *out = cpu::fractal3x8(&p.base, x, y, z, seed);
+    cpu::fractal3x8(&p.base, &x, &y, &z, seed, out);
 }
 
 @target::arch("x86_64")
@@ -559,9 +562,9 @@ fn positions8(
         let z = f32x8::load(zs, index);
         var values = f32x8::splat(0.0);
         if (layers && plane) {
-            values = cpu::fractal2x8(&p.base, x, y, seed);
+            cpu::fractal2x8(&p.base, &x, &y, seed, &mut values);
         } else if (layers) {
-            values = cpu::fractal3x8(&p.base, x, y, z, seed);
+            cpu::fractal3x8(&p.base, &x, &y, &z, seed, &mut values);
         } else {
             evaluate8(p, &x, &y, &z, seed, &mut values);
         }

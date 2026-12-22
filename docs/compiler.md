@@ -78,8 +78,17 @@ driver runs it in both modes.
 
 Agni 0.10.0 and older rejected the AVX2 signature (E0901) and crashed with
 0xc0000005 in the baseline call. Grain therefore passed every wide vector
-by reference. The eight-lane lattice, Perlin and value-noise kernels now
-take and return values. References remain in these places:
+by reference. The small eight-lane helpers that LLVM inlines anyway now take
+and return values: lattice index, hash, corner gradients and the planes of
+the lattice cell. This is simpler and has the same speed.
+
+The larger AVX2 kernels, such as `block8`, `perlin3x8`, `fractal2x8` and
+`value8`, still read and write through references. By value they gave the
+same samples, but made 50 of 1,365 benchmark rows slower, 44 of them on
+AVX2, by up to 16 percent. The exception was checkerboard on 2D positions
+at +89 percent, where LLVM stopped inlining a helper of three
+instructions. An indirect argument is a copy to the stack, and the copy
+stays wherever the call does. References also remain in these places:
 
 * Functions that write several results, a strip or an accumulator.
 * The generated [packet](../tools/packets.py), [cell](../tools/search.py)
@@ -115,9 +124,10 @@ The expected cost of `a == b` is the cost of the tag comparison. To run it:
 This was the cause of the slower portable4 warps after the move from
 0.9.0 to 0.10.0. The body of `ops::Eq` is the same in both. The 0.9.0
 build of the benchmark inlined the comparison into the packet loop, and
-the 0.10.0 build called it once per packet. A one-field program calls it
-with either compiler, and is equally slow with both. Grain's `Op` now
-compares tags itself, so the result no longer depends on inlining.
+the 0.10.0 build called it once per packet. That is a choice of the
+inliner for one program, not a slower comparison: a program built for one
+warp alone is slow with both compilers. Grain's `Op` now compares tags
+itself, so the result no longer depends on inlining.
 
 ### Release code generation
 

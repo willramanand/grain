@@ -126,35 +126,28 @@ fn signed8(hash: u32x8): f32x8 {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn white8(
-    x: f32x8,
-    y: f32x8,
-    z: f32x8,
-    w: f32x8,
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    w: &f32x8,
     dim: usize,
-    seed: i32
-): f32x8 {
+    seed: i32,
+    out: &mut f32x8
+) {
     var h = cpu::mix8(
-        seed.cast_unsigned() +% (memory::bitcast<u32x8>(x + 0.0) *% kernel::X_PRIME)
+        seed.cast_unsigned() +% (memory::bitcast<u32x8>(*x + 0.0) *% kernel::X_PRIME)
     );
-    let row = h +% (memory::bitcast<u32x8>(y + 0.0) *% kernel::Y_PRIME);
+    let row = h +% (memory::bitcast<u32x8>(*y + 0.0) *% kernel::Y_PRIME);
     h = cpu::mix8(row);
     if (dim >= 3) {
-        let plane = h +% (memory::bitcast<u32x8>(z + 0.0) *% kernel::Z_PRIME);
+        let plane = h +% (memory::bitcast<u32x8>(*z + 0.0) *% kernel::Z_PRIME);
         h = cpu::mix8(plane);
     }
     if (dim == 4) {
-        let cube = h +% (memory::bitcast<u32x8>(w + 0.0) *% W_PRIME);
+        let cube = h +% (memory::bitcast<u32x8>(*w + 0.0) *% W_PRIME);
         h = cpu::mix8(cube);
     }
-    return signed8(h);
-}
-
-@target::arch("x86_64")
-@codegen::inline
-@codegen::target_feature("avx2")
-fn index8(x: f32x8): u32x8 {
-    let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
-    return cpu::lattice8(i);
+    *out = signed8(h);
 }
 
 /// Compute floor parity without scaling or lattice multiplications.
@@ -162,32 +155,37 @@ fn index8(x: f32x8): u32x8 {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn checkerboard8(
-    x: f32x8,
-    y: f32x8,
-    z: f32x8,
-    w: f32x8,
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    w: &f32x8,
     dim: usize,
-    _seed: i32
-): f32x8 {
-    var parity = index8(x) ^ index8(y);
+    _seed: i32,
+    out: &mut f32x8
+) {
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(*y)).repr();
+    var parity = cpu::lattice8(i) ^ cpu::lattice8(j);
     if (dim >= 3) {
-        parity ^= index8(z);
+        let k = hw::_mm256_floor_ps(hw::M256::from_repr(*z)).repr();
+        parity ^= cpu::lattice8(k);
     }
     if (dim == 4) {
-        parity ^= index8(w);
+        let l = hw::_mm256_floor_ps(hw::M256::from_repr(*w)).repr();
+        parity ^= cpu::lattice8(l);
     }
     // Toggle just the sign of -1.0 on odd squares.
-    return memory::bitcast<f32x8>(u32x8::splat(0xBF800000) ^ (parity << 31));
+    *out = memory::bitcast<f32x8>(u32x8::splat(0xBF800000) ^ (parity << 31));
 }
 
 @target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
-fn add_axis8(x: f32x8, prime: u32, key: &mut u32x8, weight: &mut f32x8) {
-    let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
+fn add_axis8(x: &f32x8, prime: u32, key: &mut u32x8, weight: &mut f32x8) {
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
     let n = cpu::lattice8(i);
     *key = *key +% (n *% prime);
-    let t = x - i;
+    let t = *x - i;
     *weight = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
@@ -237,13 +235,14 @@ fn cube8(base: u32, a: f32x8, b: f32x8, c: f32x8): f32x8 {
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 pub(pkg) fn value8(
-    x: f32x8,
-    y: f32x8,
-    z: f32x8,
-    w: f32x8,
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    w: &f32x8,
     dim: usize,
-    seed: i32
-): f32x8 {
+    seed: i32,
+    out: &mut f32x8
+) {
     var base = u32x8::splat(seed.cast_unsigned());
     var a = f32x8::splat(0.0);
     var b = a;
@@ -263,22 +262,25 @@ pub(pkg) fn value8(
             let q = cube8(base[0] +% W_PRIME, a, b, c);
             p += d * (q - p);
         }
-        return p + 0.0;
+        *out = p + 0.0;
+        return;
     }
     let p = plane8(base, a, b);
     if (dim == 2) {
-        return p + 0.0;
+        *out = p + 0.0;
+        return;
     }
     let q = plane8(base +% kernel::Z_PRIME, a, b);
     let lo = p + c * (q - p);
     if (dim == 3) {
-        return lo + 0.0;
+        *out = lo + 0.0;
+        return;
     }
     let next = base +% W_PRIME;
     let r = plane8(next, a, b);
     let s = plane8(next +% kernel::Z_PRIME, a, b);
     let hi = r + c * (s - r);
-    return lo + d * (hi - lo) + 0.0;
+    *out = lo + d * (hi - lo) + 0.0;
 }
 
 @target::arch("x86_64")
@@ -315,7 +317,7 @@ pub(pkg) fn dense_value<const D: usize>(
         let x = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
         var column = u32x8::splat(seed.cast_unsigned());
         var a = zero;
-        add_axis8(x, kernel::X_PRIME, &mut column, &mut a);
+        add_axis8(&x, kernel::X_PRIME, &mut column, &mut a);
         var edge: f32x8[8] = [zero; 8];
         var prev: u32 = 0;
         var index = col;

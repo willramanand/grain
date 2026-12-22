@@ -33,17 +33,25 @@ fn run_octaves<const B: usize>(
     let a = step.node.a;
     let dest = step.slot;
     for (g in 0..count) {
-        let value = if (volume) {
+        var value = f32x8::splat(0.0);
+        if (volume) {
             cpu::fractal3x8(
                 &step.octaves,
-                work[a].x[g],
-                work[a].y[g],
-                work[a].z[g],
-                seed
-            )
+                &work[a].x[g],
+                &work[a].y[g],
+                &work[a].z[g],
+                seed,
+                &mut value
+            );
         } else {
-            cpu::fractal2x8(&step.octaves, work[a].x[g], work[a].y[g], seed)
-        };
+            cpu::fractal2x8(
+                &step.octaves,
+                &work[a].x[g],
+                &work[a].y[g],
+                seed,
+                &mut value
+            );
+        }
         work[dest].x[g] = value + 0.0;
     }
 }

@@ -15,9 +15,9 @@ type Strip = f32x8[HEIGHT];
 // Cache the x contribution and the signed y coefficient of each corner.
 @codegen::target_feature("avx2")
 fn corner(code: &u32x8, dx: &f32x8, intercept: &mut f32x8, slope: &mut f32x8) {
-    let (gx, gy) = cpu::gradient8(*code);
+    var gx = f32x8::splat(0.0);
+    cpu::gradient8(code, &mut gx, slope);
     *intercept = *dx * gx;
-    *slope = gy;
 }
 
 // Compute each octave's row coordinates in eight-lane groups. The final
@@ -165,7 +165,8 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
                     let last = (length - 1) as f32; // Checked lane index.
                     let origin = (y.origin + (r as i64)) as f32; // Checked exact global index.
                     let ys = (origin + lanes.min(f32x8::splat(last))) * y.step + y.offset;
-                    let n = cpu::fractal2x8(&p.base, x, ys, seed);
+                    var n = f32x8::splat(0.0);
+                    cpu::fractal2x8(&p.base, &x, &ys, seed, &mut n);
                     lo = n.lanes_lt(lo).select(n, lo);
                     hi = n.lanes_gt(hi).select(n, hi);
                     for (lane in 0..length) {

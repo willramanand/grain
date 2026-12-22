@@ -270,10 +270,10 @@ fn finish<const D: usize>(
             let y = f32x8::load(ys, index) * frequency;
             var n = f32x8::splat(0.0);
             if (D == 2) {
-                n = cpu::block8(x, y, seed +% layer);
+                cpu::block8(&x, &y, seed +% layer, &mut n);
             } else {
                 let z = f32x8::load(zs, index) * frequency;
-                n = cpu::perlin3x8(x, y, z, seed +% layer);
+                cpu::perlin3x8(&x, &y, &z, seed +% layer, &mut n);
             }
             if (octaves.ridged) {
                 n = 1.0 - 2.0 * n.abs();
@@ -292,9 +292,16 @@ fn finish<const D: usize>(
         let x = f32x8::load(xs, tail);
         let y = f32x8::load(ys, tail);
         if (D == 2) {
-            value = cpu::fractal2x8(octaves, x, y, seed);
+            cpu::fractal2x8(octaves, &x, &y, seed, &mut value);
         } else {
-            value = cpu::fractal3x8(octaves, x, y, f32x8::load(zs, tail), seed);
+            cpu::fractal3x8(
+                octaves,
+                &x,
+                &y,
+                &f32x8::load(zs, tail),
+                seed,
+                &mut value
+            );
         }
         value.store(out[..], tail);
         simplex::include(&mut low, &mut high, &value);

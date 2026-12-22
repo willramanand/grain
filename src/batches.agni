@@ -271,9 +271,9 @@ fn lattice8(
 ) {
     if (n.op == .perlin) {
         if (n.dim == 2) {
-            *out = cpu::block8(*a, *b, seed);
+            cpu::block8(a, b, seed, out);
         } else if (n.dim == 3) {
-            *out = cpu::perlin3x8(*a, *b, *c, seed);
+            cpu::perlin3x8(a, b, c, seed, out);
         } else {
             let pos: f32x8[4] = [*a, *b, *c, *d];
             packets::perlin8(&pos, seed, out);
@@ -354,13 +354,21 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
                 }
             },
             .white => {
-                result = generator_vectors::white8(a, b, c, d, n.dim, seed);
+                generator_vectors::white8(&a, &b, &c, &d, n.dim, seed, &mut result);
             },
             .value => {
-                result = generator_vectors::value8(a, b, c, d, n.dim, seed);
+                generator_vectors::value8(&a, &b, &c, &d, n.dim, seed, &mut result);
             },
             .checkerboard => {
-                result = generator_vectors::checkerboard8(a, b, c, d, n.dim, seed);
+                generator_vectors::checkerboard8(
+                    &a,
+                    &b,
+                    &c,
+                    &d,
+                    n.dim,
+                    seed,
+                    &mut result
+                );
             },
             .gradient | .distance => {
                 for (axis in 0..n.dim) {
@@ -1579,15 +1587,16 @@ fn simple<
         }
         *out = sum.sqrt();
     } else if (KIND == CHECKER) {
-        // Only the floor parity matters. Fold one axis at a time,
-        // using the same coordinate term as the regular grid path.
+        // Only the floor parity matters. Fold one axis at a time.
         var parity = u32x8::splat(0);
         for (i in 0..D) {
-            var cell = u32x8::splat(0);
-            term<CHECKER>(&coords[i], p.scale, 0.0, 0, &mut cell);
-            parity ^= cell;
+            let whole = hw::_mm256_floor_ps(
+                hw::M256::from_repr(coords[i] * p.scale)
+            ).repr();
+            parity ^= cpu::lattice8(whole);
         }
-        finish<CHECKER>(&parity, out);
+        // Toggle just the sign of -1.0 on odd squares.
+        *out = memory::bitcast<f32x8>((parity << 31) ^ 0xBF800000);
     } else if (KIND == WHITE) {
         // Fold each scaled axis immediately. Canonicalize signed zero once before reading its bits.
         let x = memory::bitcast<u32x8>(coords[0] * p.scale + 0.0) *% kernel::X_PRIME;
@@ -1611,7 +1620,15 @@ fn simple<
         for (i in 0..D) {
             pos[i] = coords[i] * p.scale + 0.0;
         }
-        *out = generator_vectors::value8(pos[0], pos[1], pos[2], pos[3], D, seed);
+        generator_vectors::value8(
+            &pos[0],
+            &pos[1],
+            &pos[2],
+            &pos[3],
+            D,
+            seed,
+            out
+        );
     }
 }
 

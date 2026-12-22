@@ -32,9 +32,9 @@ fn noise<const D: usize>(op: Op, x: &Point, seed: i32, out: &mut f32x8) {
     match op {
         .perlin => {
             if (D == 2) {
-                *out = cpu::block8(x[0], x[1], seed);
+                cpu::block8(&x[0], &x[1], seed, out);
             } else if (D == 3) {
-                *out = cpu::perlin3x8(x[0], x[1], x[2], seed);
+                cpu::perlin3x8(&x[0], &x[1], &x[2], seed, out);
             } else {
                 packets::perlin8(x, seed, out);
             }
@@ -49,7 +49,15 @@ fn noise<const D: usize>(op: Op, x: &Point, seed: i32, out: &mut f32x8) {
             }
         },
         .value => {
-            *out = generator_vectors::value8(x[0], x[1], x[2], x[3], D, seed);
+            generator_vectors::value8(
+                &x[0],
+                &x[1],
+                &x[2],
+                &x[3],
+                D,
+                seed,
+                out
+            );
         },
         .super_simplex => {
             support::smooth8(x, D, seed, out);
@@ -351,23 +359,25 @@ pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut 
             scaled<D>(x, p.scale, &mut point);
             match n.op {
                 .white => {
-                    *out = generator_vectors::white8(
-                        point[0],
-                        point[1],
-                        point[2],
-                        point[3],
+                    generator_vectors::white8(
+                        &point[0],
+                        &point[1],
+                        &point[2],
+                        &point[3],
                         D,
-                        seed
+                        seed,
+                        out
                     );
                 },
                 .checkerboard => {
-                    *out = generator_vectors::checkerboard8(
-                        point[0],
-                        point[1],
-                        point[2],
-                        point[3],
+                    generator_vectors::checkerboard8(
+                        &point[0],
+                        &point[1],
+                        &point[2],
+                        &point[3],
                         D,
-                        seed
+                        seed,
+                        out
                     );
                 },
                 .sine => {

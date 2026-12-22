@@ -83,16 +83,15 @@ pub(pkg) fn mix8(code: u32x8): u32x8 {
 @target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
-pub(pkg) fn gradient8(code: u32x8): (f32x8, f32x8) {
-    let h = mix8(code);
+pub(pkg) fn gradient8(code: &u32x8, x: &mut f32x8, y: &mut f32x8) {
+    let h = mix8(*code);
     let a = kernel::LONG;
     let b = kernel::SHORT;
     let gx: f32x8 = [a, -a, a, -a, b, -b, b, -b];
     let gy: f32x8 = [b, b, -b, -b, a, a, -a, -a];
     let indices = memory::bitcast<hw::M256i>(h);
-    let x = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gx), indices).repr();
-    let y = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), indices).repr();
-    return (x, y);
+    *x = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gx), indices).repr();
+    *y = hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), indices).repr();
 }
 
 /// Dot the planar gradient with a corner displacement.
@@ -100,7 +99,9 @@ pub(pkg) fn gradient8(code: u32x8): (f32x8, f32x8) {
 @codegen::inline
 @codegen::target_feature("avx2")
 pub(pkg) fn dot2x8(code: u32x8, x: f32x8, y: f32x8): f32x8 {
-    let (gx, gy) = gradient8(code);
+    var gx = f32x8::splat(0.0);
+    var gy = f32x8::splat(0.0);
+    gradient8(&code, &mut gx, &mut gy);
     return x * gx + y * gy;
 }
 
@@ -108,11 +109,11 @@ pub(pkg) fn dot2x8(code: u32x8, x: f32x8, y: f32x8): f32x8 {
 @target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
-pub(pkg) fn block8(x: f32x8, y: f32x8, seed: i32): f32x8 {
-    let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
-    let j = hw::_mm256_floor_ps(hw::M256::from_repr(y)).repr();
-    let u = x - i;
-    let v = y - j;
+pub(pkg) fn block8(x: &f32x8, y: &f32x8, seed: i32, out: &mut f32x8) {
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(*y)).repr();
+    let u = *x - i;
+    let v = *y - j;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
     let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
     let ix = lattice8(i);
@@ -126,7 +127,7 @@ pub(pkg) fn block8(x: f32x8, y: f32x8, seed: i32): f32x8 {
     let nw = dot2x8(north, u, v - 1.0);
     let ne = dot2x8(north +% kernel::X_PRIME, u - 1.0, v - 1.0);
     let b = nw + s * (ne - nw);
-    return (a + t * (b - a)) * kernel::GAIN2 + 0.0;
+    *out = (a + t * (b - a)) * kernel::GAIN2 + 0.0;
 }
 
 fn dot3x4(code: u32x4, x: f32x4, y: f32x4, z: f32x4): f32x4 {
@@ -333,15 +334,15 @@ fn plane8(base: u32x8, x: f32x8, y: f32x8, z: f32x8, s: f32x8, t: f32x8): f32x8 
 @target::arch("x86_64")
 @codegen::inline
 @codegen::target_feature("avx2")
-pub(pkg) fn perlin3x8(x: f32x8, y: f32x8, z: f32x8, seed: i32): f32x8 {
-    let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
-    let u = x - i;
+pub(pkg) fn perlin3x8(x: &f32x8, y: &f32x8, z: &f32x8, seed: i32, out: &mut f32x8) {
+    let i = hw::_mm256_floor_ps(hw::M256::from_repr(*x)).repr();
+    let u = *x - i;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
-    let j = hw::_mm256_floor_ps(hw::M256::from_repr(y)).repr();
-    let v = y - j;
+    let j = hw::_mm256_floor_ps(hw::M256::from_repr(*y)).repr();
+    let v = *y - j;
     let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-    let k = hw::_mm256_floor_ps(hw::M256::from_repr(z)).repr();
-    let w = z - k;
+    let k = hw::_mm256_floor_ps(hw::M256::from_repr(*z)).repr();
+    let w = *z - k;
     let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
     let ix = lattice8(i);
     let iy = lattice8(j);
@@ -351,24 +352,31 @@ pub(pkg) fn perlin3x8(x: f32x8, y: f32x8, z: f32x8, seed: i32): f32x8 {
     let base = plane +% (iz *% kernel::Z_PRIME);
     let lo = plane8(base, u, v, w, s, t);
     let hi = plane8(base +% kernel::Z_PRIME, u, v, w - 1.0, s, t);
-    return (lo + r * (hi - lo)) * kernel::GAIN3 + 0.0;
+    *out = (lo + r * (hi - lo)) * kernel::GAIN3 + 0.0;
 }
 
 /// Evaluate 2D Perlin octaves in input units for 8 points.
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
-pub(pkg) fn fractal2x8(o: &kernel::Octaves, x: f32x8, y: f32x8, seed: i32): f32x8 {
+pub(pkg) fn fractal2x8(
+    o: &kernel::Octaves,
+    x: &f32x8,
+    y: &f32x8,
+    seed: i32,
+    out: &mut f32x8
+) {
     var sum = f32x8::splat(0.0);
     for (layer in 0..o.count) {
         let slot = layer as usize; // Validated octave count is 1..16.
         let s = o.scales[slot];
-        var n = block8(x * s, y * s, seed +% layer);
+        var n = f32x8::splat(0.0);
+        block8(&(*x * s), &(*y * s), seed +% layer, &mut n);
         if (o.ridged) {
             n = 1.0 - 2.0 * n.abs();
         }
         sum += n * o.amplitudes[slot];
     }
-    return sum / o.divisor + 0.0;
+    *out = sum / o.divisor + 0.0;
 }
 
 /// Evaluate 3D Perlin octaves in input units for 8 points.
@@ -376,20 +384,22 @@ pub(pkg) fn fractal2x8(o: &kernel::Octaves, x: f32x8, y: f32x8, seed: i32): f32x
 @codegen::target_feature("avx2")
 pub(pkg) fn fractal3x8(
     o: &kernel::Octaves,
-    x: f32x8,
-    y: f32x8,
-    z: f32x8,
-    seed: i32
-): f32x8 {
+    x: &f32x8,
+    y: &f32x8,
+    z: &f32x8,
+    seed: i32,
+    out: &mut f32x8
+) {
     var sum = f32x8::splat(0.0);
     for (layer in 0..o.count) {
         let slot = layer as usize; // Validated octave count is 1..16.
         let s = o.scales[slot];
-        var n = perlin3x8(x * s, y * s, z * s, seed +% layer);
+        var n = f32x8::splat(0.0);
+        perlin3x8(&(*x * s), &(*y * s), &(*z * s), seed +% layer, &mut n);
         if (o.ridged) {
             n = 1.0 - 2.0 * n.abs();
         }
         sum += n * o.amplitudes[slot];
     }
-    return sum / o.divisor + 0.0;
+    *out = sum / o.divisor + 0.0;
 }
