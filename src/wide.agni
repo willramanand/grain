@@ -5,7 +5,8 @@ import kernel;
 import std::math;
 import std::memory;
 
-// Pass vector arguments by reference across target-feature boundaries.
+// These kernels keep their vectors behind references. By-value calls work since Agni
+// 0.10.1, but no test host can run them with AVX-512 enabled.
 /// Integer floors are bounded by the prepared field, including simplex skew.
 @codegen::inline
 @codegen::target_feature("avx512f")

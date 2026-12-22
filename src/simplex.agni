@@ -89,10 +89,8 @@ fn table2(p: Cell, seed: i32, out: &mut u32x8) {
     let y: u32x8 = [0, 0, 0, 0, 1, 1, 1, 1];
     let row = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME);
     let code = row +% ((y +% p.y.cast_unsigned()) *% kernel::Y_PRIME);
-    var low = u32x8::splat(0);
-    var high = u32x8::splat(0);
-    cpu::mix8(&code, &mut low);
-    cpu::mix8(&(code +% kernel::Y_PRIME +% kernel::Y_PRIME), &mut high);
+    let low = cpu::mix8(code);
+    let high = cpu::mix8(code +% kernel::Y_PRIME +% kernel::Y_PRIME);
     let h0 = (low[0] & 7) | ((low[1] & 7) << 8) | ((low[2] & 7) << 16) | ((low[3] & 7) << 24);
     let h1 = (low[4] & 7) | ((low[5] & 7) << 8) | ((low[6] & 7) << 16) | ((low[7] & 7) << 24);
     let h2 = (high[0] & 7) | ((high[1] & 7) << 8) | ((high[2] & 7) << 16) | ((high[3] & 7) << 24);
@@ -122,10 +120,8 @@ fn table3(p: Cell, seed: i32, out: &mut u32x8) {
     var code = base +% (p.z.cast_unsigned() *% kernel::Z_PRIME);
     var bits = u32x8::splat(0);
     for (_slice in 0..4) {
-        var a = u32x8::splat(0);
-        var b = u32x8::splat(0);
-        cpu::mix8(&code, &mut a);
-        cpu::mix8(&(code +% kernel::Y_PRIME +% kernel::Y_PRIME), &mut b);
+        let a = cpu::mix8(code);
+        let b = cpu::mix8(code +% kernel::Y_PRIME +% kernel::Y_PRIME);
         var lo = u32x8::splat(0);
         var hi = u32x8::splat(0);
         encode3(&a, &mut lo);
@@ -194,7 +190,7 @@ fn corner2(
             h
         ).repr() + y * hw::_mm256_permutevar8x32_ps(hw::M256::from_repr(gy), h).repr();
     } else {
-        cpu::dot2x8(code, &x, &y, &mut ramp);
+        ramp = cpu::dot2x8(*code, x, y);
     }
     *out = square * square * ramp;
 }
@@ -217,10 +213,8 @@ fn evaluate2(
     let u = x + skew - i;
     let j = hw::_mm256_floor_ps(hw::M256::from_repr(y + skew)).repr();
     let v = y + skew - j;
-    var ix = u32x8::splat(0);
-    cpu::lattice8(&i, &mut ix);
-    var iy = u32x8::splat(0);
-    cpu::lattice8(&j, &mut iy);
+    let ix = cpu::lattice8(i);
+    let iy = cpu::lattice8(j);
     var sx: u32 = 1;
     var sy = pitch;
     var base = u32x8::splat(0);
@@ -489,7 +483,7 @@ fn corner3(
         nibble(table, code, &mut h);
         decoded_dot3(&h, &x, &y, &z, &mut ramp);
     } else {
-        cpu::dot3x8(code, &x, &y, &z, &mut ramp);
+        ramp = cpu::dot3x8(*code, x, y, z);
     }
     *out = square * square * ramp;
 }
@@ -515,12 +509,9 @@ fn evaluate3(
     let v = y + skew - j;
     let k = hw::_mm256_floor_ps(hw::M256::from_repr(z + skew)).repr();
     let w = z + skew - k;
-    var ix = u32x8::splat(0);
-    cpu::lattice8(&i, &mut ix);
-    var iy = u32x8::splat(0);
-    cpu::lattice8(&j, &mut iy);
-    var iz = u32x8::splat(0);
-    cpu::lattice8(&k, &mut iz);
+    let ix = cpu::lattice8(i);
+    let iy = cpu::lattice8(j);
+    let iz = cpu::lattice8(k);
     var sx: u32 = 1;
     var sy: u32 = 4;
     var sz: u32 = 16;
@@ -766,8 +757,7 @@ fn position_table2(
     // and cannot be addressed by a validated input.
     var bits = u32x8::splat(0);
     for (group in 0..(codes.len() / 8)) {
-        var h = u32x8::splat(0);
-        cpu::mix8(&u32x8::load(&codes, group * 8), &mut h);
+        let h = cpu::mix8(u32x8::load(&codes, group * 8));
         bits = (bits >> 4) | ((h & 7) << 28);
     }
     *table = bits;
@@ -859,8 +849,7 @@ fn square_table(p: Cell, seed: i32, table: &mut u32x8) {
     var base = seed.cast_unsigned() +% ((x +% p.x.cast_unsigned()) *% kernel::X_PRIME) +% (p.y.cast_unsigned() *% kernel::Y_PRIME);
     var bits = u32x8::splat(0);
     for (_i in 0..8) {
-        var h = u32x8::splat(0);
-        cpu::mix8(&base, &mut h);
+        let h = cpu::mix8(base);
         bits = (bits >> 4) | ((h & 7) << 28);
         base = base +% kernel::Y_PRIME;
     }

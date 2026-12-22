@@ -695,7 +695,7 @@ fn mix8(code: &u32x8, out: &mut u32x8) {
 @codegen::inline
 fn dot8<const D: usize>(key: &u32x8, d: &f32x8[4], out: &mut f32x8) {
     if (D == 2) {
-        cpu::dot2x8(key, &d[0], &d[1], out);
+        *out = cpu::dot2x8(*key, d[0], d[1]);
         return;
     }
     var h = u32x8::splat(0);
@@ -770,8 +770,7 @@ pub(pkg) fn strip8<const D: usize>(
     var weights: f32x8[4] = [zero; 4];
     for (i in 0..D) {
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
-        var index = u32x8::splat(0);
-        cpu::lattice8(&floor, &mut index);
+        let index = cpu::lattice8(floor);
         base = base +% index *% PRIME[i];
         let t = pos[i] - floor;
         weights[i] = t * t * (3.0 - 2.0 * t);
@@ -975,8 +974,7 @@ fn grid8<const D: usize>(pos: &f32x8[4], seed: i32, out: &mut f32x8[4]) {
     var weights: f32x8[4] = [zero; 4];
     for (i in 0..D) {
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
-        var index = u32x8::splat(0);
-        cpu::lattice8(&floor, &mut index);
+        let index = cpu::lattice8(floor);
         base = base +% (index *% PRIME[i]);
         let t = pos[i] - floor;
         weights[i] = t * t * (3.0 - 2.0 * t);
@@ -1589,8 +1587,7 @@ fn lattice8<
         let x = pos[i] + skew * sum;
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
         local[i] = x - floor;
-        var index = u32x8::splat(0);
-        cpu::lattice8(&floor, &mut index);
+        let index = cpu::lattice8(floor);
         key = key +% (index *% PRIME[i]);
         rank[i] = f32x8::splat(i as f32);
         for (j in 0..i) {

@@ -29,7 +29,8 @@ with the target feature removed. `.auto` never selects them.
 The x86 modules, imports, calls and feature checks use Agni's
 `@target::arch("x86_64")` conditions. Runtime feature tests are still
 necessary on x86-64. AVX512F uses a separate code path and keeps the
-wide vectors behind references at feature boundaries.
+wide vectors behind references, because by-value calls with the feature
+enabled cannot be run on a test host.
 
 ## Reproduce the checks
 

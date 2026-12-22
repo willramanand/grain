@@ -1,7 +1,7 @@
 """Emit width specializations of the same Agni lattice algorithm.
 
-Agni takes literal SIMD widths and passes feature-specific vectors
-by reference. Keep all three implementations in one reviewed template.
+Agni takes literal SIMD widths. Keep all three implementations in one
+reviewed template.
 """
 import argparse
 from pathlib import Path
@@ -171,7 +171,7 @@ def source():
                 body = body.replace(f"{arg}.floor()", f"hw::_mm256_floor_ps(hw::M256::from_repr({arg})).repr()")
             for comment in ("input limit and integer floor", "skewed floor within signed 32-bit range"):
                 body = body.replace(f"let index=floor as i32x8; // Checked {comment}.",
-                                    "var index=u32x8::splat(0);cpu::lattice8(&floor,&mut index);")
+                                    "let index=cpu::lattice8(floor);")
             body = body.replace("memory::bitcast<u32x8>(index)", "index")
         result += body
     return result

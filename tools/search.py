@@ -571,15 +571,15 @@ def specialization(width, feature):
     floor = ('hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr()'
              if width == 8 else 'pos[i].floor()')
     text = text.replace('@FLOOR', floor)
-    if width == 4:
-        text = text.replace('@INDEX', 'index = cpu::index_bits4(floor[i]);')
-        text = text.replace('@WORD', 'word = cpu::mix4(*key);')
-        text = text.replace('@HASH', 'hash = cpu::mix4(winner ^ 0xD1B54A35);')
+    if width == 16:
+        text = text.replace('@INDEX', 'wide::lattice16(&floor[i], &mut index);')
+        text = text.replace('@WORD', 'wide::mix16(key, &mut word);')
+        text = text.replace('@HASH', 'wide::mix16(&(winner ^ 0xD1B54A35), &mut hash);')
     else:
-        module = 'cpu' if width == 8 else 'wide'
-        text = text.replace('@INDEX', f'{module}::lattice{width}(&floor[i], &mut index);')
-        text = text.replace('@WORD', f'{module}::mix{width}(key, &mut word);')
-        text = text.replace('@HASH', f'{module}::mix{width}(&(winner ^ 0xD1B54A35), &mut hash);')
+        lattice = 'index_bits4' if width == 4 else 'lattice8'
+        text = text.replace('@INDEX', f'index = cpu::{lattice}(floor[i]);')
+        text = text.replace('@WORD', f'word = cpu::mix{width}(*key);')
+        text = text.replace('@HASH', f'hash = cpu::mix{width}(winner ^ 0xD1B54A35);')
     for prefix in ('x', '0..', 'apply', 'displacement', 'finish', 'faces', 'scan', 'metric', 'resolve'):
         text = text.replace(prefix + 'N', prefix + str(width))
     return text

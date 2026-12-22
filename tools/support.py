@@ -35,7 +35,7 @@ PLANE = """    if (D == 2) {
 """
 
 AVX_PLANE = """    if (D == 2) {
-        cpu::dot2x8(key, &d[0], &d[1], out);
+        *out = cpu::dot2x8(*key, d[0], d[1]);
         return;
     }
 """
@@ -43,8 +43,7 @@ AVX_PLANE = """    if (D == 2) {
 INDEX = """let cell = floor as i32xN; // Checked lattice range and integral floor.
         let index = memory::bitcast<u32xN>(cell);"""
 
-AVX_INDEX = """var index = u32xN::splat(0);
-        cpu::lattice8(&floor, &mut index);"""
+AVX_INDEX = "let index = cpu::lattice8(floor);"
 
 AVX_GRID_FLOOR = "hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr()"
 
@@ -79,8 +78,7 @@ pub(pkg) fn strip8<const D:usize>(pos:&f32x8[4], seed:i32, first:bool, last:&mut
     var weights:f32x8[4]=[zero;4];
     for (i in 0..D){
         let floor=hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
-        var index=u32x8::splat(0);
-        cpu::lattice8(&floor,&mut index);
+        let index=cpu::lattice8(floor);
         base=base +% index *% PRIME[i];
         let t=pos[i]-floor;
         weights[i]=t*t*(3.0-2.0*t);

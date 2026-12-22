@@ -424,7 +424,7 @@ pub(pkg) fn apply4(
 @codegen::target_feature("avx2")
 fn displacement8<const D: usize>(key: &u32x8, radius: f32, shift: &mut f32x8[4]) {
     var word = u32x8::splat(0);
-    cpu::mix8(key, &mut word);
+    word = cpu::mix8(*key);
     var square = f32x8::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32x8>(word & 255) as f32x8) - 127.5;
@@ -565,7 +565,7 @@ fn scan8<
         floor[i] = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
         local[i] = pos[i] - floor[i] - 0.5;
         var index = u32x8::splat(0);
-        cpu::lattice8(&floor[i], &mut index);
+        index = cpu::lattice8(floor[i]);
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
@@ -2167,7 +2167,7 @@ fn scan8<
         *out = sites[0];
     } else if (q.output == VALUE) {
         var hash = u32x8::splat(0);
-        cpu::mix8(&(winner ^ 0xD1B54A35), &mut hash);
+        hash = cpu::mix8(winner ^ 0xD1B54A35);
         let bits = memory::bitcast<i32x8>(hash) >> 8;
         *out = (bits as f32x8) * (1.0 / 8388608.0);
     } else {

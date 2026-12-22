@@ -15,9 +15,9 @@ type Strip = f32x8[HEIGHT];
 // Cache the x contribution and the signed y coefficient of each corner.
 @codegen::target_feature("avx2")
 fn corner(code: &u32x8, dx: &f32x8, intercept: &mut f32x8, slope: &mut f32x8) {
-    var gx = f32x8::splat(0.0);
-    cpu::gradient8(code, &mut gx, slope);
+    let (gx, gy) = cpu::gradient8(*code);
     *intercept = *dx * gx;
+    *slope = gy;
 }
 
 // Compute each octave's row coordinates in eight-lane groups. The final
@@ -37,8 +37,7 @@ fn prepare(y: &Axis, scale: f32, rows: &mut Rows) {
     while (start < y.count) {
         let q = (index.min(f32x8::splat(end)) * y.step + y.offset) * scale;
         let j = hw::_mm256_floor_ps(hw::M256::from_repr(q)).repr();
-        var iy = u32x8::splat(0);
-        cpu::lattice8(&j, &mut iy);
+        let iy = cpu::lattice8(j);
         let v = q - j;
         let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
         (iy *% kernel::Y_PRIME).store(rows.key[..], start);
@@ -64,8 +63,7 @@ fn octave(xs: &f32x8, y: &Axis, layer: Layer, sum: &mut Strip) {
     let i = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
     let u = x - i;
     let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
-    var ix = u32x8::splat(0);
-    cpu::lattice8(&i, &mut ix);
+    let ix = cpu::lattice8(i);
     let code = layer.seed.cast_unsigned() +% (ix *% kernel::X_PRIME);
     var ax = f32x8::splat(0.0);
     var ay = f32x8::splat(0.0);
@@ -167,8 +165,7 @@ pub(pkg) fn grid(p: &Plan, out: SliceMut<f32>, grid: Grid3, seed: i32): Range {
                     let last = (length - 1) as f32; // Checked lane index.
                     let origin = (y.origin + (r as i64)) as f32; // Checked exact global index.
                     let ys = (origin + lanes.min(f32x8::splat(last))) * y.step + y.offset;
-                    var n = f32x8::splat(0.0);
-                    cpu::fractal2x8(&p.base, &x, &ys, seed, &mut n);
+                    let n = cpu::fractal2x8(&p.base, x, ys, seed);
                     lo = n.lanes_lt(lo).select(n, lo);
                     hi = n.lanes_gt(hi).select(n, hi);
                     for (lane in 0..length) {

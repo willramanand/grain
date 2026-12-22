@@ -22,8 +22,7 @@ fn pair_table(x: i32, y: i32, seed: i32, table: &mut u32x8) {
     var key = seed.cast_unsigned() +% ((y.cast_unsigned() +% lanes) *% kernel::Y_PRIME) +% (x.cast_unsigned() +% 9) *% kernel::X_PRIME;
     var bits = u32x8::splat(0);
     for (_i in 0..10) {
-        var h = u32x8::splat(0);
-        cpu::mix8(&key, &mut h);
+        let h = cpu::mix8(key);
         bits = (bits << 3) | (h & 7);
         key = key -% kernel::X_PRIME;
     }
@@ -94,10 +93,8 @@ pub(pkg) fn plane(
         let v = y - j;
         let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
         let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-        var ix = u32x8::splat(0);
-        var iy = ix;
-        cpu::lattice8(&i, &mut ix);
-        cpu::lattice8(&j, &mut iy);
+        let ix = cpu::lattice8(i);
+        let iy = cpu::lattice8(j);
         let shift = (ix -% lowx.cast_unsigned()) *% 3;
         let row = iy -% lowy.cast_unsigned();
         var a = f32x8::splat(0.0);
@@ -131,8 +128,7 @@ fn cubes(x: i32, y: i32, z: i32, seed: i32, table: &mut u32[512]) {
         var code = key;
         var left = u32x8::splat(0);
         for (i in 0..size) {
-            var hash = u32x8::splat(0);
-            cpu::mix8(&code, &mut hash);
+            let hash = cpu::mix8(code);
             var h = u32x8::splat(0);
             simplex::encode3(&hash, &mut h);
             let north = hw::_mm256_permutevar8x32_epi32(
@@ -215,12 +211,9 @@ pub(pkg) fn volume(
         let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
         let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
         let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-        var ix = u32x8::splat(0);
-        var iy = ix;
-        var iz = ix;
-        cpu::lattice8(&i, &mut ix);
-        cpu::lattice8(&j, &mut iy);
-        cpu::lattice8(&k, &mut iz);
+        let ix = cpu::lattice8(i);
+        let iy = cpu::lattice8(j);
+        let iz = cpu::lattice8(k);
         let addr = (iy -% lowy.cast_unsigned()) +% ((ix -% lowx.cast_unsigned()) << 3) +% ((iz -% lowz.cast_unsigned()) << 6);
         // Bounds prove that each lane is in 0..511. The mask also makes
         // this invariant visible to the compiler before widening to usize.
@@ -277,10 +270,10 @@ fn finish<const D: usize>(
             let y = f32x8::load(ys, index) * frequency;
             var n = f32x8::splat(0.0);
             if (D == 2) {
-                cpu::block8(&x, &y, seed +% layer, &mut n);
+                n = cpu::block8(x, y, seed +% layer);
             } else {
                 let z = f32x8::load(zs, index) * frequency;
-                cpu::perlin3x8(&x, &y, &z, seed +% layer, &mut n);
+                n = cpu::perlin3x8(x, y, z, seed +% layer);
             }
             if (octaves.ridged) {
                 n = 1.0 - 2.0 * n.abs();
@@ -299,16 +292,9 @@ fn finish<const D: usize>(
         let x = f32x8::load(xs, tail);
         let y = f32x8::load(ys, tail);
         if (D == 2) {
-            cpu::fractal2x8(octaves, &x, &y, seed, &mut value);
+            value = cpu::fractal2x8(octaves, x, y, seed);
         } else {
-            cpu::fractal3x8(
-                octaves,
-                &x,
-                &y,
-                &f32x8::load(zs, tail),
-                seed,
-                &mut value
-            );
+            value = cpu::fractal3x8(octaves, x, y, f32x8::load(zs, tail), seed);
         }
         value.store(out[..], tail);
         simplex::include(&mut low, &mut high, &value);

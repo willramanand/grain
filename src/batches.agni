@@ -271,9 +271,9 @@ fn lattice8(
 ) {
     if (n.op == .perlin) {
         if (n.dim == 2) {
-            cpu::block8(a, b, seed, out);
+            *out = cpu::block8(*a, *b, seed);
         } else if (n.dim == 3) {
-            cpu::perlin3x8(a, b, c, seed, out);
+            *out = cpu::perlin3x8(*a, *b, *c, seed);
         } else {
             let pos: f32x8[4] = [*a, *b, *c, *d];
             packets::perlin8(&pos, seed, out);
@@ -354,21 +354,13 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
                 }
             },
             .white => {
-                generator_vectors::white8(&a, &b, &c, &d, n.dim, seed, &mut result);
+                result = generator_vectors::white8(a, b, c, d, n.dim, seed);
             },
             .value => {
-                generator_vectors::value8(&a, &b, &c, &d, n.dim, seed, &mut result);
+                result = generator_vectors::value8(a, b, c, d, n.dim, seed);
             },
             .checkerboard => {
-                generator_vectors::checkerboard8(
-                    &a,
-                    &b,
-                    &c,
-                    &d,
-                    n.dim,
-                    seed,
-                    &mut result
-                );
+                result = generator_vectors::checkerboard8(a, b, c, d, n.dim, seed);
             },
             .gradient | .distance => {
                 for (axis in 0..n.dim) {
@@ -1598,21 +1590,20 @@ fn simple<
         finish<CHECKER>(&parity, out);
     } else if (KIND == WHITE) {
         // Fold each scaled axis immediately. Canonicalize signed zero once before reading its bits.
-        var h = u32x8::splat(0);
         let x = memory::bitcast<u32x8>(coords[0] * p.scale + 0.0) *% kernel::X_PRIME;
         let y = memory::bitcast<u32x8>(coords[1] * p.scale + 0.0) *% kernel::Y_PRIME;
-        cpu::mix8(&(seed.cast_unsigned() +% x), &mut h);
+        var h = cpu::mix8(seed.cast_unsigned() +% x);
         let row = h +% y;
-        cpu::mix8(&row, &mut h);
+        h = cpu::mix8(row);
         if (D >= 3) {
             let z = memory::bitcast<u32x8>(coords[2] * p.scale + 0.0) *% kernel::Z_PRIME;
             let plane = h +% z;
-            cpu::mix8(&plane, &mut h);
+            h = cpu::mix8(plane);
         }
         if (D == 4) {
             let w = memory::bitcast<u32x8>(coords[3] * p.scale + 0.0) *% 0x27D4EB2F;
             let cube = h +% w;
-            cpu::mix8(&cube, &mut h);
+            h = cpu::mix8(cube);
         }
         finish<WHITE>(&h, out);
     } else {
@@ -1620,15 +1611,7 @@ fn simple<
         for (i in 0..D) {
             pos[i] = coords[i] * p.scale + 0.0;
         }
-        generator_vectors::value8(
-            &pos[0],
-            &pos[1],
-            &pos[2],
-            &pos[3],
-            D,
-            seed,
-            out
-        );
+        *out = generator_vectors::value8(pos[0], pos[1], pos[2], pos[3], D, seed);
     }
 }
 
@@ -1707,7 +1690,7 @@ fn term<const KIND: usize>(
         *dest = memory::bitcast<u32x8>(*coord * scale + 0.0) *% prime;
     } else if (KIND == CHECKER) {
         let whole = hw::_mm256_floor_ps(hw::M256::from_repr(*coord * scale)).repr();
-        cpu::lattice8(&whole, dest);
+        *dest = cpu::lattice8(whole);
     } else if (KIND == EUCLIDEAN) {
         let delta = *coord - factor;
         *dest = memory::bitcast<u32x8>(delta * delta);
@@ -1721,7 +1704,7 @@ fn term<const KIND: usize>(
 @codegen::target_feature("avx2")
 fn append<const KIND: usize>(a: &u32x8, b: &u32x8, dest: &mut u32x8) {
     if (KIND == WHITE) {
-        cpu::mix8(&(*a +% *b), dest);
+        *dest = cpu::mix8(*a +% *b);
     } else if (KIND == CHECKER) {
         *dest = *a ^ *b;
     } else {
@@ -1794,7 +1777,7 @@ fn regular_grid<
             term<KIND>(&x, p.scale, n.p, kernel::X_PRIME, &mut word);
             var a = word;
             if (KIND == WHITE) {
-                cpu::mix8(&(word +% seed.cast_unsigned()), &mut a);
+                a = cpu::mix8(word +% seed.cast_unsigned());
             }
             if (TILE == 1) {
                 var b = zero;
@@ -1911,8 +1894,7 @@ fn white_grid<const D: usize>(
         let x = (lanes + start) * g.x.step + g.x.offset;
         var word = zero;
         term<WHITE>(&x, p.scale, 0.0, kernel::X_PRIME, &mut word);
-        var a = zero;
-        cpu::mix8(&(word +% seed.cast_unsigned()), &mut a);
+        let a = cpu::mix8(word +% seed.cast_unsigned());
         for (j in 0..g.y.count) {
             term<WHITE>(
                 &f32x8::splat(g.y.at(j)),

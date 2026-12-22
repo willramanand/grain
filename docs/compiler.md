@@ -77,8 +77,16 @@ baseline and an AVX2 function by value, neither of them inlined. The probe
 driver runs it in both modes.
 
 Agni 0.10.0 and older rejected the AVX2 signature (E0901) and crashed with
-0xc0000005 in the baseline call. Grain therefore passes every wide vector
-by reference.
+0xc0000005 in the baseline call. Grain therefore passed every wide vector
+by reference. The eight-lane lattice, Perlin and value-noise kernels now
+take and return values. References remain in these places:
+
+* Functions that write several results, a strip or an accumulator.
+* The generated [packet](../tools/packets.py), [cell](../tools/search.py)
+  and [support](../tools/support.py) kernels. One template serves 4, 8 and
+  16 lanes, and arrays of vectors are passed by reference in any case.
+* The AVX-512 kernels. No test host can run them with the feature enabled,
+  so a new calling convention there would go out untested.
 
 ### Release code generation
 

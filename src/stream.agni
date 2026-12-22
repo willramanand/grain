@@ -32,9 +32,9 @@ fn noise<const D: usize>(op: Op, x: &Point, seed: i32, out: &mut f32x8) {
     match op {
         .perlin => {
             if (D == 2) {
-                cpu::block8(&x[0], &x[1], seed, out);
+                *out = cpu::block8(x[0], x[1], seed);
             } else if (D == 3) {
-                cpu::perlin3x8(&x[0], &x[1], &x[2], seed, out);
+                *out = cpu::perlin3x8(x[0], x[1], x[2], seed);
             } else {
                 packets::perlin8(x, seed, out);
             }
@@ -49,15 +49,7 @@ fn noise<const D: usize>(op: Op, x: &Point, seed: i32, out: &mut f32x8) {
             }
         },
         .value => {
-            generator_vectors::value8(
-                &x[0],
-                &x[1],
-                &x[2],
-                &x[3],
-                D,
-                seed,
-                out
-            );
+            *out = generator_vectors::value8(x[0], x[1], x[2], x[3], D, seed);
         },
         .super_simplex => {
             support::smooth8(x, D, seed, out);
@@ -234,8 +226,7 @@ pub(pkg) fn dense_cells<
         let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
         let x0 = ((lanes + start) * g.x.step + g.x.offset) * scale + 0.0;
         let cell = hw::_mm256_floor_ps(hw::M256::from_repr(x0)).repr();
-        var column = u32x8::splat(0);
-        cpu::lattice8(&cell, &mut column);
+        let column = cpu::lattice8(cell);
         let xcode = seed.cast_unsigned() +% column *% kernel::X_PRIME;
         var pos: Point = [x0, zero, zero, zero];
         let depths: usize = if (D == 2) { 1 } else { g.z.count };
@@ -360,25 +351,23 @@ pub(pkg) fn apply<const D: usize>(p: &Pipeline, x: &Point, seed: i32, out: &mut 
             scaled<D>(x, p.scale, &mut point);
             match n.op {
                 .white => {
-                    generator_vectors::white8(
-                        &point[0],
-                        &point[1],
-                        &point[2],
-                        &point[3],
+                    *out = generator_vectors::white8(
+                        point[0],
+                        point[1],
+                        point[2],
+                        point[3],
                         D,
-                        seed,
-                        out
+                        seed
                     );
                 },
                 .checkerboard => {
-                    generator_vectors::checkerboard8(
-                        &point[0],
-                        &point[1],
-                        &point[2],
-                        &point[3],
+                    *out = generator_vectors::checkerboard8(
+                        point[0],
+                        point[1],
+                        point[2],
+                        point[3],
                         D,
-                        seed,
-                        out
+                        seed
                     );
                 },
                 .sine => {
@@ -637,7 +626,7 @@ fn project_xy(local: &Point, code: &u32x8, table: &mut Projection[16]) {
             }
         }
         var h = zero;
-        cpu::mix8(&key, &mut h);
+        h = cpu::mix8(key);
         let a = one ^ (h << 31);
         let b = one ^ ((h & 2) << 30);
         let c = one ^ ((h & 4) << 29);
@@ -678,8 +667,7 @@ fn project(
     var fade = local;
     for (i in 0..4) {
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
-        var idx = u32x8::splat(0);
-        cpu::lattice8(&floor, &mut idx);
+        let idx = cpu::lattice8(floor);
         code = code +% idx *% PRIMES[i];
         let t = pos[i] - floor;
         local[i] = t;

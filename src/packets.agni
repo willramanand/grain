@@ -178,8 +178,7 @@ pub(pkg) fn perlin8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
     for (i in 0..4) {
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
         local[i] = pos[i] - floor;
-        var index = u32x8::splat(0);
-        cpu::lattice8(&floor, &mut index);
+        let index = cpu::lattice8(floor);
         base = base +% (index *% PRIME[i]);
     }
     var fade: f32x8[4] = [f32x8::splat(0.0); 4];
@@ -237,8 +236,7 @@ pub(pkg) fn simplex8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
         let x = pos[i] + skew * sum;
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
         local[i] = x - floor;
-        var index = u32x8::splat(0);
-        cpu::lattice8(&floor, &mut index);
+        let index = cpu::lattice8(floor);
         key = key +% (index *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.

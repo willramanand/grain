@@ -28,8 +28,7 @@ fn prepare(z: Axis, scale: f32, layers: &mut Layers) {
     while (start < z.count) {
         let q = (indices.min(f32x8::splat(end)) * z.step + z.offset) * scale;
         let k = hw::_mm256_floor_ps(hw::M256::from_repr(q)).repr();
-        var iz = u32x8::splat(0);
-        cpu::lattice8(&k, &mut iz);
+        let iz = cpu::lattice8(k);
         let w = q - k;
         let r = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
         (iz *% kernel::Z_PRIME).store(layers.key[..], start);
@@ -55,8 +54,7 @@ struct Face {
 
 @codegen::target_feature("avx2")
 fn ramp(code: &u32x8, x: &f32x8, y: &f32x8, out: &mut Ramp) {
-    var h = u32x8::splat(0);
-    cpu::mix8(code, &mut h);
+    let h = cpu::mix8(*code);
     let xy = h.lanes_lt(u32x8::splat(0x55555555));
     let first = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(*x, *y);
     let xsign = (h & 1).lanes_ne(u32x8::splat(0));
@@ -113,8 +111,7 @@ fn accumulate(
         let v = f32x8::splat(ys - j);
         let s = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
         let t = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-        var ix = u32x8::splat(0);
-        cpu::lattice8(&i, &mut ix);
+        let ix = cpu::lattice8(i);
         let iy = (j as i32).cast_unsigned(); // Checked domain and integral floor.
         let base = ix *% kernel::X_PRIME +% (iy *% kernel::Y_PRIME) +% (seed +% layer).cast_unsigned();
         let zero = f32x8::splat(0.0);
