@@ -85,7 +85,7 @@ fn leaf(n: Instruction, inputs: Span[4]): Span {
         },
         .vector => symmetric(16.0),
         .perlin => symmetric(8.0),
-        .simplex | .continuous => symmetric(16.0),
+        .simplex => symmetric(16.0),
         .super_simplex => symmetric(64.0),
         .value => symmetric(1.001),
         _ => symmetric(1.0),

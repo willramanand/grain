@@ -1,4 +1,4 @@
-import {catalog, makeNode, slots, spec, ordered, connected, compatible, encode, decode, presets, preset, toText, fromText} from './graph.js';
+import {catalog, bases, makeNode, slots, spec, ordered, connected, compatible, encode, decode, presets, preset, toText, fromText} from './graph.js';
 import {draw} from './surface.js';
 import {volumeMesh} from './volume.js';
 
@@ -251,12 +251,15 @@ function inspect() {
       }
       continue;
     }
+    if (label === 'Kernel') {
+      choices(label, bases, n.words[slot], v => change(slot, v));
+      continue;
+    }
     const options = {
       Normalize: ['Raw', 'Normalized'],
       Plane: ['XY', 'XZ', 'YZ', 'XW', 'YW', 'ZW'],
       Axis: ['X', 'Y', 'Z', 'W'],
       Metric: metrics,
-      Kernel: ['Gradient', 'Simplex matrix', 'Simplex outer', 'Super matrix', 'Super outer'],
       Improve: ['XY', 'XZ'],
       Interpolation: ['Linear', 'Hermite', 'Quintic']
     }[label];

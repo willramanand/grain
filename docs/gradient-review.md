@@ -64,8 +64,9 @@ If y wins the largest-coordinate test, its step is first. Otherwise
 x comes first when `u >= w` and z comes first when `u < w`. The last
 step uses the opposite choice between x and z whenever y does not
 come last. This preserves x, y, z tie priority and works with both
-table offsets and direct hash increments. The [existing discontinuity
-at a 3D simplex rank boundary](numerics-v1.md) remains.
+table offsets and direct hash increments. The discontinuity
+that 3D simplex then had at rank boundaries was unaffected. A later
+change of support [removed it](numerics-v1.md#continuity).
 
 ## Checks
 

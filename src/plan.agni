@@ -249,7 +249,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
             .avx512 => 16,
             _ => 1,
         };
-        let info = Description {
+        var info = Description {
             revision: 2,
             dimensions: dimensions,
             profile: options.profile,
@@ -261,6 +261,24 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
             live_slots: instructions.slots - program::INPUTS,
             output_bound: instructions.bound
         };
+        // Plain simplex has its own grid and position loops. They give the
+        // same values as the instruction stream, which AVX-512 still runs.
+        if (
+            nodes.len() == 1 && nodes[0].op == .simplex && dimensions < 4 && backend != .avx512
+        ) {
+            info.kind = .simplex;
+            info.live_slots = 0;
+            return ok(
+                Plan {
+                    info: info,
+                    base: try prepare_octaves(nodes[0], 1),
+                    ridge: UNIT,
+                    mask: 1.0,
+                    steps: ArrayList<Step>::new(),
+                    expanded: program::empty()
+                }
+            );
+        }
         return ok(
             Plan {
                 info: info,
@@ -319,9 +337,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         kind = .fractal;
         if (nodes[0].op == .perlin) {
             kind = .perlin;
-        }
-        if (nodes[0].op == .simplex) {
-            kind = .simplex;
         }
     }
     if (dimensions == 2 && is_fused(nodes)) {

@@ -240,8 +240,8 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         }
     }
 
-    // Put the documented 3D rank boundary in lane four of a packed
-    // group. Compare both sides of the one-ULP jump and cycle the axes
+    // Put a 3D rank boundary in lane four of a packed group. Compare
+    // the adjacent inputs on both sides of it and cycle the axes
     // so every pair participates in rank ties.
     let unit = Noise::simplex(1.0);
     let tie = f32::from_bits(0xbe2cacad);

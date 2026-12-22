@@ -34,10 +34,9 @@ The [C++ consumer](main.cpp) reproduces the counts, world-space origins, modular
 
 ## Exclusions
 
-The other 30 Grain recipes lack equivalent controls in the pinned native nodes.
+The other 26 Grain recipes lack equivalent controls in the pinned native nodes.
 
-* Compact-support simplex has no independent counterpart.
-* Fifteen scalar-source warp cases sample one scalar field separately for each axis. The native FastNoise2 warp sources produce vectors.
+* Twelve scalar-source warp cases sample one scalar field separately for each axis. The native FastNoise2 warp sources produce vectors.
 * Eight ranked cell cases use a spatially varying Minkowski exponent. Grain samples this once per query and FastNoise2 per candidate displacement. FastNoise2 lookup selects only the nearest site.
 * Four weighted or dynamically controlled fractals and two dynamic multilayer warps require per-sample amplitude normalization. Substituting a fixed divisor would change the requested work.
 

@@ -644,7 +644,6 @@ fn latticeN<const D:usize, const MODE:usize, const FULL:usize>(
     let skew:f32 = if (D == 2) {kernel::SKEW2} else if (D == 3) {kernel::SKEW3} else {0.30901699437494745};
     let inverse:f32 = if (D == 2) {kernel::UNSKEW2} else if (D == 3) {0.5} else {0.1381966011250105};
     let unit:f32 = 1.0 / ((D + 1) as f32);
-    let radius:f32 = if (D == 2) {0.5} else {0.6};
     let zero = f32xN::splat(0.0);
     let one = f32xN::splat(1.0);
     var key = u32xN::splat(seed.cast_unsigned());
@@ -667,12 +666,12 @@ fn latticeN<const D:usize, const MODE:usize, const FULL:usize>(
     }
     var value:f32xN[4] = [zero;4];
     if (FULL == 0) {
-        cornerN<D,MODE>(&key,&local,inverse,&f32xN::splat(radius),&mut value);
-        prefixN<D,MODE,1>(&key,&local,&rank,inverse,radius,&mut value);
-        prefixN<D,MODE,2>(&key,&local,&rank,inverse,radius,&mut value);
-        if (D >= 3) {prefixN<D,MODE,3>(&key,&local,&rank,inverse,radius,&mut value);}
-        if (D == 4) {prefixN<D,MODE,4>(&key,&local,&rank,inverse,radius,&mut value);}
-        let scale:f32 = if (D == 2) {99.0} else if (D == 3) {32.0} else {25.0};
+        cornerN<D,MODE>(&key,&local,inverse,&f32xN::splat(0.5),&mut value);
+        prefixN<D,MODE,1>(&key,&local,&rank,inverse,0.5,&mut value);
+        prefixN<D,MODE,2>(&key,&local,&rank,inverse,0.5,&mut value);
+        if (D >= 3) {prefixN<D,MODE,3>(&key,&local,&rank,inverse,0.5,&mut value);}
+        if (D == 4) {prefixN<D,MODE,4>(&key,&local,&rank,inverse,0.5,&mut value);}
+        let scale:f32 = if (D == 2) {99.0} else if (D == 3) {kernel::SIMPLEX_GAIN3} else {kernel::SIMPLEX_GAIN4};
         for (i in 0..D) {value[i] = value[i] * scale + 0.0;}
         *out = value;
         return;
@@ -737,7 +736,7 @@ pub(pkg) fn smoothN(pos:&f32xN[4], dim:usize, seed:i32, out:&mut f32xN) {
 pub(pkg) fn basisN<const D:usize>(pos:&f32xN[4], seed:i32, kind:i32, out:&mut f32xN[4]) {
     if (kind == 0) {
         gridN<D>(pos,seed,out);
-    } else if (kind == 2) {
+    } else if (kind == 6) {
         latticeN<D,2,0>(pos,seed,out);
     } else if (kind == 4) {
         latticeN<D,2,1>(pos,seed,out);

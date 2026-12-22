@@ -30,7 +30,7 @@ Each **44-byte node** starts at `32 + 44 * (id - 1)`. IDs start at one. Words 0,
 | Tag | Operation | Inputs | Parameters in order |
 | ---: | --- | --- | --- |
 | 1 | Perlin | Domain A | Feature size |
-| 2 | Simplex | Domain A | Feature size |
+| 2 | Retired | | [Rejected](#retired-numbers) |
 | 3 | Perlin fBm | Domain A | Feature size and explicit octave settings |
 | 4 | Ridged Perlin | Domain A | Feature size and explicit octave settings |
 | 5 | Constant | None | Value |
@@ -41,6 +41,20 @@ Each **44-byte node** starts at `32 + 44 * (id - 1)`. IDs start at one. Words 0,
 
 Domain zero is the original point. Other domain inputs must identify a prior transform. Scalar inputs must identify prior value nodes. Self-references, forward references, unused nodes and a domain result are rejected. Topological order makes cycles impossible. `invalid_graph` reports the offending node and reference. The decoder checks length, revisions and count before allocating the bounded node list. A valid record occupies 76 to 11,296 bytes. The caller handles file size limits before reading an entire untrusted file.
 
+`Noise::simplex` writes tag 17 of [revision 2](#native-revision-2), so a 2D or 3D graph that uses it is a revision 2 file.
+
+### Retired numbers
+
+Operation tag 2 and vector bases 1 and 2 named simplex generators with a squared support of 0.6. Their samples [jumped between adjacent inputs](numerics-v1.md#continuity) in 3D and 4D, so they were deleted. The numbers will never be assigned again.
+
+| Number | Decoding it returns | Replacement |
+| --- | --- | --- |
+| Operation tag 2 | `invalid_encoding` at the byte offset of the tag | Tag 17 |
+| Vector basis 1 | `invalid_parameter` with the node number | Basis 5 |
+| Vector basis 2 | `invalid_parameter` with the node number | Basis 6 |
+
+Tag 2 is rejected in 2D too, although tag 17 has the same 2D samples. Nothing is substituted silently, so rebuild such a graph with the constructor. Every remaining number keeps its samples, so the format and numerical revisions are unchanged.
+
 ## Native revision 2
 
 The encoder selects revision 2 for any 4D graph or any graph containing at least one operation beyond tag 12. A 2D or 3D graph containing only original operations must use revision 1. Schema, generator and coordinate words at offsets 4, 8 and 12 all equal 2. A mixed header is invalid. Dimension at 16 is 2, 3 or 4. Profile, count and result have the same meanings as before.
@@ -50,7 +64,7 @@ A record is **56 bytes**. The first eleven words retain the revision 1 layout. W
 | Tags in order | Operators | Inputs and controls |
 | --- | --- | --- |
 | 1–12 | Original operations | As above. Uniform scale also scales w, whose translation is zero. |
-| 13–18 | Value, white, checkerboard, sine, continuous simplex, SuperSimplex | A domain, p size |
+| 13–18 | Value, white, checkerboard, sine, simplex, SuperSimplex | A domain, p size |
 | 19–21 | Cellular value, distance, lookup | A domain for 19–20 or lookup field for 21. p size, q jitter, integer metric plus eight times distance mode |
 | 22–23 | Gradient, point distance | A domain, p–s weights or center, integer metric for 23 |
 | 24–27 | Subtract, divide, modulus, power | A and B values |
@@ -77,7 +91,7 @@ A record is **56 bytes**. The first eleven words retain the revision 1 layout. W
 | 65 | Component vector | A–D simultaneous x, y, z, w fields |
 | 66 | Weighted warp | A must reference tag 59 or 60, B strength |
 
-Axis numbers are x, y, z, w from zero. Rotation planes are XY, XZ, YZ, XW, YW and ZW from zero. Vector bases are gradient grid, simplex matrix, simplex outer product, SuperSimplex matrix and SuperSimplex outer product from zero. Metrics in order are Euclidean, squared Euclidean, Manhattan, hybrid, max-axis and Minkowski. Distance modes in order are first operand, second operand, absolute difference, sum, product and ratio. Value and lookup use mode zero. The ranked selector is `metric + 8*mode + 64*firstRank + 256*secondRank`. Ranks are zero-based through three. For value and lookup, secondRank must be one. Ratios cannot select rank zero as denominator.
+Axis numbers are x, y, z, w from zero. Rotation planes are XY, XZ, YZ, XW, YW and ZW from zero. Vector bases are gradient grid 0, SuperSimplex matrix 3, SuperSimplex outer product 4, simplex matrix 5 and simplex outer product 6. Numbers 1 and 2 are [retired](#retired-numbers). Metrics in order are Euclidean, squared Euclidean, Manhattan, hybrid, max-axis and Minkowski. Distance modes in order are first operand, second operand, absolute difference, sum, product and ratio. Value and lookup use mode zero. The ranked selector is `metric + 8*mode + 64*firstRank + 256*secondRank`. Ranks are zero-based through three. For value and lookup, secondRank must be one. Ratios cannot select rank zero as denominator.
 
 See the [field guide](fields.md) for operations, validation, the expanded schedule and its workspace. [Studio interoperability tests](../tools/studio/interop.test.mjs) construct records outside the library and check native preparation. Base64 in Studio encodes these same bytes. FastNoise2 node strings use their own format.
 

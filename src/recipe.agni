@@ -19,7 +19,6 @@ pub struct Fractal: Copy {
 /// Typed operation categories in the portable graph.
 pub(pkg) enum Op: Copy, ops::Eq {
     perlin,
-    simplex,
     fbm,
     ridged,
     constant,
@@ -34,7 +33,7 @@ pub(pkg) enum Op: Copy, ops::Eq {
     white,
     checkerboard,
     sine,
-    continuous,
+    simplex,
     super_simplex,
     cellular_value,
     cellular_distance,
@@ -132,11 +131,6 @@ pub(pkg) fn perlin(feature_size: f32): Graph {
     return single({ op: .perlin, p: feature_size });
 }
 
-/// Simplex noise at the requested feature size. The reflected 3D variant has small jumps at rank boundaries.
-pub(pkg) fn simplex(feature_size: f32): Graph {
-    return single({ op: .simplex, p: feature_size });
-}
-
 /// Sum Perlin octaves from low to high frequency, normalizing by total amplitude by default.
 pub(pkg) fn fbm(feature_size: f32, settings: Fractal): Graph {
     return single({ op: .fbm, p: feature_size, fractal: settings });
@@ -153,7 +147,7 @@ pub(pkg) fn constant(value: f32): Graph {
 }
 
 /// Identify operations that consume coordinates to produce gradient noise.
-pub(pkg) fn is_leaf(op: Op): bool => op == .perlin || op == .simplex || op == .fbm || op == .ridged;
+pub(pkg) fn is_leaf(op: Op): bool => op == .perlin || op == .fbm || op == .ridged;
 
 /// Identify operations with two scalar inputs.
 pub(pkg) fn binary(op: Op): bool => op == .add || op == .multiply || op == .minimum ||
@@ -178,7 +172,7 @@ pub(pkg) fn extended(nodes: Slice<Node>): bool {
 /// Operations accepting an optional chain of domain transforms.
 pub(pkg) fn generator(op: Op): bool {
     return is_leaf(op) || op == .value || op == .white || op == .checkerboard || op == .sine ||
-        op == .continuous || op == .super_simplex || op == .cellular_value ||
+        op == .simplex || op == .super_simplex || op == .cellular_value ||
         op == .cellular_distance || op == .vector || op == .gradient || op == .distance;
 }
 

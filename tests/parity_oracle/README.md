@@ -24,9 +24,8 @@ combination with jitter 0, 0.375 and 1 for each of five metrics. That gives
 30,675 basic cellular searches per build. The ranked cases use all four
 indices, three size and grid jitter pairs and eight metric settings,
 adding 196,320 ranked queries per build. A separate check requires an absolute
-difference below 0.000001 for the continuous generator on the two adjacent
-3D inputs in the [revision 1 rank-boundary example](../../docs/numerics-v1.md).
-It measures one pair. It cannot establish continuity over all inputs.
+difference below 0.000001 for simplex on one pair of adjacent 3D inputs in
+different simplices. The [boundary test](../boundaries.agni) covers thousands.
 
 ## Reference arithmetic
 
@@ -39,9 +38,9 @@ It measures one pair. It cannot establish continuity over all inputs.
 * Simplex references reproduce the binary32 projection onto the skewed lattice
   to retain the same output cell at large coordinates. They compute geometric
   distances and sums in binary64 with an absolute tolerance of 0.000004.
-  Classic 4D simplex accepts exactly the prefix sets of the stable descending
-  axis order. Continuous simplex and SuperSimplex sum **all** vertices inside
-  their support, independently of production ranking and pruning.
+  Simplex and SuperSimplex sum **all** vertices inside their support,
+  independently of production ranking and pruning. Agreement therefore also
+  shows that the ranked corners of simplex miss no contributing vertex.
 * For cellular fields the driver constructs all sites within three rings on
   every axis. It compares first and second distances, winning cell value and
   each coordinate of the winning site exactly. Distances use binary32
@@ -56,8 +55,7 @@ It measures one pair. It cannot establish continuity over all inputs.
   ranking to preserve ties in the presence of rounding.
 * For vector warps the reference forms complete signed Householder matrices
   and unit-vector outer products, then multiplies by each displacement.
-  Classic simplex uses the ranked prefix, while SuperSimplex includes all
-  contributing vertices. Each component must agree within 0.000005 and
+  Simplex and SuperSimplex bases include all contributing vertices. Each component must agree within 0.000005 and
   each unused component must be zero. The grid reference evaluates tensor
   products of cubic Hermite weights and uses a tolerance of 0.000001.
 

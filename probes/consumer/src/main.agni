@@ -215,7 +215,7 @@ fn run() fails g::Error {
     let mask = Noise::perlin(128.0);
     let terrain = broad.add(&ridge.mul(&mask));
     let general = terrain.clamp(-0.75, 0.75);
-    var wide = simplex.transform({ scale: 0.75, x: 0.125, y: -2.0, z: 0.5 });
+    var wide = perlin.transform({ scale: 0.75, x: 0.125, y: -2.0, z: 0.5 });
     for (i in 0..9) {
         let layer = Noise::perlin(32.0 + (i as f32));
         wide = layer.add(&wide);
@@ -226,7 +226,7 @@ fn run() fails g::Error {
     let raw_ridges = Noise::perlin_ridged(128.0, { octaves: 5, normalized: false });
     let raw_ridge = Noise::perlin_ridged(64.0, { octaves: 5, normalized: false });
     let raw_terrain = raw_broad.add(&raw_ridge.mul(&mask));
-    let shape = Noise::continuous_simplex(12.0).fbm({ octaves: 2 });
+    let shape = Noise::simplex(12.0).fbm({ octaves: 2 });
     let vector = Noise::vector(8.0, .simplex_matrix);
     let surface = shape.warp(&vector, 0.5).add(&Noise::cellular_distance(14.0, {}));
     phase(3);

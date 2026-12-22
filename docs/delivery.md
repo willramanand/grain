@@ -36,7 +36,7 @@ In the first phase the two lanes separated native implementation from comparator
 | Allocations | The control registered an allocation and reallocation. Seventeen plans across 27 grid and 6 position calls × 1,000 warm calls plus 1,000 rejected short outputs produced zero observed allocator or Windows heap events. The measurement covers these cases only. |
 | Concurrency | Scoped shared plans with independent buffers and seeds. [F2 partitions](../probes/workers.csv) with 1, 2, 4 and 32 workers matched serial output. |
 
-The first outstanding numerical limitation is a **3D simplex rank-boundary jump** of about 0.006394 between two adjacent inputs. [Exact input and output words](numerics-v1.md) and [upstream observations](../bench/results/rank-edge-fast.txt) are recorded. This variant is unsuitable for uses that require mathematical continuity. Same-coordinate checks passed. No existing-world compatibility is asserted.
+The delivered 3D simplex jumped by up to about 0.0064 between adjacent inputs. That generator has since been [deleted](numerics-v1.md#continuity). [Upstream observations](../bench/results/rank-edge-fast.txt) of the same effect remain on record. Same-coordinate checks passed. No existing-world compatibility is asserted.
 
 ## N6 qualification
 

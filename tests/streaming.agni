@@ -719,9 +719,7 @@ fn checks() fails g::Error {
     try traversal(&base.warp_progressive(&coherent, -1.75, settings));
     try portable_positions(&base.warp_progressive(&grid, -2.5, settings));
     try portable_positions(&base.warp_progressive(&outer, 4.5, settings));
-    try portable_positions(
-        &Noise::continuous_simplex(23.0).warp_independent(&outer, -3.5, f)
-    );
+    try portable_positions(&Noise::simplex(23.0).warp_independent(&outer, -3.5, f));
     try portable_positions(&Noise::perlin(1.75).warp(&grid, 0.5));
     try portable_positions(&Noise::value(2.25).warp_progressive(&grid, 1.75, f));
     try portable_positions(

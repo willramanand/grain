@@ -22,10 +22,7 @@ fn check_sample(noise: &Noise, expected: f32[3]) fails g::Error {
 fn fixtures() fails g::Error {
     try check_sample(&Noise::value(1.0), [0.36605312, 0.25192054, 0.25567223]);
     try check_sample(&Noise::white(1.0), [0.7029201, 0.833446, 0.582477]);
-    try check_sample(
-        &Noise::continuous_simplex(1.0),
-        [-0.15539867, 0.0, -0.00338596]
-    );
+    try check_sample(&Noise::simplex(1.0), [-0.15539867, 0.0, -0.00338596]);
     try check_sample(
         &Noise::super_simplex(1.0),
         [-0.08844879, -0.00010019, 0.08035692]
@@ -42,25 +39,18 @@ fn fixtures() fails g::Error {
     try check_sample(&Noise::sine(1.0), [-0.3657345995, -0.1124409020, 0.0140185395]);
     try check_sample(&Noise::checkerboard(1.0), [-1.0, -1.0, 1.0]);
     let perlin = try Noise::perlin(1.0).prepare4({});
-    let simplex = try Noise::simplex(1.0).prepare4({});
     let a = try perlin.sample(0.375, -1.625, 0.3125, -0.125, -1729);
-    let b = try simplex.sample(0.375, -1.625, 0.3125, -0.125, -1729);
     assert((a + 0.20066061).abs() < 0.000004);
-    assert((b - 0.03699328).abs() < 0.000004);
     return ok();
 }
 
 fn boundaries() fails g::Error {
-    // The original reflected 3D simplex jumps between these adjacent
-    // inputs. The compact-support variant must meet across the same face.
+    // Two skewed fractions tie between these adjacent inputs, so the ranked
+    // corners change. The dropped corner must have no weight on the shared face.
     let y = f32::from_bits(0xbe2cacad);
     let z = f32::from_bits(0xbf2babac);
     let x = f32::from_bits(0xbe2cacae);
-    let old = try Noise::simplex(1.0).prepare3({});
-    let legacy_a = try old.sample(y, y, z, 0);
-    let legacy_b = try old.sample(x, y, z, 0);
-    assert(legacy_a.to_bits() == 0x3b2f3340 && legacy_b.to_bits() == 0x3c1490c0);
-    let smooth = try Noise::continuous_simplex(1.0).prepare3({});
+    let smooth = try Noise::simplex(1.0).prepare3({});
     let a = try smooth.sample(y, y, z, 0);
     let b = try smooth.sample(x, y, z, 0);
     assert((a - b).abs() < 0.000001);
@@ -180,7 +170,6 @@ fn check_range(values: Slice<f32>, span: g::Range?) {
 fn backends(options: g::Options) fails g::Error {
     try positions(&Noise::perlin(7.3), options);
     try positions(&Noise::simplex(7.3), options);
-    try positions(&Noise::continuous_simplex(7.3), options);
     try positions(&Noise::super_simplex(7.3), options);
     let axes = g::PerAxis { x: 0.25, y: -0.75, z: 0.33, w: -1.5 };
     try positions(&Noise::gradient(axes), options);

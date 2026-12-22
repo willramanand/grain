@@ -39,17 +39,13 @@ fn noise<const D: usize>(op: Op, x: &Point, seed: i32, out: &mut f32x8) {
                 packets::perlin8(x, seed, out);
             }
         },
-        .simplex | .continuous => {
-            let continuous = match op {
-                .continuous => true,
-                _ => false,
-            };
+        .simplex => {
             if (D == 2) {
                 simplex::block2(&x[0], &x[1], seed, out);
-            } else if (D == 3 && !continuous) {
+            } else if (D == 3) {
                 simplex::block3(&x[0], &x[1], &x[2], seed, out);
             } else {
-                packets::simplex8(x, D, seed, continuous, out);
+                packets::simplex8(x, seed, out);
             }
         },
         .value => {
@@ -552,7 +548,7 @@ fn warp_basis<
         let axes: f32[4] = [n.p, n.q, n.r, n.s];
         for (j in 0..input.len()) {
             scaled<D>(&input[j], p.warp_scale, &mut point);
-            support::basis8<D>(&point, seed, BASIS as i32, &mut delta); // Checked constant basis 0..4.
+            support::basis8<D>(&point, seed, BASIS as i32, &mut delta); // Checked constant basis 0..6.
             for (axis in 0..D) {
                 let scale = amounts[j] * axes[axis] + 0.0;
                 moved[j][axis] += delta[axis] * scale + 0.0;
@@ -570,7 +566,7 @@ fn warp_basis<
             for (axis in 0..D) {
                 point[axis] = point[axis] * p.warp_scale + 0.0;
             }
-            support::basis8<D>(&point, seed +% (i * 4), BASIS as i32, &mut delta); // Checked constant basis 0..4.
+            support::basis8<D>(&point, seed +% (i * 4), BASIS as i32, &mut delta); // Checked constant basis 0..6.
             for (axis in 0..D) {
                 moved[j][axis] += delta[axis] * amp;
             }
@@ -603,11 +599,11 @@ pub(pkg) fn warp_strip<
         0 => {
             warp_basis<D, 0>(p, input, seed, moved[..n], out[..n]);
         },
-        1 => {
-            warp_basis<D, 1>(p, input, seed, moved[..n], out[..n]);
+        5 => {
+            warp_basis<D, 5>(p, input, seed, moved[..n], out[..n]);
         },
-        2 => {
-            warp_basis<D, 2>(p, input, seed, moved[..n], out[..n]);
+        6 => {
+            warp_basis<D, 6>(p, input, seed, moved[..n], out[..n]);
         },
         3 => {
             warp_basis<D, 3>(p, input, seed, moved[..n], out[..n]);

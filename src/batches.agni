@@ -41,15 +41,14 @@ fn lattice4(op: Op, dim: usize, point: &f32x4[4], seed: i32): f32x4 {
             }
             packets::perlin4(point, seed, &mut value);
         },
-        .simplex | .continuous => {
+        .simplex => {
             if (dim == 2) {
                 return cpu::simplex2x4(point[0], point[1], seed);
             }
-            let continuous = op == .continuous;
-            if (dim == 3 && !continuous) {
+            if (dim == 3) {
                 return cpu::simplex3x4(point[0], point[1], point[2], seed);
             }
-            packets::simplex4(point, dim, seed, continuous, &mut value);
+            packets::simplex4(point, seed, &mut value);
         },
         .value => {
             return generator_vectors::value4(
@@ -117,7 +116,7 @@ fn execute4(p: &Program, work: SliceMut<f32x4>, root: i32, out: &mut f32x4) {
         let p1 = n.args[1];
         var result = f32x4::splat(0.0);
         match n.op {
-            .perlin | .simplex | .continuous | .value | .super_simplex => {
+            .perlin | .simplex | .value | .super_simplex => {
                 let point: f32x4[4] = [a, b, c, d];
                 result = lattice4(n.op, n.dim, &point, seed);
             },
@@ -283,20 +282,14 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
                     packets::perlin8(&pos, seed, &mut result);
                 }
             },
-            .simplex | .continuous => {
+            .simplex => {
                 if (n.dim == 2) {
                     simplex::block2(&a, &b, seed, &mut result);
-                } else if (n.dim == 3 && n.op == .simplex) {
+                } else if (n.dim == 3) {
                     simplex::block3(&a, &b, &c, seed, &mut result);
                 } else {
                     let pos: f32x8[4] = [a, b, c, d];
-                    packets::simplex8(
-                        &pos,
-                        n.dim,
-                        seed,
-                        n.op == .continuous,
-                        &mut result
-                    );
+                    packets::simplex8(&pos, seed, &mut result);
                 }
             },
             .minkowski => {
@@ -478,9 +471,7 @@ fn execute16(p: &Program, work: SliceMut<f32x16>, root: i32, out: &mut f32x16) {
             } else {
                 wide::perlin3(&a, &b, &c, seed, &mut result);
             }
-        } else if (
-            (n.op == .simplex && n.dim < 4) || (n.op == .continuous && n.dim == 2)
-        ) {
+        } else if (n.op == .simplex && n.dim < 4) {
             if (n.dim == 2) {
                 wide::simplex2(&a, &b, seed, &mut result);
             } else {
@@ -492,15 +483,9 @@ fn execute16(p: &Program, work: SliceMut<f32x16>, root: i32, out: &mut f32x16) {
                     let pos: f32x16[4] = [a, b, c, d];
                     packets::perlin16(&pos, seed, &mut result);
                 },
-                .simplex | .continuous => {
+                .simplex => {
                     let pos: f32x16[4] = [a, b, c, d];
-                    packets::simplex16(
-                        &pos,
-                        n.dim,
-                        seed,
-                        n.op == .continuous,
-                        &mut result
-                    );
+                    packets::simplex16(&pos, seed, &mut result);
                 },
                 .super_simplex => {
                     let pos: f32x16[4] = [a, b, c, d];

@@ -1,6 +1,6 @@
 # API Edition 2 pass
 
-This pass renamed and reshaped the public Agni interface. Recipe bytes, revisions, seeds and sampled values are the same as before. Old names have no aliases.
+This pass renamed and reshaped the public Agni interface. Seeds and the output of every remaining generator are the same as before. Old names have no aliases. The simplex generator that jumped in 3D and 4D was deleted, and **`simplex` now builds the one without jumps**, so code that keeps calling it gets different 3D and 4D values. See [Removed names](#removed-names).
 
 The caller below was written first, and the interface was changed until it read well.
 
@@ -52,15 +52,25 @@ Functions that make a value belong to its type.
 
 | Before | After | Reason |
 | --- | --- | --- |
-| `perlin`, `simplex`, `constant`, `value`, `super_simplex`, `white`, `checkerboard`, `sine`, `cellular_value`, `cellular_lookup`, `gradient`, `distance`, `vector` | `Noise::` plus the same name | Associated constructors |
+| `perlin`, `constant`, `value`, `super_simplex`, `white`, `checkerboard`, `sine`, `cellular_value`, `cellular_lookup`, `gradient`, `distance`, `vector` | `Noise::` plus the same name | Associated constructors |
 | `fbm(size, settings)`, `ridged(size, settings)` | `Noise::perlin_fbm`, `Noise::perlin_ridged` | Name the source. The methods `fbm` and `ridged` layer any field. |
-| `continuous(size)` | `Noise::continuous_simplex` | `continuous` named a property, not a source |
+| `continuous(size)` | `Noise::simplex` | The only simplex generator left |
 | `cellular_distance(size, s)`, `cellular_distances(size, s, result)` | `Noise::cellular_distance(size, s, result = .first)` | One operation with a default |
 | `components(x, y, z, w)` | `Noise::from_components` | Conversion from parts |
 | `distance_to(x, y, z, w, metric)` | `Noise::distance_by` | `_by` marks field-valued controls throughout |
 | `minkowski(center, power)` | `Noise::minkowski_distance` | Says what is measured |
 | `cells(...)` | `Cells::new(...)` | Associated constructor |
 | `decode(bytes)` | `Recipe::decode(bytes)` | Associated constructor |
+
+### Removed names
+
+| Removed | Replacement | Reason |
+| --- | --- | --- |
+| `simplex` with squared support 0.6 | `Noise::simplex` | Samples [jumped between adjacent inputs](numerics-v1.md#continuity) in 3D and 4D. The 2D values are unchanged. |
+| `.simplex_matrix`, `.simplex_outer` with squared support 0.6 | The same names | Same jumps. Now built on the continuous support, with new recipe numbers. |
+| `Noise::continuous_simplex` | `Noise::simplex` | Same generator, bytes and samples under the plain name |
+
+Recipes that contain a deleted generator [fail to decode](recipes.md#retired-numbers). Rebuild them with the replacement.
 
 ## Operations and types
 
@@ -73,7 +83,7 @@ Functions that make a value belong to its type.
 | `Axes` | `PerAxis` | `Axis` is a sampling axis. Omitted values are still zero. |
 | `scale_axes(Axes)` | `scale_axes(AxisFactors)` | Omitted factors are now one. **They used to be zero**, which flattened the axis. |
 | `offset_by(axis: i32, ...)`, `remove_dimension(axis: i32)` | `Coordinate` (`.x`, `.y`, `.z`, `.w`) | Rules out numbers that name no axis |
-| `rgba8(out, samples, low, high)` | `fill_rgba8(out, samples, range: Range)` | Same verb as other caller-buffer writes. Takes the range that a fill returns. |
+| `rgba8(out, samples, low, high)` | `fill_rgba8(out, samples, range: Range)` | Same verb as other caller-buffer writes. Fills return `Range?`, so unwrap it first. A constant field has equal limits, which are rejected, so the caller supplies display limits then. |
 | `Recipe.dimension()`, `Recipe.numerical_profile()` | `dimensions()`, `profile()` | Match `Description` |
 | `encode2/3/4(profile)` | `profile` defaults to `.strict` | Same default as `Options` |
 | `Recipe.prepare2/3/4(backend)` | `backend` defaults to `.auto` | Same default as `Options` |

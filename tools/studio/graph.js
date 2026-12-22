@@ -14,8 +14,9 @@ const ranked = ['Grid jitter', 'Size jitter', 'Power'];
 const modulation = [...warp, 'Amplitude', 'Gain field'];
 const factors = {X: 1, Y: 1, Z: 1, W: 1};
 const shift = {Scale: 1, X: 0, Y: 0, Z: 0};
+// Operation tags follow the order of this list. A retired tag keeps its place as null.
 const descriptions = [
-  ['Perlin', domain, size], ['Simplex', domain, size],
+  ['Perlin', domain, size], null,
   ['Perlin fBm', domain, size, octave], ['Ridged Perlin', domain, size, octave],
   ['Constant', [], {Value: .5}],
   ['Add', pair], ['Multiply', pair], ['Minimum', pair], ['Maximum', pair],
@@ -24,7 +25,7 @@ const descriptions = [
   ['Transform domain', domain, shift],
   ['Value', domain, size], ['White', domain, {Size: 1}],
   ['Checkerboard', domain, size], ['Sine', domain, size],
-  ['Continuous simplex', domain, size], ['SuperSimplex', domain, size],
+  ['Simplex', domain, size], ['SuperSimplex', domain, size],
   ['Cell value', domain, cells, null, 'Metric'],
   ['Cell distance', domain, cells, null, 'Metric'],
   ['Cell lookup', source, cells, null, 'Metric'],
@@ -61,7 +62,9 @@ const descriptions = [
   ['Weight warp', ['Layered warp', 'Strength']],
 ];
 
-export const catalog = descriptions.map(([name, inputs, floats = {}, octaves, integer], i) => {
+const operations = descriptions.map((entry, i) => {
+  if (!entry) return null;
+  const [name, inputs, floats = {}, octaves, integer] = entry;
   const tag = i + 1;
   const group = tag <= 5 || (tag >= 13 && tag <= 23) || (tag >= 51 && tag <= 54) || [62,65].includes(tag) ? 'Generators'
     : tag === 12 || (tag >= 35 && tag <= 38) || [46, 47, 48, 50, 61].includes(tag) ? 'Coordinates'
@@ -74,8 +77,14 @@ export const catalog = descriptions.map(([name, inputs, floats = {}, octaves, in
   return {name, inputs, parameters, group, tag};
 });
 
+export const catalog = operations.filter(Boolean);
+// Numbers stored for the Kernel parameter. One and two are retired.
+export const bases = [
+  [0, 'Gradient'], [5, 'Simplex matrix'], [6, 'Simplex outer'], [3, 'Super matrix'], [4, 'Super outer'],
+];
+
 export const slots = [1, 2, 11, 12];
-export const spec = node => catalog[node.words[0] - 1];
+export const spec = node => operations[node.words[0] - 1];
 export function compatible(node, label) {
   if (label === 'Layered warp') return [59,60].includes(node.words[0]);
   return (node.words[0] === 12) === (label === 'Domain');
@@ -93,7 +102,7 @@ export function fromText(input) {
 
 export function makeNode(id, tag, inputs = [], values = {}) {
   const words = [tag, 0, 0, 0, 0, 0, 0, 1, .5, 2, 1, 0, 0, 0];
-  for (const {slot, value, label} of catalog[tag-1].parameters) words[slot] = values[label] ?? value;
+  for (const {slot, value, label} of operations[tag-1].parameters) words[slot] = values[label] ?? value;
   inputs.forEach((source, i) => words[slots[i]] = source);
   return {id, words, x: 0, y: 0};
 }
@@ -102,11 +111,11 @@ export const presets = {
   'Highlands': [[3, [], {Size: 92, Octaves: 5}], [4, [], {Size: 42, Octaves: 3}],
     [1, [], {Size: 68}], [7, [2, 3]], [6, [1, 4]]],
   'Folded hills': [[12, [], {Scale: 1.3, X: -20}], [3, [1], {Size: 64}],
-    [2, [], {Size: 94}], [8, [2, 3]], [11, [4], {From: -.55, To: .55, Start: -1, End: 1}]],
+    [17, [], {Size: 94}], [8, [2, 3]], [11, [4], {From: -.55, To: .55, Start: -1, End: 1}]],
   'Ridgeline': [[4, [], {Octaves: 5, Size: 70}], [11, [1], {From: 0, To: 1, Start: -1, End: 1}]],
   'Marble': [[17, [], {Size: 60}], [1, [], {Size: 46}], [42, [1, 2], {Amplitude: 20, Octaves: 3}]],
   'Basalt': [[20, [], {Size: 30}], [33, [1], {Interval: .1}]],
-  'Simplex': [[2, [], {Size: 56}]],
+  'Simplex': [[17, [], {Size: 56}]],
 };
 
 export function preset(name) {

@@ -63,6 +63,14 @@ test('all presets round trip with typed sockets in 2D, 3D and 4D', () => {
   }
 });
 
+test('retired operation is neither offered nor decoded', () => {
+  assert(catalog.every(def => def.tag !== 2));
+  assert.deepEqual(catalog.filter(def => def.name === 'Simplex').map(def => def.tag), [17]);
+  const data = encode({nodes: [makeNode(1, 1)], output: 1, dim: 2, profile: 0});
+  new DataView(data).setUint32(32, 2, true);
+  assert.throws(() => decode(data), /Unknown operation/);
+});
+
 test('graph constraints, cycle detection and pruning', () => {
   const graph = preset('Highlands');
   const baseline = encode(graph);

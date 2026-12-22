@@ -255,7 +255,7 @@ fn corner3x4(code: u32x4, dx: f32x4, dy: f32x4, dz: f32x4): f32x4 {
     let x = dx - shift;
     let y = dy - shift;
     let z = dz - shift;
-    let r = (0.6 - x * x - y * y - z * z).max(f32x4::splat(0.0));
+    let r = (0.5 - x * x - y * y - z * z).max(f32x4::splat(0.0));
     let square = r * r;
     let ramp = dot3x4(code, x, y, z);
     return square * square * ramp;
@@ -304,7 +304,7 @@ pub(pkg) fn simplex3x4(x: f32x4, y: f32x4, z: f32x4, seed: i32): f32x4 {
     let cz = w - last_z.select(zero, one);
     let c = corner3x4(end -% last, cx, cy, cz);
     let d = corner3x4(end, u - 1.0, v - 1.0, w - 1.0);
-    return (a + b + c + d) * 32.0 + 0.0;
+    return (a + b + c + d) * kernel::SIMPLEX_GAIN3 + 0.0;
 }
 
 /// Dot the volume gradient with a corner displacement.

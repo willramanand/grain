@@ -196,20 +196,10 @@ def simplex(points, seed, data):
     def full_sum(support, gain):
         return np.sum(np.maximum(support - squared, 0)**4 * dot, axis=1) * gain
 
-    continuous = full_sum(0.5, {2: 100, 3: 76, 4: 62}[dim])
+    plain = full_sum(0.5, {2: 100, 3: 76, 4: 62}[dim])
     smooth = full_sum(dim / (dim + 1), {2: 18, 3: 8, 4: 5}[dim])
-    check("continuous", data[:, 4], continuous, points, seed, 4.0e-6)
+    check("simplex", data[:, 4], plain, points, seed, 4.0e-6)
     check("super_simplex", data[:, 5], smooth, points, seed, 4.0e-6)
-    order = np.argsort(-u, axis=1, kind="stable")
-    ranked = np.take_along_axis(offsets[None], order[:, None], axis=2)
-    prefix = (ranked[:, :, 0] <= 1) & (ranked[:, :, -1] >= 0)
-    prefix &= (np.diff(ranked, axis=-1) <= 0).all(axis=2)
-    if dim == 4:
-        # The classic five-corner variant intentionally has larger support
-        # than the tetrahedron faces, so only include the ranked prefix sets.
-        expected = np.sum(np.maximum(0.6 - squared, 0)**4 * dot * prefix, axis=1) * 25
-        check("simplex4", data[:, 7], expected, points, seed, 4.0e-6)
-
 
     # Construct full matrices independently, including every row and
     # column. Orthogonal products preserve length, outer products have
@@ -222,10 +212,9 @@ def simplex(points, seed, data):
     gradient = gradients(h, dim)
     gradient /= np.linalg.norm(gradient, axis=-1, keepdims=True)
     outer = normal[..., :, None] * gradient[..., None, :]
-    support = 0.5 if dim == 2 else 0.6
-    classic = prefix * np.maximum(support - squared, 0)**4 * {2: 99, 3: 32, 4: 25}[dim]
+    compact = np.maximum(0.5 - squared, 0)**4 * {2: 99, 3: 76, 4: 62}[dim]
     smooth = np.maximum(dim / (dim + 1) - squared, 0)**4 * {2: 18, 3: 8, 4: 5}[dim]
-    for kind, (weight, matrix) in enumerate(itertools.product((classic, smooth),
+    for kind, (weight, matrix) in enumerate(itertools.product((compact, smooth),
                                                                (orthogonal, outer)), 1):
         values = np.einsum("ij,ijab,ijb->ia", weight, matrix, d)
         for axis in range(dim):
@@ -332,8 +321,8 @@ def main():
         pair = probe(exe, rank_boundary(), 0, [1., 1.])[:, 4]
         jump = abs(float(pair[1]) - float(pair[0]))
         if jump > 1.e-6:
-            raise ValueError(f"continuous 3D jump at frozen rank boundary: {jump}")
-        print(f"continuous 3D rank pair absolute delta {jump:.9g}")
+            raise ValueError(f"simplex 3D jump at frozen rank boundary: {jump}")
+        print(f"simplex 3D rank pair absolute delta {jump:.9g}")
         for dim in (2, 3, 4):
             total = 0
             for seed in SEEDS:

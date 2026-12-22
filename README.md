@@ -6,7 +6,7 @@ Grain is a procedural noise library for Agni. Build a field from generators, tra
 
 | What you need | Where to look |
 | --- | --- |
-| Continuous simplex, SuperSimplex, value, white, cellular and distance fields | [Choose a generator](docs/fields.md#choose-a-source) |
+| Simplex, SuperSimplex, value, white, cellular and distance fields | [Choose a generator](docs/fields.md#choose-a-source) |
 | Fractals over arbitrary graphs, animated coordinates and vector warps | [Layer and transform fields](docs/fields.md#layers-and-vector-fields) |
 | Repeating textures, RGBA8 and 4D grids | [Run a texture example](docs/fields.md#a-repeating-terrain-texture) |
 | Binary recipes and compatibility | [Read the wire format](docs/recipes.md) |
@@ -62,7 +62,7 @@ fn main(): i32 {
 
 | Operation | Semantics |
 | --- | --- |
-| `Noise::perlin(size)`, `Noise::simplex(size)` | Gradient fields in two through four dimensions. Larger finite positive sizes broaden features. The reflected 3D simplex variant has [small jumps at certain boundaries](docs/numerics-v1.md). |
+| `Noise::perlin(size)`, `Noise::simplex(size)` | Gradient fields in two through four dimensions. Larger finite positive sizes broaden features. Both are [continuous](docs/numerics-v1.md#continuity). |
 | `Noise::perlin_fbm(size, settings)`, `Noise::perlin_ridged(size, settings)` | Perlin octaves. Set `octaves` to 1–16. Defaults are `gain: 0.5`, `lacunarity: 2.0` and `normalized: true`. Valid gain is 0–1 and lacunarity 1–4. |
 | `Noise::constant(value)`, `add`, `mul`, `min`, `max` | Combine finite scalar outputs pointwise. Binary methods take the other noise by shared reference. |
 | `clamp(low, high)`, `remap(low, high, start, end)` | Clamp explicitly or extrapolate an affine map. A remap requires distinct source endpoints. |

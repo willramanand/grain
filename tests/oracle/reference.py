@@ -68,10 +68,10 @@ def simplex(p, seed):
     if len(p) == 2:
         skew = F((np.sqrt(3) - 1) / 2)
         unskew = F((3 - np.sqrt(3)) / 6)
-        radius, gain = F(0.5), F(100)
+        gain = F(100)
     else:
         skew, unskew = F(1 / 3), F(0.5)
-        radius, gain = F(0.6), F(32)
+        gain = F(76)
 
     tilted = p + p.sum(axis=0) * skew
     origin = np.floor(tilted)
@@ -86,7 +86,7 @@ def simplex(p, seed):
         vertex = origin.astype(np.int32) + offset.astype(np.int32)
         relative = d - offset
         delta = relative - relative.sum(axis=0) * unskew
-        attenuation = radius
+        attenuation = F(0.5)
         for component in delta:
             attenuation = attenuation - component * component
         squared = np.square(np.maximum(attenuation, F(0)))

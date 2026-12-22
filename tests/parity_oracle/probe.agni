@@ -1,6 +1,7 @@
 module main;
 
 import generators;
+import kernel;
 import std::io;
 import std::math;
 
@@ -27,11 +28,14 @@ fn run() fails io::IoError {
         results[1] = generators::white(pos, dim, seed);
         results[2] = generators::checkerboard(pos, dim, seed);
         results[3] = generators::sine(pos, dim, seed);
-        results[4] = generators::continuous(pos, dim, seed);
+        results[4] = match dim {
+            2 => kernel::simplex2(pos[0], pos[1], seed),
+            3 => kernel::simplex3(pos[0], pos[1], pos[2], seed),
+            _ => generators::simplex4(pos, seed),
+        };
         results[5] = generators::super_simplex(pos, dim, seed);
         if (dim == 4) {
             results[6] = generators::perlin4(pos, dim, seed);
-            results[7] = generators::simplex4(pos, dim, seed);
         }
         let metrics: usize = 5;
         for (i in 0..metrics) {
@@ -46,8 +50,8 @@ fn run() fails io::IoError {
             }
         }
         for (i in 0..metrics) {
-            let kind = i as i32; // Checked range 0..4.
-            let offset = generators::vector(pos, dim, seed, kind);
+            let kinds: i32[5] = [0, 5, 6, 3, 4];
+            let offset = generators::vector(pos, dim, seed, kinds[i]);
             for (axis in 0..pos.len()) {
                 results[43 + i * 4 + axis] = offset[axis];
             }

@@ -4,7 +4,7 @@ A `Noise` is an owned expression. Build the graph once and call `prepare2`, `pre
 
 ## A repeating terrain texture
 
-This function uses a vector field to bend four octaves of continuous simplex. The first row and column are unique samples. The index immediately beyond the rectangle wraps back to its beginning.
+This function uses a vector field to bend four octaves of simplex. The first row and column are unique samples. The index immediately beyond the rectangle wraps back to its beginning.
 
 ```agni
 module main;
@@ -13,7 +13,7 @@ import grain as g;
 import grain::Noise;
 
 fn texture() fails g::Error {
-    let shape = Noise::continuous_simplex(12.0).fbm({ octaves: 4 });
+    let shape = Noise::simplex(12.0).fbm({ octaves: 4 });
     let flow = Noise::vector(24.0, .simplex_matrix);
     let terrain = shape.warp_progressive(&flow, 2.0, { octaves: 2 });
     let field = try terrain.prepare4({});
@@ -45,8 +45,8 @@ For an animated slice supply a `Grid4` with a single w index and vary its offset
 
 | Source | Behavior |
 | --- | --- |
-| `Noise::perlin(size)`, `Noise::simplex(size)` | Preserve the original 2D and 3D algorithms. The 4D gradient has one zero component and three signed unit components. Classic simplex retains possible jumps at rank boundaries in 3D and 4D. |
-| `Noise::continuous_simplex(size)` | Keeps the original 2D simplex and uses squared support ½ in 3D and 4D. Use it when switching the ranked corners must drop only zero-weight terms. |
+| `Noise::perlin(size)` | Interpolates lattice gradients with a quintic curve. The 4D gradient has one zero component and three signed unit components. |
+| `Noise::simplex(size)` | Squared support is ½ in every dimension, so a corner's weight is zero wherever the selected simplex changes and the field [has no jumps](numerics-v1.md#continuity). |
 | `Noise::super_simplex(size)` | Sums all supported vertices of a denser simplex neighborhood. More expensive than the ranked variant. |
 | `Noise::value(size)` | Interpolates signed lattice values with a quintic curve. |
 | `Noise::white(size)` | Hashes the bits of scaled binary32 coordinates, canonicalizing both zeros. |
@@ -83,7 +83,7 @@ The search ranks sites by Euclidean, squared, Manhattan, hybrid (L1 plus squared
 - With normalization enabled, the accumulated value is divided by the sum of the amplitudes actually used. Defaults are gain 0.5, lacunarity 2 and normalization on.
 - `warp` reads one displacement vector. `warp_progressive` evaluates each layer at the newly displaced point. `warp_independent` evaluates all layers at the original point with different frequencies. All axes of a layer see the same input. A scalar source gets distinct component seeds, `seed + 4*layer + axis`. A vector source gets `seed + 4*layer` for the whole vector.
 - `warp_by` reads amplitude from another field. `warp_layers` also accepts a gain field, axis multipliers, a fractal policy and either layering mode. Its field gain replaces the scalar gain. The normalization divisor uses the geometric sum of gains. Chaining `weight_warp(&strength)` scales each later amplitude by an additional factor of `1 - saturate(strength)*saturate(length(previousVector))`. At strength zero the output is unchanged.
-- `vector` constructs a Hermite-interpolated gradient grid, a simplex vector or a SuperSimplex vector. The matrix variants reflect local displacement about a hashed normal and apply independent signs. The outer variants project onto a normalized gradient, then scale a separately hashed direction. Use `Noise::from_components` for four custom fields. A scalar use reads x. Coordinate and cache wrappers preserve the vector when used as the warp input. Scalar arithmetic reads the first component.
+- `vector` constructs a Hermite-interpolated gradient grid, a simplex vector or a SuperSimplex vector. Every basis is [continuous](numerics-v1.md#continuity). The matrix variants reflect local displacement about a hashed normal and apply independent signs. The outer variants project onto a normalized gradient, then scale a separately hashed direction. Use `Noise::from_components` for four custom fields. A scalar use reads x. Coordinate and cache wrappers preserve the vector when used as the warp input. Scalar arithmetic reads the first component.
 
 ## Compose and transform
 
@@ -95,7 +95,7 @@ The search ranks sites by Euclidean, squared, Manhattan, hybrid (L1 plus squared
 | Coordinates | `transform`, `scale_axes`, `offset_axes`, `offset_by`, `displace3`, `displace4`, `rotate`, `improve_plane`, `add_dimension`, `remove_dimension` |
 | Reuse | `seed_offset`, `cache` |
 
-Division, remainder and dynamic remapping require a proven nonzero divisor. Remainder follows truncation toward zero. General power takes a nonnegative base, excluding zero for negative exponents. Integer power accepts signed bases and exponents 0–32. Signed square root preserves the input sign. Regular smooth min/max require a positive radius. The dynamic versions give a hard selection for nonpositive radius. `fade` accepts either threshold order, uses a midpoint for equal thresholds and offers linear, Hermite and quintic interpolation. `blend` saturates the weight. Terrace uses a positive step and smoothing from zero to one. Ping-pong reflects the scaled input at every integer. Output conversion `fill_rgba8` maps a `Range`, such as the one a fill returns, to clamped opaque grayscale words with red in the low byte, rounding ties upward. A numeric field always holds floating-point samples.
+Division, remainder and dynamic remapping require a proven nonzero divisor. Remainder follows truncation toward zero. General power takes a nonnegative base, excluding zero for negative exponents. Integer power accepts signed bases and exponents 0–32. Signed square root preserves the input sign. Regular smooth min/max require a positive radius. The dynamic versions give a hard selection for nonpositive radius. `fade` accepts either threshold order, uses a midpoint for equal thresholds and offers linear, Hermite and quintic interpolation. `blend` saturates the weight. Terrace uses a positive step and smoothing from zero to one. Ping-pong reflects the scaled input at every integer. Output conversion `fill_rgba8` maps a `Range` to clamped opaque grayscale words with red in the low byte, rounding ties upward. Fills return `Range?`, which is null for an empty output, so unwrap it before passing it on. A constant field has equal limits. `fill_rgba8` rejects them with `invalid_range`, so supply display limits in that case. A numeric field always holds floating-point samples.
 
 Rotation angles are radians. `improve_plane` orients XY or XZ relative to a lattice diagonal in three or more dimensions. `scale_axes` multiplies each coordinate by its own factor and leaves omitted ones alone. `offset_by` and `remove_dimension` name their axis as `.x`, `.y`, `.z` or `.w`. `offset_by` changes that one coordinate. `displace3` shifts up to three axes simultaneously. `displace4` includes w. Adding a dimension appends the value of a field evaluated at the original point, while removing one closes the gap in the remaining coordinates. Every intermediate dimension must lie in 2–4.
 

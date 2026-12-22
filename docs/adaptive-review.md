@@ -94,6 +94,5 @@ different fields. Qualification uses the supplied uniform grids only.
 The [measurements](../bench/results/adaptive/README.md) distinguish
 changes in elapsed time from static loop counts.
 
-The [documented 3D rank-boundary jump](numerics-v1.md) remains part
-of revision 1. Changing support or including additional corners would
-change existing samples. These optimizations preserve those words.
+The 3D rank-boundary jump was unaffected by these optimizations. The
+generator that had it was [deleted later](numerics-v1.md#continuity).

@@ -29,5 +29,5 @@ $cache = Get-Content "$build/CMakeCache.txt"
 foreach ($option in @("FASTNOISE2_STRICT_FP:BOOL=$fp", "FASTNOISE2_TOOLS:BOOL=OFF", "FASTNOISE2_TESTS:BOOL=OFF", "BUILD_SHARED_LIBS:BOOL=OFF")) {
     if ($option -notin $cache) { throw "missing cache option $option" }
 }
-cmake --build $build --config Release --parallel 4 --target reference rank_edge ref_diagnostics
+cmake --build $build --config Release --parallel 4 --target reference ref_diagnostics
 if ($LASTEXITCODE -ne 0) { throw "build failed" }

@@ -19,7 +19,9 @@ revision, target or machine.
 W denotes equivalent work with different sample values. Quality checks
 compare eight additional seeds, moments, lag and directional correlations,
 spectral bands, first differences and repeated planes. The 3D simplex rank
-edge has a small discontinuity on both implementations. See [fast](rank-edge-fast.txt)
+edge had a small discontinuity on both implementations when these results
+were recorded. Grain has since [narrowed the support](../../docs/numerics-v1.md#continuity),
+so its simplex rows describe the deleted generator. See [fast](rank-edge-fast.txt)
 and [strict](rank-edge-strict.txt) reference samples. All comparisons against
 Grain strict scalar on the timed shapes and three seeds had zero bit
 differences for Grain strict portable4, strict AVX2 and fast auto. The

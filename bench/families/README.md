@@ -1,6 +1,6 @@
 # Grain family benchmarks
 
-Use this suite to measure prepared Grain fields and verify bulk output across backends. It exercises 69 recipes in two, three and four dimensions on x-fastest grids and separate position arrays. Each recipe also runs on a 2D periodic tile embedded in four dimensions. It supplies no FastNoise2 timings or performance thresholds.
+Use this suite to measure prepared Grain fields and verify bulk output across backends. It exercises 65 recipes in two, three and four dimensions on x-fastest grids and separate position arrays. Each recipe also runs on a 2D periodic tile embedded in four dimensions. It supplies no FastNoise2 timings or performance thresholds.
 
 Run from the repository root with Python 3.10 or newer and Agni 0.10.0. Supply the compiler path with `--agni` if needed.
 
@@ -15,10 +15,10 @@ The runner checks the locked package offline, checks formatting and first-party 
 
 | Family | Recipe |
 | --- | --- |
-| Generators | Perlin, simplex, continuous simplex, SuperSimplex, value, white, sine, checkerboard, constant, linear gradient, Euclidean and dynamic Minkowski point distance |
+| Generators | Perlin, simplex, SuperSimplex, value, white, sine, checkerboard, constant, linear gradient, Euclidean and dynamic Minkowski point distance |
 | Cellular | Value, lookup into value noise, first, second, difference, sum, product and ratio. The basic cases exercise five distance metrics. Ranked variants use all four ranks with dynamic grid jitter, size jitter and Minkowski power. |
 | Fractals | Four-octave Perlin and simplex fBm and ridged fields, with weighted and dynamically controlled variants for simplex |
-| Warps | Simplex displaced by five scalar sources and five vector bases. An additional set uses dynamic amplitude and gain with fixed per-axis coefficients. Each set has single, progressive and independent cases. |
+| Warps | Simplex displaced by four scalar sources and five vector bases. An additional set uses dynamic amplitude and gain with fixed per-axis coefficients. Each set has single, progressive and independent cases. |
 
 [The Agni harness](src/main.agni) defines each recipe and the exact coordinates. Every grid contains 1,056 samples in a 33 × 32 plane, 33 × 8 × 4 volume or 33 × 4 × 4 × 2 field. Each periodic tile has 33 × 32 samples and includes the cost of the torus embedding. Each positions call contains 1,051 points generated from independent modular sequences per axis. Positions have a partial final packet. A 33-wide tile has one partial packet per row. Expanded grids can fill packets across row boundaries.
 

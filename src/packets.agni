@@ -11,18 +11,10 @@ import std::arch::x86_64 as hw;
 const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4EB2F];
 
 @codegen::inline
-fn dot4(code: &u32x4, d: &f32x4[4], dim: usize, out: &mut f32x4) {
+fn dot4(code: &u32x4, d: &f32x4[4], out: &mut f32x4) {
     let a = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
-    if (dim == 3) {
-        let x = h.lanes_lt(u32x4::splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let y = h.lanes_lt(u32x4::splat(0x55555555)).select(d[1], d[2]);
-        let sx = memory::bitcast<f32x4>(memory::bitcast<u32x4>(x) ^ ((h & 1) << 31));
-        let sy = memory::bitcast<f32x4>(memory::bitcast<u32x4>(y) ^ ((h & 2) << 30));
-        *out = sx + sy;
-        return;
-    }
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
@@ -66,15 +58,15 @@ pub(pkg) fn perlin4(pos: &f32x4[4], seed: i32, out: &mut f32x4) {
         }
         var a = f32x4::splat(0.0);
         var b = a;
-        dot4(&key, &d, 4, &mut a);
+        dot4(&key, &d, &mut a);
         d[0] -= 1.0;
-        dot4(&(key +% PRIME[0]), &d, 4, &mut b);
+        dot4(&(key +% PRIME[0]), &d, &mut b);
         let low = a + fade[0] * (b - a);
         d[1] -= 1.0;
         key = key +% PRIME[1];
-        dot4(&(key +% PRIME[0]), &d, 4, &mut b);
+        dot4(&(key +% PRIME[0]), &d, &mut b);
         d[0] = local[0];
-        dot4(&key, &d, 4, &mut a);
+        dot4(&key, &d, &mut a);
         let high = a + fade[0] * (b - a);
         plane[i] = low + fade[1] * (high - low);
     }
@@ -83,41 +75,19 @@ pub(pkg) fn perlin4(pos: &f32x4[4], seed: i32, out: &mut f32x4) {
     *out = (lo + fade[3] * (hi - lo)) * 0.85;
 }
 
-/// Three- and four-dimensional simplex. Earlier axes win rank ties.
-pub(pkg) fn simplex4(
-    pos: &f32x4[4],
-    dim: usize,
-    seed: i32,
-    continuous: bool,
-    out: &mut f32x4
-) {
-    if (dim == 3) {
-        simplex_body4<3>(pos, seed, continuous, out);
-    } else {
-        simplex_body4<4>(pos, seed, continuous, out);
-    }
-}
-
-fn simplex_body4<const D: usize>(
-    pos: &f32x4[4],
-    seed: i32,
-    continuous: bool,
-    out: &mut f32x4
-) {
-    let skew: f32 = if (D == 3) { kernel::SKEW3 } else { 0.30901699437494745 };
-    let inverse: f32 = if (D == 3) { 0.5 } else { 0.1381966011250105 };
-    let radius: f32 = if (continuous) { 0.5 } else { 0.6 };
-    let gain: f32 = if (D == 3) { 76.0 } else if (continuous) { 62.0 } else { 25.0 };
+/// Four-dimensional simplex. Earlier axes win rank ties.
+pub(pkg) fn simplex4(pos: &f32x4[4], seed: i32, out: &mut f32x4) {
+    let skew: f32 = 0.30901699437494745;
     let zero = f32x4::splat(0.0);
     let one = f32x4::splat(1.0);
     var key = u32x4::splat(seed.cast_unsigned());
     var sum = zero;
-    for (i in 0..D) {
+    for (i in 0..4) {
         sum += pos[i];
     }
     var local: f32x4[4] = [zero; 4];
     var rank: f32x4[4] = [zero; 4];
-    for (i in 0..D) {
+    for (i in 0..4) {
         let x = pos[i] + skew * sum;
         let floor = x.floor();
         local[i] = x - floor;
@@ -125,7 +95,7 @@ fn simplex_body4<const D: usize>(
         key = key +% (memory::bitcast<u32x4>(index) *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i] = f32x4::splat((D - 1 - i) as f32);
+        rank[i] = f32x4::splat((3 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
@@ -135,26 +105,19 @@ fn simplex_body4<const D: usize>(
     var result = zero;
     // Every prefix is relative to the same lattice origin. Each coordinate
     // is reduced by one at most once. Preserve the accumulation order.
-    prefix4<D, 0>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix4<D, 1>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix4<D, 2>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix4<D, 3>(&key, &local, &rank, inverse, radius, &mut result);
-    if (D == 4) {
-        prefix4<D, 4>(&key, &local, &rank, inverse, radius, &mut result);
-    }
-    *out = result * gain;
+    prefix4<0>(&key, &local, &rank, &mut result);
+    prefix4<1>(&key, &local, &rank, &mut result);
+    prefix4<2>(&key, &local, &rank, &mut result);
+    prefix4<3>(&key, &local, &rank, &mut result);
+    prefix4<4>(&key, &local, &rank, &mut result);
+    *out = result * kernel::SIMPLEX_GAIN4;
 }
 
 @codegen::inline
-fn prefix4<
-    const D: usize,
-    const K: usize
->(
+fn prefix4<const K: usize>(
     base: &u32x4,
     local: &f32x4[4],
     rank: &f32x4[4],
-    inverse: f32,
-    radius: f32,
     result: &mut f32x4
 ) {
     let zero = f32x4::splat(0.0);
@@ -162,8 +125,8 @@ fn prefix4<
     var key = *base;
     var d = *local;
     var total = zero;
-    for (i in 0..D) {
-        if (K == D) {
+    for (i in 0..4) {
+        if (K == 4) {
             d[i] -= one;
             key = key +% PRIME[i];
         } else if (K > 0) {
@@ -173,34 +136,26 @@ fn prefix4<
         }
         total += d[i];
     }
-    let shift = total * inverse;
-    var weight = f32x4::splat(radius);
-    for (i in 0..D) {
+    let shift = total * 0.1381966011250105;
+    var weight = f32x4::splat(0.5);
+    for (i in 0..4) {
         d[i] -= shift;
         weight -= d[i] * d[i];
     }
     let active = weight.lanes_gt(zero).select(weight, zero);
     let sq = active * active;
     var product = zero;
-    dot4(&key, &d, D, &mut product);
+    dot4(&key, &d, &mut product);
     *result += sq * sq * product;
 }
 
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 @codegen::inline
-fn dot8(code: &u32x8, d: &f32x8[4], dim: usize, out: &mut f32x8) {
+fn dot8(code: &u32x8, d: &f32x8[4], out: &mut f32x8) {
     let a = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
-    if (dim == 3) {
-        let x = h.lanes_lt(u32x8::splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let y = h.lanes_lt(u32x8::splat(0x55555555)).select(d[1], d[2]);
-        let sx = memory::bitcast<f32x8>(memory::bitcast<u32x8>(x) ^ ((h & 1) << 31));
-        let sy = memory::bitcast<f32x8>(memory::bitcast<u32x8>(y) ^ ((h & 2) << 30));
-        *out = sx + sy;
-        return;
-    }
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
@@ -247,15 +202,15 @@ pub(pkg) fn perlin8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
         }
         var a = f32x8::splat(0.0);
         var b = a;
-        dot8(&key, &d, 4, &mut a);
+        dot8(&key, &d, &mut a);
         d[0] -= 1.0;
-        dot8(&(key +% PRIME[0]), &d, 4, &mut b);
+        dot8(&(key +% PRIME[0]), &d, &mut b);
         let low = a + fade[0] * (b - a);
         d[1] -= 1.0;
         key = key +% PRIME[1];
-        dot8(&(key +% PRIME[0]), &d, 4, &mut b);
+        dot8(&(key +% PRIME[0]), &d, &mut b);
         d[0] = local[0];
-        dot8(&key, &d, 4, &mut a);
+        dot8(&key, &d, &mut a);
         let high = a + fade[0] * (b - a);
         plane[i] = low + fade[1] * (high - low);
     }
@@ -264,45 +219,21 @@ pub(pkg) fn perlin8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
     *out = (lo + fade[3] * (hi - lo)) * 0.85;
 }
 
-/// Three- and four-dimensional simplex. Earlier axes win rank ties.
+/// Four-dimensional simplex. Earlier axes win rank ties.
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
-pub(pkg) fn simplex8(
-    pos: &f32x8[4],
-    dim: usize,
-    seed: i32,
-    continuous: bool,
-    out: &mut f32x8
-) {
-    if (dim == 3) {
-        simplex_body8<3>(pos, seed, continuous, out);
-    } else {
-        simplex_body8<4>(pos, seed, continuous, out);
-    }
-}
-
-@target::arch("x86_64")
-@codegen::target_feature("avx2")
-fn simplex_body8<const D: usize>(
-    pos: &f32x8[4],
-    seed: i32,
-    continuous: bool,
-    out: &mut f32x8
-) {
-    let skew: f32 = if (D == 3) { kernel::SKEW3 } else { 0.30901699437494745 };
-    let inverse: f32 = if (D == 3) { 0.5 } else { 0.1381966011250105 };
-    let radius: f32 = if (continuous) { 0.5 } else { 0.6 };
-    let gain: f32 = if (D == 3) { 76.0 } else if (continuous) { 62.0 } else { 25.0 };
+pub(pkg) fn simplex8(pos: &f32x8[4], seed: i32, out: &mut f32x8) {
+    let skew: f32 = 0.30901699437494745;
     let zero = f32x8::splat(0.0);
     let one = f32x8::splat(1.0);
     var key = u32x8::splat(seed.cast_unsigned());
     var sum = zero;
-    for (i in 0..D) {
+    for (i in 0..4) {
         sum += pos[i];
     }
     var local: f32x8[4] = [zero; 4];
     var rank: f32x8[4] = [zero; 4];
-    for (i in 0..D) {
+    for (i in 0..4) {
         let x = pos[i] + skew * sum;
         let floor = hw::_mm256_floor_ps(hw::M256::from_repr(x)).repr();
         local[i] = x - floor;
@@ -311,7 +242,7 @@ fn simplex_body8<const D: usize>(
         key = key +% (index *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i] = f32x8::splat((D - 1 - i) as f32);
+        rank[i] = f32x8::splat((3 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
@@ -321,28 +252,21 @@ fn simplex_body8<const D: usize>(
     var result = zero;
     // Every prefix is relative to the same lattice origin. Each coordinate
     // is reduced by one at most once. Preserve the accumulation order.
-    prefix8<D, 0>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix8<D, 1>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix8<D, 2>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix8<D, 3>(&key, &local, &rank, inverse, radius, &mut result);
-    if (D == 4) {
-        prefix8<D, 4>(&key, &local, &rank, inverse, radius, &mut result);
-    }
-    *out = result * gain;
+    prefix8<0>(&key, &local, &rank, &mut result);
+    prefix8<1>(&key, &local, &rank, &mut result);
+    prefix8<2>(&key, &local, &rank, &mut result);
+    prefix8<3>(&key, &local, &rank, &mut result);
+    prefix8<4>(&key, &local, &rank, &mut result);
+    *out = result * kernel::SIMPLEX_GAIN4;
 }
 
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 @codegen::inline
-fn prefix8<
-    const D: usize,
-    const K: usize
->(
+fn prefix8<const K: usize>(
     base: &u32x8,
     local: &f32x8[4],
     rank: &f32x8[4],
-    inverse: f32,
-    radius: f32,
     result: &mut f32x8
 ) {
     let zero = f32x8::splat(0.0);
@@ -350,8 +274,8 @@ fn prefix8<
     var key = *base;
     var d = *local;
     var total = zero;
-    for (i in 0..D) {
-        if (K == D) {
+    for (i in 0..4) {
+        if (K == 4) {
             d[i] -= one;
             key = key +% PRIME[i];
         } else if (K > 0) {
@@ -361,34 +285,26 @@ fn prefix8<
         }
         total += d[i];
     }
-    let shift = total * inverse;
-    var weight = f32x8::splat(radius);
-    for (i in 0..D) {
+    let shift = total * 0.1381966011250105;
+    var weight = f32x8::splat(0.5);
+    for (i in 0..4) {
         d[i] -= shift;
         weight -= d[i] * d[i];
     }
     let active = weight.lanes_gt(zero).select(weight, zero);
     let sq = active * active;
     var product = zero;
-    dot8(&key, &d, D, &mut product);
+    dot8(&key, &d, &mut product);
     *result += sq * sq * product;
 }
 
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 @codegen::inline
-fn dot16(code: &u32x16, d: &f32x16[4], dim: usize, out: &mut f32x16) {
+fn dot16(code: &u32x16, d: &f32x16[4], out: &mut f32x16) {
     let a = (*code ^ (*code >> 16)) *% 0x7FEB352D;
     let b = (a ^ (a >> 15)) *% 0x846CA68B;
     let h = b ^ (b >> 16);
-    if (dim == 3) {
-        let x = h.lanes_lt(u32x16::splat(0xAAAAAAAA)).select(d[0], d[1]);
-        let y = h.lanes_lt(u32x16::splat(0x55555555)).select(d[1], d[2]);
-        let sx = memory::bitcast<f32x16>(memory::bitcast<u32x16>(x) ^ ((h & 1) << 31));
-        let sy = memory::bitcast<f32x16>(memory::bitcast<u32x16>(y) ^ ((h & 2) << 30));
-        *out = sx + sy;
-        return;
-    }
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
@@ -434,15 +350,15 @@ pub(pkg) fn perlin16(pos: &f32x16[4], seed: i32, out: &mut f32x16) {
         }
         var a = f32x16::splat(0.0);
         var b = a;
-        dot16(&key, &d, 4, &mut a);
+        dot16(&key, &d, &mut a);
         d[0] -= 1.0;
-        dot16(&(key +% PRIME[0]), &d, 4, &mut b);
+        dot16(&(key +% PRIME[0]), &d, &mut b);
         let low = a + fade[0] * (b - a);
         d[1] -= 1.0;
         key = key +% PRIME[1];
-        dot16(&(key +% PRIME[0]), &d, 4, &mut b);
+        dot16(&(key +% PRIME[0]), &d, &mut b);
         d[0] = local[0];
-        dot16(&key, &d, 4, &mut a);
+        dot16(&key, &d, &mut a);
         let high = a + fade[0] * (b - a);
         plane[i] = low + fade[1] * (high - low);
     }
@@ -451,45 +367,21 @@ pub(pkg) fn perlin16(pos: &f32x16[4], seed: i32, out: &mut f32x16) {
     *out = (lo + fade[3] * (hi - lo)) * 0.85;
 }
 
-/// Three- and four-dimensional simplex. Earlier axes win rank ties.
+/// Four-dimensional simplex. Earlier axes win rank ties.
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
-pub(pkg) fn simplex16(
-    pos: &f32x16[4],
-    dim: usize,
-    seed: i32,
-    continuous: bool,
-    out: &mut f32x16
-) {
-    if (dim == 3) {
-        simplex_body16<3>(pos, seed, continuous, out);
-    } else {
-        simplex_body16<4>(pos, seed, continuous, out);
-    }
-}
-
-@target::arch("x86_64")
-@codegen::target_feature("avx512f")
-fn simplex_body16<const D: usize>(
-    pos: &f32x16[4],
-    seed: i32,
-    continuous: bool,
-    out: &mut f32x16
-) {
-    let skew: f32 = if (D == 3) { kernel::SKEW3 } else { 0.30901699437494745 };
-    let inverse: f32 = if (D == 3) { 0.5 } else { 0.1381966011250105 };
-    let radius: f32 = if (continuous) { 0.5 } else { 0.6 };
-    let gain: f32 = if (D == 3) { 76.0 } else if (continuous) { 62.0 } else { 25.0 };
+pub(pkg) fn simplex16(pos: &f32x16[4], seed: i32, out: &mut f32x16) {
+    let skew: f32 = 0.30901699437494745;
     let zero = f32x16::splat(0.0);
     let one = f32x16::splat(1.0);
     var key = u32x16::splat(seed.cast_unsigned());
     var sum = zero;
-    for (i in 0..D) {
+    for (i in 0..4) {
         sum += pos[i];
     }
     var local: f32x16[4] = [zero; 4];
     var rank: f32x16[4] = [zero; 4];
-    for (i in 0..D) {
+    for (i in 0..4) {
         let x = pos[i] + skew * sum;
         let floor = x.floor();
         local[i] = x - floor;
@@ -497,7 +389,7 @@ fn simplex_body16<const D: usize>(
         key = key +% (memory::bitcast<u32x16>(index) *% PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i] = f32x16::splat((D - 1 - i) as f32);
+        rank[i] = f32x16::splat((3 - i) as f32);
         for (j in 0..i) {
             let before = local[j].lanes_ge(local[i]);
             rank[i] += before.select(one, zero);
@@ -507,28 +399,21 @@ fn simplex_body16<const D: usize>(
     var result = zero;
     // Every prefix is relative to the same lattice origin. Each coordinate
     // is reduced by one at most once. Preserve the accumulation order.
-    prefix16<D, 0>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix16<D, 1>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix16<D, 2>(&key, &local, &rank, inverse, radius, &mut result);
-    prefix16<D, 3>(&key, &local, &rank, inverse, radius, &mut result);
-    if (D == 4) {
-        prefix16<D, 4>(&key, &local, &rank, inverse, radius, &mut result);
-    }
-    *out = result * gain;
+    prefix16<0>(&key, &local, &rank, &mut result);
+    prefix16<1>(&key, &local, &rank, &mut result);
+    prefix16<2>(&key, &local, &rank, &mut result);
+    prefix16<3>(&key, &local, &rank, &mut result);
+    prefix16<4>(&key, &local, &rank, &mut result);
+    *out = result * kernel::SIMPLEX_GAIN4;
 }
 
 @target::arch("x86_64")
 @codegen::target_feature("avx512f")
 @codegen::inline
-fn prefix16<
-    const D: usize,
-    const K: usize
->(
+fn prefix16<const K: usize>(
     base: &u32x16,
     local: &f32x16[4],
     rank: &f32x16[4],
-    inverse: f32,
-    radius: f32,
     result: &mut f32x16
 ) {
     let zero = f32x16::splat(0.0);
@@ -536,8 +421,8 @@ fn prefix16<
     var key = *base;
     var d = *local;
     var total = zero;
-    for (i in 0..D) {
-        if (K == D) {
+    for (i in 0..4) {
+        if (K == 4) {
             d[i] -= one;
             key = key +% PRIME[i];
         } else if (K > 0) {
@@ -547,15 +432,15 @@ fn prefix16<
         }
         total += d[i];
     }
-    let shift = total * inverse;
-    var weight = f32x16::splat(radius);
-    for (i in 0..D) {
+    let shift = total * 0.1381966011250105;
+    var weight = f32x16::splat(0.5);
+    for (i in 0..4) {
         d[i] -= shift;
         weight -= d[i] * d[i];
     }
     let active = weight.lanes_gt(zero).select(weight, zero);
     let sq = active * active;
     var product = zero;
-    dot16(&key, &d, D, &mut product);
+    dot16(&key, &d, &mut product);
     *result += sq * sq * product;
 }

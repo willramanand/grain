@@ -26,9 +26,10 @@ pub fn Noise::perlin(feature_size: f32): Noise {
     return { graph: recipe::perlin(feature_size) };
 }
 
-/// Simplex noise at the requested feature size. The reflected 3D variant has small jumps at rank boundaries.
+/// Simplex noise at the requested feature size, without jumps in any dimension.
+/// Each corner's weight reaches zero before the sample moves to a simplex without that corner.
 pub fn Noise::simplex(feature_size: f32): Noise {
-    return { graph: recipe::simplex(feature_size) };
+    return { graph: recipe::single({ op: .simplex, p: feature_size }) };
 }
 
 /// Sum Perlin octaves from low to high frequency, normalizing by total amplitude by default.
@@ -222,7 +223,7 @@ pub fn Recipe.dimensions(): usize => self.axis_count;
 pub fn Recipe.profile(): Profile => self.arithmetic;
 
 /// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
-/// @fails invalid_encoding,unsupported_revision The record is malformed or requires an unknown revision.
+/// @fails invalid_encoding,unsupported_revision The record is malformed, names a retired operation or requires an unknown revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub fn Recipe::decode(data: Slice<u8>): Recipe fails Error {
@@ -326,11 +327,6 @@ pub fn Field3.sample_index(
 /// Interpolate signed lattice values. Binary32 rounding can slightly exceed one in magnitude.
 pub fn Noise::value(feature_size: f32): Noise {
     return { graph: recipe::single({ op: .value, p: feature_size }) };
-}
-
-/// Compact support simplex with vanishing contributions at changing faces.
-pub fn Noise::continuous_simplex(feature_size: f32): Noise {
-    return { graph: recipe::single({ op: .continuous, p: feature_size }) };
 }
 
 /// SuperSimplex gradient noise on the dimensional lattice.
@@ -1157,7 +1153,7 @@ pub fn Noise.improve_plane(plane: Orientation): Noise {
     };
 }
 
-/// Construction of a vector-valued displacement field.
+/// Construction of a vector-valued displacement field. Every basis is continuous.
 pub enum VectorBasis: Copy {
     gradient,
     simplex_matrix,
@@ -1169,8 +1165,8 @@ pub enum VectorBasis: Copy {
 pub fn Noise::vector(feature_size: f32, basis: VectorBasis): Noise {
     let mode: i32 = match basis {
         .gradient => 0,
-        .simplex_matrix => 1,
-        .simplex_outer => 2,
+        .simplex_matrix => 5,
+        .simplex_outer => 6,
         .super_matrix => 3,
         .super_outer => 4,
     };
@@ -1228,7 +1224,8 @@ pub fn Noise.warp_layers(
 }
 
 /// Convert finite samples to opaque grayscale pixels with bytes R, G, B, A from low to high.
-/// Values are clamped to the range and rounded to the nearest byte, ties upward. A fill returns its own extrema as a range.
+/// Values are clamped to the range and rounded to the nearest byte, ties upward.
+/// A fill returns its extrema as `Range?`, which is null for an empty fill. A constant field has equal limits, which are rejected here, so supply display limits for it.
 /// @fails invalid_range,invalid_sample The range is empty or not finite, or a sample is not finite. No output is written.
 /// @fails output_length The supplied lengths differ. No output is written.
 /// @fails invalid_parameter,unsupported_backend,invalid_axis,domain_out_of_range,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length Reserved for other operations.

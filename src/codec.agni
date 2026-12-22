@@ -12,9 +12,10 @@ const MAGIC: u32 = 0x4e415247;
 const HEADER: usize = 32;
 const RECORD: usize = 44;
 const EXTENDED: usize = 56;
-const OPS: Op[66] = [
+// Each tag is an index plus one. Null marks a retired tag, which is never reused.
+const OPS: (Op?)[66] = [
     .perlin,
-    .simplex,
+    null, // Simplex with squared support 0.6 in 3D and 4D, which jumped between adjacent inputs.
     .fbm,
     .ridged,
     .constant,
@@ -29,7 +30,7 @@ const OPS: Op[66] = [
     .white,
     .checkerboard,
     .sine,
-    .continuous,
+    .simplex,
     .super_simplex,
     .cellular_value,
     .cellular_distance,
@@ -98,8 +99,10 @@ fn index(value: usize): u32 {
 
 fn tag(op: Op): u32 {
     for (i in 0..OPS.len()) {
-        if (OPS[i] == op) {
-            return index(i + 1);
+        if let known = OPS[i] {
+            if (known == op) {
+                return index(i + 1);
+            }
         }
     }
     assert(false, "missing operation tag");
@@ -188,8 +191,8 @@ fn canonical(n: Node): bool {
     return !recipe::binary(n.op) || n.p.to_bits() == 0;
 }
 
-/// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
-/// @fails invalid_encoding,unsupported_revision The record is malformed or requires an unknown revision.
+/// Validate a little-endian Grain descriptor and reject unknown revisions, retired operations or malformed graphs.
+/// @fails invalid_encoding,unsupported_revision The record is malformed, names a retired operation or requires an unknown revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
@@ -227,8 +230,13 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
         if (code < 1 || code > OPS.len() || (!expanded && code > 12) || normalized > 1) {
             return err(.invalid_encoding { offset: at });
         }
+        let found = if let known = OPS[code - 1] {
+            known
+        } else {
+            return err(.invalid_encoding { offset: at });
+        };
         var node = Node {
-            op: OPS[code - 1],
+            op: found,
             a: read(data, at + 4) as usize,
             b: read(data, at + 8) as usize,
             p: f32::from_bits(read(data, at + 12)),

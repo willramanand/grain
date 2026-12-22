@@ -1,0 +1,230 @@
+module boundaries;
+
+import grain::Noise;
+import grain as g;
+import std::math;
+
+const PAIRS: usize = 1024;
+const COUNT: usize = PAIRS * 2;
+
+// Largest difference allowed between samples at adjacent float inputs.
+// docs/numerics-v1.md derives it from the slope of the kernel and rounding.
+const STEP: f32 = 0.00048828125;
+
+// Lattice cell and ranked axes. Together they name one simplex.
+struct Simplex {
+    floor: f32[4] = [0.0; 4];
+    order: usize[4] = [0; 4];
+}
+
+fn locate(point: f32[4], dims: usize, scale: f32): Simplex {
+    let skew: f32 = if (dims == 3) { f32::from_bits(0x3eaaaaab) } else { 0.30901699437494745 };
+    var sum: f32 = 0.0;
+    for (axis in 0..dims) {
+        sum += point[axis] * scale;
+    }
+    var result = Simplex {};
+    var delta: f32[4] = [0.0; 4];
+    for (axis in 0..dims) {
+        let u = point[axis] * scale + skew * sum;
+        result.floor[axis] = u.floor();
+        delta[axis] = u - result.floor[axis];
+        var i = axis;
+        while (i > 0 && delta[axis] > delta[result.order[i - 1]]) {
+            result.order[i] = result.order[i - 1];
+            i -= 1;
+        }
+        result.order[i] = axis;
+    }
+    return result;
+}
+
+fn Simplex.matches(other: &Simplex, dims: usize): bool {
+    for (axis in 0..dims) {
+        if (
+            self.floor[axis] != other.floor[axis] || self.order[axis] != other.order[axis]
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+struct Random {
+    state: u32;
+}
+
+mut fn Random.next(): u32 {
+    self.state = self.state ^ (self.state << 13);
+    self.state = self.state ^ (self.state >> 17);
+    self.state = self.state ^ (self.state << 5);
+    return self.state;
+}
+
+// Uniform in the half-open interval from minus four to four.
+mut fn Random.coordinate(): f32 {
+    return ((self.next() >> 8) as f32) / 2097152.0 - 4.0;
+}
+
+// Points 2i and 2i+1 differ by one float step on one axis and lie in different simplices.
+struct Crossings {
+    x: f32[COUNT] = [0.0; COUNT];
+    y: f32[COUNT] = [0.0; COUNT];
+    z: f32[COUNT] = [0.0; COUNT];
+    w: f32[COUNT] = [0.0; COUNT];
+}
+
+mut fn Crossings.set(index: usize, point: f32[4]) {
+    self.x[index] = point[0];
+    self.y[index] = point[1];
+    self.z[index] = point[2];
+    self.w[index] = point[3];
+}
+
+mut fn Crossings.find(random: &mut Random, dims: usize, size: f32) {
+    let scale = 1.0 / size;
+    var found: usize = 0;
+    while (found < PAIRS) {
+        var near: f32[4] = [0.0; 4];
+        for (axis in 0..dims) {
+            near[axis] = random.coordinate() * size;
+        }
+        let axis = found % dims;
+        var far = near;
+        far[axis] = random.coordinate() * size;
+        let start = locate(near, dims, scale);
+        if (start.matches(&locate(far, dims, scale), dims)) {
+            continue;
+        }
+        // Keep the starting simplex at one end until no float lies between them.
+        while (true) {
+            var middle = near;
+            middle[axis] = near[axis] + (far[axis] - near[axis]) * 0.5;
+            if (middle[axis] == near[axis] || middle[axis] == far[axis]) {
+                break;
+            }
+            if (start.matches(&locate(middle, dims, scale), dims)) {
+                near = middle;
+            } else {
+                far = middle;
+            }
+        }
+        self.set(found * 2, near);
+        self.set(found * 2 + 1, far);
+        found += 1;
+    }
+}
+
+// Start a short grid at each crossing. The regular 3D grid has its own loops.
+fn grids(
+    noise: &Noise,
+    points: &Crossings,
+    expected: &f32[COUNT],
+    seed: i32,
+    backend: g::Backend
+) fails g::Error {
+    let field = try noise.prepare3({ backend: backend });
+    var row: f32[9] = [0.0; 9];
+    for (i in 0..COUNT) {
+        let grid = g::Grid3 {
+            x: { count: 9, offset: points.x[i] },
+            y: { count: 1, offset: points.y[i] },
+            z: { count: 1, offset: points.z[i] }
+        };
+        try field.fill_grid(&mut row, grid, seed);
+        assert(row[0].to_bits() == expected[i].to_bits());
+    }
+    return ok();
+}
+
+// Largest step over all crossings. Point and bulk sampling must agree on every value.
+fn largest(
+    noise: &Noise,
+    points: &Crossings,
+    dims: usize,
+    seed: i32,
+    backend: g::Backend
+): f32 fails g::Error {
+    var bulk: f32[COUNT] = [0.0; COUNT];
+    var single: f32[COUNT] = [0.0; COUNT];
+    if (dims == 3) {
+        let field = try noise.prepare3({ backend: backend });
+        try field.fill_positions(&mut bulk, &points.x, &points.y, &points.z, seed);
+        for (i in 0..COUNT) {
+            single[i] = try field.sample(
+                points.x[i],
+                points.y[i],
+                points.z[i],
+                seed
+            );
+        }
+    } else {
+        let field = try noise.prepare4({ backend: backend });
+        try field.fill_positions(
+            &mut bulk,
+            &points.x,
+            &points.y,
+            &points.z,
+            &points.w,
+            seed
+        );
+        for (i in 0..COUNT) {
+            single[i] = try field.sample(
+                points.x[i],
+                points.y[i],
+                points.z[i],
+                points.w[i],
+                seed
+            );
+        }
+    }
+    if (dims == 3) {
+        try grids(noise, points, &single, seed, backend);
+    }
+    var step: f32 = 0.0;
+    for (i in 0..PAIRS) {
+        let a = i * 2;
+        assert(bulk[a].to_bits() == single[a].to_bits());
+        assert(bulk[a + 1].to_bits() == single[a + 1].to_bits());
+        step = step.max((bulk[a] - bulk[a + 1]).abs());
+    }
+    return ok(step);
+}
+
+fn crossings() fails g::Error {
+    let backends: g::Backend[4] = [.scalar, .portable4, .avx2, .avx512];
+    let spaces: usize[2] = [3, 4];
+    let sizes: f32[4] = [0.375, 1.0, 7.3, 64.0];
+    let seeds: i32[3] = [0, 1337, -1729];
+    var random = Random { state: 0x9e3779b9 };
+    var points = Crossings {};
+    for (dims in spaces) {
+        for (size in sizes) {
+            let fields: Noise[3] = [
+                Noise::simplex(*size),
+                Noise::vector(*size, .simplex_matrix),
+                Noise::vector(*size, .simplex_outer)
+            ];
+            for (seed in seeds) {
+                points.find(&mut random, *dims, *size);
+                for (backend in backends) {
+                    if (!backend.is_available()) {
+                        continue;
+                    }
+                    for (field in fields) {
+                        let step = try largest(field, &points, *dims, *seed, *backend);
+                        assert(step < STEP);
+                    }
+                }
+            }
+        }
+    }
+    return ok();
+}
+
+fn main(): i32 {
+    return match crossings() {
+        ok() => 0,
+        err(problem) => problem.exit_code(),
+    };
+}

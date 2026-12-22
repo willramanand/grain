@@ -4,7 +4,6 @@ module schedule8;
 import cpu;
 import domain::{Grid3, Range};
 import plan::{Plan, Step};
-import simplex;
 import std::arch::x86_64 as hw;
 import std::math;
 
@@ -76,26 +75,6 @@ fn execute<const B: usize>(
         match n.op {
             .perlin | .fbm | .ridged => {
                 run_octaves<B>(step, volume, work, count, seed);
-            },
-            .simplex => {
-                for (g in 0..count) {
-                    var value = f32x8::splat(0.0);
-                    let s = step.octaves.scales[0];
-                    let x = work[a].x[g] * s;
-                    let y = work[a].y[g] * s;
-                    if (volume) {
-                        simplex::block3(
-                            &x,
-                            &y,
-                            &(work[a].z[g] * s),
-                            seed,
-                            &mut value
-                        );
-                    } else {
-                        simplex::block2(&x, &y, seed, &mut value);
-                    }
-                    work[dest].x[g] = value + 0.0;
-                }
             },
             .transform => {
                 for (g in 0..count) {

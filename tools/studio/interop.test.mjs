@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {catalog, makeNode, encode, decode, preset, presets} from './graph.js';
+import {catalog, bases, makeNode, encode, decode, preset, presets} from './graph.js';
 
 const runner = fileURLToPath(new URL('../../examples/studio/.agni/build/release/grain_studio' +
   (process.platform === 'win32' ? '.exe' : ''), import.meta.url));
@@ -47,7 +47,7 @@ test('native admission and rendering of presets and operation records', () => {
         sample(folder, {nodes, output:nodes.length, dim, profile:0}, def.name+' '+dim+'D');
       }
     }
-    for (const selector of [0,1,2,3,4]) {
+    for (const [selector] of bases) {
       const nodes = [
         makeNode(1, 22, [], {X:1,Y:2,Z:4,W:8}),
         makeNode(2, 62, [], {Kernel:selector}),

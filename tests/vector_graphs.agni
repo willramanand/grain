@@ -11,7 +11,7 @@ const MAX: usize = MAX_WIDTH * 3 * 3;
 
 fn mixed(): Noise {
     let base = Noise::perlin(2.75);
-    let detail = Noise::simplex(7.0).transform(
+    let detail = Noise::perlin(7.0).transform(
         { scale: -1.25, x: 0.5, y: -0.375, z: 1.75 }
     );
     let hills = Noise::perlin_fbm(13.0, { octaves: 4, gain: 0.375, lacunarity: 1.75 });
@@ -29,8 +29,8 @@ fn mixed(): Noise {
 }
 
 fn wide(): Noise {
-    // Retain nine distinct left operands until the final simplex leaf.
-    var sum = Noise::simplex(5.0);
+    // Retain nine distinct left operands until the final leaf.
+    var sum = Noise::perlin(5.0);
     for (i in 0..9) {
         let leaf = Noise::perlin(1.25 + (i as f32));
         sum = leaf.add(&sum);

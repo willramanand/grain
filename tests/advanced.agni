@@ -180,14 +180,13 @@ fn colors() fails g::Error {
         },
     }
     assert(output[0] == 0xff000000);
-    match g::fill_rgba8(&mut output, &values, { min: 1.0, max: 1.0 }) {
-        err(.invalid_range) => {
-            // Equal limits leave no interval to map.
-        },
-        _ => {
-            assert(false);
-        },
-    }
+    // Equal limits leave no interval to map.
+    assert(
+        match g::fill_rgba8(&mut output, &values, { min: 1.0, max: 1.0 }) {
+            err(.invalid_range) => true,
+            _ => false,
+        }
+    );
     assert(output[4] == 0xffffffff);
     return ok();
 }

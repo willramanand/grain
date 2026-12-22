@@ -9,7 +9,7 @@ implementation](../src/generators.agni) remains the numerical reference.
 ## Portable four-lane execution
 
 Preparation already recognizes an untransformed vector displacement
-applied to Perlin, simplex, continuous simplex, value or SuperSimplex.
+applied to Perlin, simplex, value or SuperSimplex.
 For these plans, [portable4](../src/batches.agni) loads the active
 coordinate arrays, evaluates the vector once per layer and samples
 the source at the displaced point. The loop keeps four coordinate

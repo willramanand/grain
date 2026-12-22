@@ -22,8 +22,60 @@ fn corrupt(data: &mut ArrayList<u8>, offset: usize, byte: u8, code: i32) {
     data[offset] = saved;
 }
 
+fn retired_operation(data: &mut ArrayList<u8>) {
+    // The record starts at byte 32 with its operation tag.
+    assert(data[32] == 1);
+    data[32] = 2;
+    assert(
+        match g::Recipe::decode(data.as_slice()) {
+            err(.invalid_encoding { offset }) => offset == 32,
+            _ => false,
+        }
+    );
+}
+
+// Simplex support of 0.6 made samples jump in 3D and 4D. Its operation tag and
+// two vector bases are gone. No later operation may take over their numbers.
+fn retired() fails g::Error {
+    let source = Noise::perlin(4.0);
+    var plane = try source.encode2();
+    var volume = try source.encode3();
+    var space = try source.encode4();
+    retired_operation(&mut plane);
+    retired_operation(&mut volume);
+    retired_operation(&mut space);
+    let grid = Noise::vector(4.0, .gradient);
+    for (basis in 1..3) {
+        var data = try grid.encode3();
+        // Word 13 of the record holds the vector basis.
+        assert(data[32] == 62 && data[84] == 0);
+        data[84] = basis as u8; // One or two.
+        assert(
+            match g::Recipe::decode(data.as_slice()) {
+                err(.invalid_parameter { node }) => node == 1,
+                _ => false,
+            }
+        );
+    }
+    let bases: g::VectorBasis[4] = [
+        .simplex_matrix,
+        .simplex_outer,
+        .super_matrix,
+        .super_outer
+    ];
+    let numbers: u8[4] = [5, 6, 3, 4];
+    for (i in 0..bases.len()) {
+        let data = try Noise::vector(4.0, bases[i]).encode4();
+        assert(data[84] == numbers[i]);
+    }
+    let simplex = try Noise::simplex(4.0).encode2();
+    assert(simplex[8] == 2 && simplex[32] == 17);
+    return ok();
+}
+
 fn checks(): void fails g::Error {
-    let a = Noise::simplex(64.25);
+    // Only original operations, so the offsets below are those of revision 1.
+    let a = Noise::perlin(64.25);
     let b = Noise::perlin_ridged(
         17.5,
         { octaves: 3, gain: 0.375, lacunarity: 1.75, normalized: false }
@@ -71,6 +123,7 @@ fn checks(): void fails g::Error {
     corrupt(&mut data, 32 + 44 * 3 + 8, 1, 7);
     data.push(0);
     rejected(data.as_slice(), 9);
+    try retired();
     var deep = Noise::perlin(1.0);
     for (_i in 0..32) {
         deep = deep.clamp(-1.0, 1.0);

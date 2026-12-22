@@ -167,7 +167,7 @@ pub(pkg) fn apply(n: Instruction, x: f32[4], seed: i32, state: &mut State): f32 
             if (n.dim == 3) {
                 return kernel::simplex3(a, b, x[2], seed);
             }
-            return generators::simplex4(x, n.dim, seed);
+            return generators::simplex4(x, seed);
         },
         .value => {
             return generators::value(x, n.dim, seed);
@@ -180,9 +180,6 @@ pub(pkg) fn apply(n: Instruction, x: f32[4], seed: i32, state: &mut State): f32 
         },
         .sine => {
             return generators::sine(x, n.dim, seed);
-        },
-        .continuous => {
-            return generators::continuous(x, n.dim, seed);
         },
         .super_simplex => {
             return generators::super_simplex(x, n.dim, seed);

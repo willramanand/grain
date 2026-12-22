@@ -86,12 +86,15 @@ Use the classic triangular lattice in 2D and the reflected tetrahedral
 variant in 3D. This matches the dimensional skew families of the pinned
 comparator. Gradient selection and arithmetic order can differ.
 
+In 4D use F = 0.309017, G = 0.138197, R = 0.5 and gain 62 with the same
+steps and one more corner.
+
 | Parameter | 2D | 3D |
 |---|---|---|
 | Skew factor F | 0x3ebb67af | 0x3eaaaaab |
 | Unskew or reflection factor G | 0x3e58658c | 0x3f000000 |
-| Squared radius R | 0x3f000000 | 0x3f19999a |
-| Gain | 100 | 32 |
+| Squared radius R | 0x3f000000 | 0x3f000000 |
+| Gain | 100 | 76 |
 
 Add the same skew `sum(coordinates) * F` to each coordinate. Floor the
 skewed coordinates to find the base lattice index. Subtract those floors
@@ -105,14 +108,72 @@ components of p from R in x,y,z order and taking the maximum with zero.
 With `s = t * t`, contribute `s * s * dot(gradient,p)`. Sum in corner order,
 then multiply by gain.
 
-**Continuity limit.** In 3D the 0.6 radius-squared permits small jumps
-where the selected tetrahedron changes. For seed 0, size 1 and coordinates
-given as hexadecimal float bits, changing only x from `be2cacad` to
-`be2cacae` with y = `be2cacad`, z = `bf2babac` changed the release scalar
-sample from `3b2f3340` to `3c1490c0`. That difference of about 0.006394 is
-between adjacent inputs. Same-coordinate tile checks test a different
-property. Applications requiring continuous derivatives should avoid this
-variant.
+### Continuity
+
+The selected simplex changes where two skewed fractions are equal or where
+one of them reaches an integer. In unskewed space, the corner that is
+exchanged there lies exactly √½ from the shared face in 3D and 4D. A squared
+radius of ½ therefore gives it zero weight on that face, as well as zero
+first, second and third derivatives. `Noise::simplex` uses that radius and
+has no jumps beyond rounding. The vector bases `.simplex_matrix` and
+`.simplex_outer` use the same radius and share the property.
+
+**Removed support.** An earlier 3D and 4D simplex, and both simplex vector
+bases, used a squared radius of 0.6. That leaves a weight of up to 0.1⁴ on
+the face, so the sample jumped wherever the selected simplex changed. The
+largest measured jumps are in the table below. Those generators were
+deleted. Their [recipe numbers are retired](recipes.md#retired-numbers), so
+no surviving recipe changed its samples and this revision still applies.
+
+**Bound on a step.** The [boundary test](../tests/boundaries.agni) bisects
+to pairs of adjacent floats on opposite sides of a change. It covers 24,576
+crossings in 3D and 4D with four feature sizes and three seeds, using point
+sampling and every available bulk backend. Each pair must differ by less
+than 2⁻¹¹ ≈ 0.00049:
+
+* One corner of the default kernel has slope at most
+  `gain * |g| * max((R - s)³ * (R + 7s))` over squared distance s. The
+  maximum is at s = 1/14, which gives 8.5 in both dimensions. Five corners
+  give at most 43 per lattice unit.
+* The test keeps scaled coordinates within ±4. Rounding the scaled
+  coordinate, the skew and the unskewed displacement moves a corner by less
+  than 4 · 10⁻⁶ lattice units, and the float step itself is at most
+  2.4 · 10⁻⁷. Two samples then differ by at most
+  43 · (8 · 10⁻⁶ + 2.4 · 10⁻⁷) plus 10⁻⁵ for evaluating the polynomial,
+  or 0.00037.
+
+The vector bases stay within the same bound, because a component of a unit
+direction or of a reflected displacement is no steeper than the scalar
+corner, and their gains are no larger.
+
+The table gives the largest step over 12,288 crossings per dimension, and
+in brackets the number of pairs that exceed the bound.
+
+| Field | Radius² 0.6, 3D | Radius² 0.6, 4D | Now, 3D | Now, 4D |
+|---|---|---|---|---|
+| Simplex | 0.00622 (1,773) | 0.00460 (427) | 0.0000042 (0) | 0.0000038 (0) |
+| Simplex matrix, x | 0.00386 (1,480) | 0.00227 (210) | 0.0000032 (0) | 0.0000022 (0) |
+| Simplex outer, x | 0.00342 (787) | 0.00167 (56) | 0.0000024 (0) | 0.0000018 (0) |
+
+### Amplitude
+
+Old and new support were sampled at the same 8,388,608 uniform positions
+within ±1024 lattice units, over four seeds. Vector rows describe the first
+component. The 2D scalar field did not change.
+
+| Field | Minimum, maximum before | SD before | Minimum, maximum now | SD now |
+|---|---|---|---|---|
+| Simplex 2D | −0.9996, 0.9996 | 0.5433 | −0.9996, 0.9996 | 0.5433 |
+| Simplex 3D | −0.9787, 0.9785 | 0.4252 | −0.9884, 0.9884 | 0.3877 |
+| Simplex 4D | −0.9169, 0.9150 | 0.2753 | −0.9866, 0.9859 | 0.2504 |
+| Simplex matrix 3D | −0.792, 0.789 | 0.3008 | −0.704, 0.704 | 0.2743 |
+| Simplex matrix 4D | −0.554, 0.558 | 0.1590 | −0.570, 0.570 | 0.1446 |
+| Simplex outer 3D | −0.675, 0.683 | 0.1736 | −0.696, 0.696 | 0.1583 |
+| Simplex outer 4D | −0.512, 0.510 | 0.0795 | −0.551, 0.560 | 0.0724 |
+
+The gains 76 and 62 keep the scalar field within the nominal [−1,1] range.
+The narrower support lowers its standard deviation by about 9%, so
+mid-range contrast is a little lower. These are measurements, not limits.
 
 ## Octaves and composition
 

@@ -19,7 +19,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 FAMILIES = set(
-    """perlin simplex continuous super_simplex value white sine checkerboard
+    """perlin simplex super_simplex value white sine checkerboard
     constant gradient distance cell_value cell_lookup cell_distance cell_second
     cell_difference cell_sum cell_product cell_ratio perlin_fbm perlin_ridged
     minkowski ranked_value ranked_lookup ranked_first ranked_second ranked_difference
@@ -27,7 +27,7 @@ FAMILIES = set(
 )
 FAMILIES.update(
     f"{source}_{mode}"
-    for source in ("value", "perlin", "simplex", "continuous", "super_simplex",
+    for source in ("value", "perlin", "simplex", "super_simplex",
                    "gradient_grid", "simplex_matrix", "simplex_outer", "super_matrix",
                    "super_outer", "dynamic")
     for mode in ("warp", "progressive", "independent")

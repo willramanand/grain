@@ -132,8 +132,6 @@ maxima above 2× reference. Passing a statistical screen alone cannot earn W.
 ## Additional diagnostics
 
 ```powershell
-.work/ref-fast/Release/rank_edge.exe
-.work/ref-strict/Release/rank_edge.exe
 .work/ref-fast/Release/ref_diagnostics.exe
 bench/diagnostics/.agni/build/release/diagnostics.exe
 python bench/replay.py

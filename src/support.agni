@@ -537,7 +537,6 @@ fn lattice4<
         0.1381966011250105
     };
     let unit: f32 = 1.0 / ((D + 1) as f32);
-    let radius: f32 = if (D == 2) { 0.5 } else { 0.6 };
     let zero = f32x4::splat(0.0);
     let one = f32x4::splat(1.0);
     var key = u32x4::splat(seed.cast_unsigned());
@@ -563,16 +562,22 @@ fn lattice4<
     }
     var value: f32x4[4] = [zero; 4];
     if (FULL == 0) {
-        corner4<D, MODE>(&key, &local, inverse, &f32x4::splat(radius), &mut value);
-        prefix4<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
-        prefix4<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
+        corner4<D, MODE>(&key, &local, inverse, &f32x4::splat(0.5), &mut value);
+        prefix4<D, MODE, 1>(&key, &local, &rank, inverse, 0.5, &mut value);
+        prefix4<D, MODE, 2>(&key, &local, &rank, inverse, 0.5, &mut value);
         if (D >= 3) {
-            prefix4<D, MODE, 3>(&key, &local, &rank, inverse, radius, &mut value);
+            prefix4<D, MODE, 3>(&key, &local, &rank, inverse, 0.5, &mut value);
         }
         if (D == 4) {
-            prefix4<D, MODE, 4>(&key, &local, &rank, inverse, radius, &mut value);
+            prefix4<D, MODE, 4>(&key, &local, &rank, inverse, 0.5, &mut value);
         }
-        let scale: f32 = if (D == 2) { 99.0 } else if (D == 3) { 32.0 } else { 25.0 };
+        let scale: f32 = if (D == 2) {
+            99.0
+        } else if (D == 3) {
+            kernel::SIMPLEX_GAIN3
+        } else {
+            kernel::SIMPLEX_GAIN4
+        };
         for (i in 0..D) {
             value[i] = value[i] * scale + 0.0;
         }
@@ -648,7 +653,7 @@ pub(pkg) fn basis4<const D: usize>(
 ) {
     if (kind == 0) {
         grid4<D>(pos, seed, out);
-    } else if (kind == 2) {
+    } else if (kind == 6) {
         lattice4<D, 2, 0>(pos, seed, out);
     } else if (kind == 4) {
         lattice4<D, 2, 1>(pos, seed, out);
@@ -1571,7 +1576,6 @@ fn lattice8<
         0.1381966011250105
     };
     let unit: f32 = 1.0 / ((D + 1) as f32);
-    let radius: f32 = if (D == 2) { 0.5 } else { 0.6 };
     let zero = f32x8::splat(0.0);
     let one = f32x8::splat(1.0);
     var key = u32x8::splat(seed.cast_unsigned());
@@ -1597,16 +1601,22 @@ fn lattice8<
     }
     var value: f32x8[4] = [zero; 4];
     if (FULL == 0) {
-        corner8<D, MODE>(&key, &local, inverse, &f32x8::splat(radius), &mut value);
-        prefix8<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
-        prefix8<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
+        corner8<D, MODE>(&key, &local, inverse, &f32x8::splat(0.5), &mut value);
+        prefix8<D, MODE, 1>(&key, &local, &rank, inverse, 0.5, &mut value);
+        prefix8<D, MODE, 2>(&key, &local, &rank, inverse, 0.5, &mut value);
         if (D >= 3) {
-            prefix8<D, MODE, 3>(&key, &local, &rank, inverse, radius, &mut value);
+            prefix8<D, MODE, 3>(&key, &local, &rank, inverse, 0.5, &mut value);
         }
         if (D == 4) {
-            prefix8<D, MODE, 4>(&key, &local, &rank, inverse, radius, &mut value);
+            prefix8<D, MODE, 4>(&key, &local, &rank, inverse, 0.5, &mut value);
         }
-        let scale: f32 = if (D == 2) { 99.0 } else if (D == 3) { 32.0 } else { 25.0 };
+        let scale: f32 = if (D == 2) {
+            99.0
+        } else if (D == 3) {
+            kernel::SIMPLEX_GAIN3
+        } else {
+            kernel::SIMPLEX_GAIN4
+        };
         for (i in 0..D) {
             value[i] = value[i] * scale + 0.0;
         }
@@ -1686,7 +1696,7 @@ pub(pkg) fn basis8<const D: usize>(
 ) {
     if (kind == 0) {
         grid8<D>(pos, seed, out);
-    } else if (kind == 2) {
+    } else if (kind == 6) {
         lattice8<D, 2, 0>(pos, seed, out);
     } else if (kind == 4) {
         lattice8<D, 2, 1>(pos, seed, out);
@@ -2208,7 +2218,6 @@ fn lattice16<
         0.1381966011250105
     };
     let unit: f32 = 1.0 / ((D + 1) as f32);
-    let radius: f32 = if (D == 2) { 0.5 } else { 0.6 };
     let zero = f32x16::splat(0.0);
     let one = f32x16::splat(1.0);
     var key = u32x16::splat(seed.cast_unsigned());
@@ -2234,16 +2243,22 @@ fn lattice16<
     }
     var value: f32x16[4] = [zero; 4];
     if (FULL == 0) {
-        corner16<D, MODE>(&key, &local, inverse, &f32x16::splat(radius), &mut value);
-        prefix16<D, MODE, 1>(&key, &local, &rank, inverse, radius, &mut value);
-        prefix16<D, MODE, 2>(&key, &local, &rank, inverse, radius, &mut value);
+        corner16<D, MODE>(&key, &local, inverse, &f32x16::splat(0.5), &mut value);
+        prefix16<D, MODE, 1>(&key, &local, &rank, inverse, 0.5, &mut value);
+        prefix16<D, MODE, 2>(&key, &local, &rank, inverse, 0.5, &mut value);
         if (D >= 3) {
-            prefix16<D, MODE, 3>(&key, &local, &rank, inverse, radius, &mut value);
+            prefix16<D, MODE, 3>(&key, &local, &rank, inverse, 0.5, &mut value);
         }
         if (D == 4) {
-            prefix16<D, MODE, 4>(&key, &local, &rank, inverse, radius, &mut value);
+            prefix16<D, MODE, 4>(&key, &local, &rank, inverse, 0.5, &mut value);
         }
-        let scale: f32 = if (D == 2) { 99.0 } else if (D == 3) { 32.0 } else { 25.0 };
+        let scale: f32 = if (D == 2) {
+            99.0
+        } else if (D == 3) {
+            kernel::SIMPLEX_GAIN3
+        } else {
+            kernel::SIMPLEX_GAIN4
+        };
         for (i in 0..D) {
             value[i] = value[i] * scale + 0.0;
         }
@@ -2323,7 +2338,7 @@ pub(pkg) fn basis16<const D: usize>(
 ) {
     if (kind == 0) {
         grid16<D>(pos, seed, out);
-    } else if (kind == 2) {
+    } else if (kind == 6) {
         lattice16<D, 2, 0>(pos, seed, out);
     } else if (kind == 4) {
         lattice16<D, 2, 1>(pos, seed, out);

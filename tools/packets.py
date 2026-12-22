@@ -26,18 +26,10 @@ const PRIME:u32[4]=[kernel::X_PRIME,kernel::Y_PRIME,kernel::Z_PRIME,0x27D4EB2F];
 BODY = """
 @ATTR
 @codegen::inline
-fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
+fn dotN(code:&u32xN,d:&f32xN[4],out:&mut f32xN) {
     let a=(*code ^ (*code>>16))*%0x7FEB352D;
     let b=(a ^ (a>>15))*%0x846CA68B;
     let h=b ^ (b>>16);
-    if(dim==3){
-        let x=h.lanes_lt(u32xN::splat(0xAAAAAAAA)).select(d[0],d[1]);
-        let y=h.lanes_lt(u32xN::splat(0x55555555)).select(d[1],d[2]);
-        let sx=memory::bitcast<f32xN>(memory::bitcast<u32xN>(x)^((h&1)<<31));
-    let sy=memory::bitcast<f32xN>(memory::bitcast<u32xN>(y)^((h&2)<<30));
-    *out=sx+sy;
-        return;
-    }
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
@@ -76,15 +68,15 @@ pub(pkg) fn perlinN(pos:&f32xN[4],seed:i32,out:&mut f32xN) {
         if((i&2)!=0){d[3]-=1.0;key=key +% PRIME[3];}
         var a=f32xN::splat(0.0);
         var b=a;
-        dotN(&key,&d,4,&mut a);
+        dotN(&key,&d,&mut a);
         d[0]-=1.0;
-        dotN(&(key +% PRIME[0]),&d,4,&mut b);
+        dotN(&(key +% PRIME[0]),&d,&mut b);
         let low=a+fade[0]*(b-a);
         d[1]-=1.0;
         key=key +% PRIME[1];
-        dotN(&(key +% PRIME[0]),&d,4,&mut b);
+        dotN(&(key +% PRIME[0]),&d,&mut b);
         d[0]=local[0];
-        dotN(&key,&d,4,&mut a);
+        dotN(&key,&d,&mut a);
         let high=a+fade[0]*(b-a);
         plane[i]=low+fade[1]*(high-low);
     }
@@ -93,27 +85,18 @@ pub(pkg) fn perlinN(pos:&f32xN[4],seed:i32,out:&mut f32xN) {
     *out=(lo+fade[3]*(hi-lo))*0.85;
 }
 
-/// Three- and four-dimensional simplex. Earlier axes win rank ties.
+/// Four-dimensional simplex. Earlier axes win rank ties.
 @ATTR
-pub(pkg) fn simplexN(pos:&f32xN[4],dim:usize,seed:i32,continuous:bool,out:&mut f32xN){
-    if(dim==3){ simplex_bodyN<3>(pos,seed,continuous,out); }
-    else{ simplex_bodyN<4>(pos,seed,continuous,out); }
-}
-
-@ATTR
-fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut f32xN){
-    let skew:f32=if(D==3){kernel::SKEW3}else{0.30901699437494745};
-    let inverse:f32=if(D==3){0.5}else{0.1381966011250105};
-    let radius:f32=if(continuous){0.5}else{0.6};
-    let gain:f32=if(D==3){76.0}else if(continuous){62.0}else{25.0};
+pub(pkg) fn simplexN(pos:&f32xN[4],seed:i32,out:&mut f32xN){
+    let skew:f32=0.30901699437494745;
     let zero=f32xN::splat(0.0);
     let one=f32xN::splat(1.0);
     var key=u32xN::splat(seed.cast_unsigned());
     var sum=zero;
-    for(i in 0..D){sum+=pos[i];}
+    for(i in 0..4){sum+=pos[i];}
     var local:f32xN[4]=[zero;4];
     var rank:f32xN[4]=[zero;4];
-    for(i in 0..D){
+    for(i in 0..4){
         let x=pos[i]+skew*sum;
         let floor=x.floor();
         local[i]=x-floor;
@@ -121,7 +104,7 @@ fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut 
         key=key +% (memory::bitcast<u32xN>(index)*%PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i]=f32xN::splat((D-1-i) as f32);
+        rank[i]=f32xN::splat((3-i) as f32);
         for(j in 0..i){
             let before=local[j].lanes_ge(local[i]);
             rank[i]+=before.select(one,zero);
@@ -131,26 +114,26 @@ fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut 
     var result=zero;
     // Every prefix is relative to the same lattice origin. Each coordinate
     // is reduced by one at most once. Preserve the accumulation order.
-    prefixN<D,0>(&key,&local,&rank,inverse,radius,&mut result);
-    prefixN<D,1>(&key,&local,&rank,inverse,radius,&mut result);
-    prefixN<D,2>(&key,&local,&rank,inverse,radius,&mut result);
-    prefixN<D,3>(&key,&local,&rank,inverse,radius,&mut result);
-    if (D == 4) {prefixN<D,4>(&key,&local,&rank,inverse,radius,&mut result);}
-    *out=result*gain;
+    prefixN<0>(&key,&local,&rank,&mut result);
+    prefixN<1>(&key,&local,&rank,&mut result);
+    prefixN<2>(&key,&local,&rank,&mut result);
+    prefixN<3>(&key,&local,&rank,&mut result);
+    prefixN<4>(&key,&local,&rank,&mut result);
+    *out=result*kernel::SIMPLEX_GAIN4;
 }
 
 @ATTR
 @codegen::inline
-fn prefixN<const D:usize,const K:usize>(
-    base:&u32xN, local:&f32xN[4], rank:&f32xN[4], inverse:f32, radius:f32, result:&mut f32xN
+fn prefixN<const K:usize>(
+    base:&u32xN, local:&f32xN[4], rank:&f32xN[4], result:&mut f32xN
 ){
     let zero=f32xN::splat(0.0);
     let one=f32xN::splat(1.0);
     var key=*base;
     var d=*local;
     var total=zero;
-    for(i in 0..D){
-        if(K==D){
+    for(i in 0..4){
+        if(K==4){
             d[i]-=one;
             key=key +% PRIME[i];
         }else if(K>0){
@@ -160,16 +143,16 @@ fn prefixN<const D:usize,const K:usize>(
         }
         total+=d[i];
     }
-    let shift=total*inverse;
-    var weight=f32xN::splat(radius);
-    for(i in 0..D){
+    let shift=total*0.1381966011250105;
+    var weight=f32xN::splat(0.5);
+    for(i in 0..4){
         d[i]-=shift;
         weight-=d[i]*d[i];
     }
     let active=weight.lanes_gt(zero).select(weight,zero);
     let sq=active*active;
     var product=zero;
-    dotN(&key,&d,D,&mut product);
+    dotN(&key,&d,&mut product);
     *result+=sq*sq*product;
 }
 """
@@ -181,7 +164,7 @@ def source():
         guard = ('@target::arch("x86_64")\n@codegen::target_feature("' + feature + '")'
                  if feature else '')
         body = BODY.replace('@ATTR\n', guard + '\n' if guard else '')
-        for prefix in ('x', 'dot', 'perlin', 'simplex', 'simplex_body','prefix'):
+        for prefix in ('x', 'dot', 'perlin', 'simplex', 'prefix'):
             body = body.replace(prefix + 'N', prefix + str(width))
         if width == 8:
             for arg in ("pos[i]", "x"):

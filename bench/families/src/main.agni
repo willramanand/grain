@@ -407,7 +407,6 @@ fn run(s: &Settings) fails io::IoError {
     let layers = g::Fractal { octaves: 4, gain: 0.5, lacunarity: 2.0 };
     try family(s, "perlin", &Noise::perlin(37.5));
     try family(s, "simplex", &source);
-    try family(s, "continuous", &Noise::continuous_simplex(37.5));
     try family(s, "super_simplex", &Noise::super_simplex(37.5));
     try family(s, "value", &value);
     try family(s, "white", &Noise::white(37.5));
@@ -477,7 +476,6 @@ fn run(s: &Settings) fails io::IoError {
     try family(s, "dynamic_ridged", &source.ridged_by(layers, &control, &strength));
     try warps(s, "value", &source, &value, layers);
     try warps(s, "simplex", &source, &Noise::simplex(53.25), layers);
-    try warps(s, "continuous", &source, &Noise::continuous_simplex(53.25), layers);
     try warps(s, "perlin", &source, &Noise::perlin(53.25), layers);
     try warps(s, "super_simplex", &source, &Noise::super_simplex(53.25), layers);
     try warps(s, "gradient_grid", &source, &Noise::vector(53.25, .gradient), layers);

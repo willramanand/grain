@@ -72,14 +72,16 @@ To review a new numerical revision, use `--emit` with a new file path.
 The command refuses to overwrite a file. Never update the expected values
 just because a comparison failed.
 
+The S3 rows were written again once (46 of 50 changed), when the 3D simplex with squared support
+0.6 was removed. `Noise::simplex` then took over the S3 name with squared
+support 0.5 and gain 76. The other 750 rows, including S2, are the original
+ones. The replacements come from [the reference](reference.py) alone.
+
 ## Limits
 
 The Windows x64 run used Agni 0.9.0, Python 3.13.14 and NumPy 2.5.0.
 Across the two builds, 256 rows covered 8,316,672 sample comparisons
 with zero differing words. The same inputs appear in multiple rows.
 Results cover these inputs and builds only. Matching words across backends
-do not establish continuity. In particular, for the reflected S3 variant
-with feature size 1 and seed 0, the release scalar sample at hexadecimal
-words (be2cacad, be2cacad, bf2babac) is 3b2f3340. Decreasing x one ULP to
-be2cacae gives 3c1490c0. This rank-boundary difference of about 0.006394
-is also present in the independent oracle.
+do not establish continuity. The [boundary test](../boundaries.agni) checks
+adjacent inputs across changes of the selected simplex.

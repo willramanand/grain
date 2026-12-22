@@ -38,7 +38,6 @@ def load_driver(name, path):
 families = load_driver("grain_families", GRAIN / "run.py")
 
 EXCLUDED = {
-    "continuous": "No compact-support simplex counterpart",
     "weighted_fbm": "No built-in per-sample amplitude normalization",
     "weighted_ridged": "No built-in per-sample amplitude normalization",
     "dynamic_fbm": "No built-in per-sample amplitude normalization",
@@ -46,7 +45,7 @@ EXCLUDED = {
     "dynamic_progressive": "No built-in dynamic layered amplitude normalization",
     "dynamic_independent": "No built-in dynamic layered amplitude normalization",
 }
-for source in ("value", "perlin", "simplex", "continuous", "super_simplex"):
+for source in ("value", "perlin", "simplex", "super_simplex"):
     for mode in ("warp", "progressive", "independent"):
         EXCLUDED[f"{source}_{mode}"] = "Scalar displacement sampled separately per axis"
 for name in families.FAMILIES:

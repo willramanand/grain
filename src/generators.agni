@@ -196,7 +196,7 @@ fn retreat(v: &mut Vertex, axis: usize) {
 fn transform(code: u32, d: f32[4], dim: usize, kind: i32): f32[4] {
     let direction = displacement(mix(code ^ 0xA24BAED5), dim, 1.0);
     var result = ZERO;
-    if (kind == 2 || kind == 4) {
+    if (kind == 4 || kind == 6) {
         let norm: f32 = if (dim == 2) {
             1.0
         } else if (dim == 3) {
@@ -269,41 +269,25 @@ fn scale(output: f32[4], dim: usize, gain: f32): f32[4] {
     return result;
 }
 
-fn simplex(
-    pos: f32[4],
-    dim: usize,
-    seed: i32,
-    radius2: f32,
-    gain: f32,
-    kind: i32
-): f32[4] {
+// The corner dropped at a face lies at squared distance one half from it.
+// Limit the support to that distance, so its weight vanishes on the face.
+const SUPPORT: f32 = 0.5;
+
+fn simplex(pos: f32[4], dim: usize, seed: i32, gain: f32, kind: i32): f32[4] {
     let f = frame(pos, dim, seed);
     var v = f.origin;
     var value = ZERO;
-    corner(v, dim, f.inverse, radius2, kind, &mut value);
+    corner(v, dim, f.inverse, SUPPORT, kind, &mut value);
     for (rank in 0..dim) {
         advance(&mut v, f.order[rank]);
-        corner(v, dim, f.inverse, radius2, kind, &mut value);
+        corner(v, dim, f.inverse, SUPPORT, kind, &mut value);
     }
     return scale(value, dim, gain);
 }
 
-/// Classic four-dimensional simplex with five ranked corners.
-pub(pkg) fn simplex4(pos: f32[4], dim: usize, seed: i32): f32 {
-    return simplex(pos, dim, seed, 0.6, 25.0, -1)[0];
-}
-
-/// Limit the radius to the distance from a dropped vertex to its rank
-/// face. Its fourth-power weight then vanishes on the face. The 2D
-/// revision-one kernel already uses this support.
-pub(pkg) fn continuous(pos: f32[4], dim: usize, seed: i32): f32 {
-    if (dim == 2) {
-        return kernel::simplex2(pos[0], pos[1], seed);
-    }
-    if (dim == 3) {
-        return simplex(pos, dim, seed, 0.5, 76.0, -1)[0];
-    }
-    return simplex(pos, dim, seed, 0.5, 62.0, -1)[0];
+/// Four-dimensional simplex with five ranked corners.
+pub(pkg) fn simplex4(pos: f32[4], seed: i32): f32 {
+    return simplex(pos, 4, seed, kernel::SIMPLEX_GAIN4, -1)[0];
 }
 
 // Embed skew displacements as (x, y, ..., 0) minus their mean. The
@@ -458,22 +442,23 @@ fn gradient_grid(pos: f32[4], dim: usize, seed: i32): f32[4] {
 }
 
 /// Vector warp basis in lattice units. Zero selects the gradient grid.
-/// Odd positive kinds use orthogonal matrices, even positive kinds use
-/// outer products. Kinds three and four use the full smooth support.
+/// Odd kinds use orthogonal matrices, even positive kinds use outer
+/// products. Kinds three and four use the full smooth support, five and
+/// six the ranked corners. One and two are retired and never reach here.
 pub(pkg) fn vector(pos: f32[4], dim: usize, seed: i32, kind: i32): f32[4] {
     if (kind == 0) {
         return gradient_grid(pos, dim, seed);
     }
-    if (kind >= 3) {
+    if (kind <= 4) {
         return smooth(pos, dim, seed, kind);
     }
     if (dim == 2) {
-        return simplex(pos, dim, seed, 0.5, 99.0, kind);
+        return simplex(pos, dim, seed, 99.0, kind);
     }
     if (dim == 3) {
-        return simplex(pos, dim, seed, 0.6, 32.0, kind);
+        return simplex(pos, dim, seed, kernel::SIMPLEX_GAIN3, kind);
     }
-    return simplex(pos, dim, seed, 0.6, 25.0, kind);
+    return simplex(pos, dim, seed, kernel::SIMPLEX_GAIN4, kind);
 }
 
 /// Selected feature site and ranked distances in lattice units.
