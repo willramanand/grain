@@ -95,8 +95,8 @@ fn Op.tag(): usize {
     return 0;
 }
 
-// The default comparison tests every variant in turn, and the interpreters compare
-// operations in every packet. See docs/compiler.md, "Enum equality".
+/// Compare by variant tag. The default comparison tests every variant in turn, and the
+/// interpreters compare operations in every packet. See docs/compiler.md, "Enum equality".
 @codegen::inline
 pub(pkg) fn Op.eq(other: &Self): bool => self.tag() == other.tag();
 
