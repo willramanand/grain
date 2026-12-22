@@ -1,0 +1,86 @@
+module flatten;
+
+import recipe::{Node, Op};
+import recipe;
+import std::collection::ArrayList;
+
+// One source node evaluated in one domain. The ids are one-based and domain
+// zero is the original input.
+struct Visit {
+    id: usize;
+    domain: usize;
+    result: usize;
+}
+
+struct Builder {
+    nodes: ArrayList<Node>;
+    seen: ArrayList<Visit>;
+    full: bool = false;
+}
+
+// More visits than this mean many domains over shared nodes. Such a graph
+// would exceed the node limit of a schedule in any case.
+const MAX_VISITS: usize = 1024;
+
+fn supported(op: Op): bool {
+    return recipe::original(op) || op == .simplex || op == .affine;
+}
+
+fn visit(b: &mut Builder, source: Slice<Node>, id: usize, domain: usize): usize {
+    if (id == 0) {
+        return domain;
+    }
+    if (b.full) {
+        return 0;
+    }
+    for (old in b.seen.as_slice()) {
+        if (old.id == id && old.domain == domain) {
+            return old.result;
+        }
+    }
+    let n = source[id - 1];
+    var result: usize = 0;
+    if (n.op == .affine) {
+        // Every leaf below reads the moved coordinates directly.
+        let moved = recipe::intern(
+            &mut b.nodes,
+            { op: .transform, a: domain, p: n.p, q: n.q, r: n.r, s: n.s }
+        );
+        result = visit(b, source, n.a, moved);
+    } else {
+        var copy = n;
+        if (n.op != .constant) {
+            copy.a = visit(b, source, n.a, domain);
+        }
+        if (n.b != 0) {
+            copy.b = visit(b, source, n.b, domain);
+        }
+        result = recipe::intern(&mut b.nodes, copy);
+    }
+    if (b.nodes.len() > 256 || b.seen.len() >= MAX_VISITS) {
+        b.full = true;
+        return 0;
+    }
+    b.seen.push(Visit { id: id, domain: domain, result: result });
+    return result;
+}
+
+/// Rewrite a valid graph of original operations, simplex and affine domains
+/// so that only transforms and leaves read coordinates. Returns null if
+/// another operation is present or the result is too large.
+pub(pkg) fn direct(source: Slice<Node>): ArrayList<Node>? {
+    for (item in source) {
+        if (!supported(item.op)) {
+            return null;
+        }
+    }
+    var b = Builder {
+        nodes: ArrayList<Node>::new(),
+        seen: ArrayList<Visit>::new()
+    };
+    visit(&mut b, source, source.len(), 0);
+    if (b.full) {
+        return null;
+    }
+    return b.nodes;
+}

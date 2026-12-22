@@ -50,6 +50,7 @@ fn execute(p: &Plan, work: SliceMut<Block>, count: usize, seed: i32): usize {
     var result: usize = 0;
     for (step in p.steps.as_slice()) {
         let n = step.node;
+        let s = step.octaves.scales[0];
         result = step.slot;
         match n.op {
             .perlin | .fbm | .ridged => {
@@ -62,6 +63,20 @@ fn execute(p: &Plan, work: SliceMut<Block>, count: usize, seed: i32): usize {
                     } else {
                         work[result][i] = scalar(
                             kernel::fractal2(&step.octaves, a.x, a.y, seed)
+                        );
+                    }
+                }
+            },
+            .simplex => {
+                for (i in 0..count) {
+                    let a = work[n.a][i];
+                    if (volume) {
+                        work[result][i] = scalar(
+                            kernel::simplex3(a.x * s, a.y * s, a.z * s, seed)
+                        );
+                    } else {
+                        work[result][i] = scalar(
+                            kernel::simplex2(a.x * s, a.y * s, seed)
                         );
                     }
                 }

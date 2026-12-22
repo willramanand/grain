@@ -1,6 +1,7 @@
 module plan;
 
 import domain::{Backend, Options, Error};
+import flatten;
 import kernel::Octaves;
 import limits;
 import program;
@@ -9,6 +10,7 @@ import recipe;
 import std::collection::ArrayList;
 import std::math;
 import std::ops;
+import std::result;
 import std::slice;
 
 /// Number of eight-lane x groups in a 64-column AVX2 simplex tile.
@@ -130,6 +132,9 @@ pub(pkg) struct Step: Copy {
     pub(pkg) octaves: Octaves;
 }
 
+// Leaves that a schedule evaluates from coordinates.
+fn gradient(op: Op): bool => recipe::is_leaf(op) || op == .simplex;
+
 fn validate_links(nodes: Slice<Node>): usize[257] fails Error {
     if (nodes.is_empty() || nodes.len() > 256) {
         return err(.resource_limit { node: nodes.len() });
@@ -139,7 +144,7 @@ fn validate_links(nodes: Slice<Node>): usize[257] fails Error {
     for (i in 0..nodes.len()) {
         let n = nodes[i];
         let id = i + 1;
-        let domain = recipe::is_leaf(n.op) || n.op == .transform;
+        let domain = gradient(n.op) || n.op == .transform;
         if (
             n.a >= id || (n.a == 0 && !domain && n.op != .constant) ||
                 (n.a != 0 &&
@@ -212,7 +217,7 @@ fn input_limit(steps: Slice<Step>, nodes: Slice<Node>): f32 fails Error {
     for (reverse in 0..nodes.len()) {
         let id = nodes.len() - reverse;
         let n = nodes[id - 1];
-        if (recipe::is_leaf(n.op)) {
+        if (gradient(n.op)) {
             let o = steps[id - 1].octaves;
             let end = (o.count - 1) as usize; // Checked octave count in 1..16.
             limits[n.a] = limits[n.a].min(4194304.0 / o.scales[end]);
@@ -229,6 +234,67 @@ fn input_limit(steps: Slice<Step>, nodes: Slice<Node>): f32 fails Error {
         }
     }
     return ok(limits[0]);
+}
+
+struct Schedule {
+    steps: ArrayList<Step>;
+    live: usize;
+    work: usize;
+    limit: f32;
+    bound: f32;
+}
+
+// Order the operations and reuse each slot after its last read.
+fn schedule(nodes: Slice<Node>): Schedule fails Error {
+    let last = try validate_links(nodes);
+    var steps = ArrayList<Step>::with_capacity(nodes.len());
+    var slots: usize[257] = [0; 257];
+    var free: usize[257] = [0; 257];
+    var bounds: f32[257] = [0.0; 257];
+    var available: usize = 0;
+    var live: usize = 0;
+    var work: usize = 0;
+    for (i in 0..nodes.len()) {
+        var n = nodes[i];
+        let id = i + 1;
+        bounds[id] = try absolute_bound(n, bounds[n.a], bounds[n.b], id);
+        var o = UNIT;
+        if (gradient(n.op)) {
+            o = try prepare_octaves(n, id);
+            work += o.count as usize; // Checked positive octave count.
+            if (work > 4096) {
+                return err(.resource_limit { node: id });
+            }
+        }
+        if (n.a != 0 && last[n.a] == id) {
+            free[available] = slots[n.a];
+            available += 1;
+        }
+        if (n.b != 0 && n.a != n.b && last[n.b] == id) {
+            free[available] = slots[n.b];
+            available += 1;
+        }
+        if (available > 0) {
+            available -= 1;
+            slots[id] = free[available];
+        } else {
+            live += 1;
+            slots[id] = live;
+        }
+        n.a = slots[n.a];
+        n.b = slots[n.b];
+        steps.push(Step { node: n, slot: slots[id], octaves: o });
+    }
+    let limit = try input_limit(steps.as_slice(), nodes);
+    return ok(
+        Schedule {
+            steps: move steps,
+            live: live,
+            work: work,
+            limit: limit,
+            bound: bounds[nodes.len()]
+        }
+    );
 }
 
 /// Validate links and bounds, schedule last uses, and select a bulk entry.
@@ -276,6 +342,28 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
                 }
             );
         }
+        // A schedule evaluates several packets per operation, which takes less
+        // than half the time of the instruction stream for the graphs it can
+        // hold. The bounds established above apply to both.
+        if (dimensions < 4 && backend != .avx512) {
+            if let direct = flatten::direct(nodes) {
+                // A graph too deep for a schedule keeps its instructions.
+                if let made = schedule(direct.as_slice()).ok() {
+                    info.kind = .schedule;
+                    info.live_slots = made.live;
+                    return ok(
+                        Plan {
+                            info: info,
+                            base: UNIT,
+                            ridge: UNIT,
+                            mask: 1.0,
+                            steps: move made.steps,
+                            expanded: program::empty()
+                        }
+                    );
+                }
+            }
+        }
         return ok(
             Plan {
                 info: info,
@@ -287,46 +375,10 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
             }
         );
     }
-    let last = try validate_links(nodes);
-    var steps = ArrayList<Step>::with_capacity(nodes.len());
-    var slots: usize[257] = [0; 257];
-    var free: usize[257] = [0; 257];
-    var bounds: f32[257] = [0.0; 257];
-    var available: usize = 0;
-    var live: usize = 0;
-    var work: usize = 0;
-    for (i in 0..nodes.len()) {
-        var n = nodes[i];
-        let id = i + 1;
-        bounds[id] = try absolute_bound(n, bounds[n.a], bounds[n.b], id);
-        var o = UNIT;
-        if (recipe::is_leaf(n.op)) {
-            o = try prepare_octaves(n, id);
-            work += o.count as usize; // Checked positive octave count.
-            if (work > 4096) {
-                return err(.resource_limit { node: id });
-            }
-        }
-        if (n.a != 0 && last[n.a] == id) {
-            free[available] = slots[n.a];
-            available += 1;
-        }
-        if (n.b != 0 && n.a != n.b && last[n.b] == id) {
-            free[available] = slots[n.b];
-            available += 1;
-        }
-        if (available > 0) {
-            available -= 1;
-            slots[id] = free[available];
-        } else {
-            live += 1;
-            slots[id] = live;
-        }
-        n.a = slots[n.a];
-        n.b = slots[n.b];
-        steps.push(Step { node: n, slot: slots[id], octaves: o });
-    }
-    let limit = try input_limit(steps.as_slice(), nodes);
+    let made = try schedule(nodes);
+    let limit = made.limit;
+    var live = made.live;
+    var steps = move made.steps;
     var kind = PlanKind::schedule;
     var ridge = UNIT;
     var mask: f32 = 1.0;
@@ -347,7 +399,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
     if (backend == .avx512) {
         var instructions = try program::prepare(nodes, dimensions);
         instructions.limit = limit;
-        instructions.bound = bounds[nodes.len()];
+        instructions.bound = made.bound;
         let info = Description {
             dimensions: dimensions,
             backend: backend,
@@ -385,9 +437,9 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         lanes: lanes,
         kind: kind,
         input_limit: limit,
-        evaluations: work,
+        evaluations: made.work,
         live_slots: live,
-        output_bound: bounds[nodes.len()]
+        output_bound: made.bound
     };
     return ok(
         Plan {

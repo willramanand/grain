@@ -9,11 +9,10 @@ const GUARD: f32 = -98765.0;
 const MAX_WIDTH: usize = 97;
 const MAX: usize = MAX_WIDTH * 3 * 3;
 
-fn mixed(): Noise {
+// The detail leaf decides the recipe revision. Both use the same schedules.
+fn mixed(leaf: &Noise): Noise {
     let base = Noise::perlin(2.75);
-    let detail = Noise::perlin(7.0).transform(
-        { scale: -1.25, x: 0.5, y: -0.375, z: 1.75 }
-    );
+    let detail = leaf.transform({ scale: -1.25, x: 0.5, y: -0.375, z: 1.75 });
     let hills = Noise::perlin_fbm(13.0, { octaves: 4, gain: 0.375, lacunarity: 1.75 });
     let ridges = Noise::perlin_ridged(29.0, { octaves: 3, normalized: false });
     let blend = hills.add(
@@ -28,10 +27,10 @@ fn mixed(): Noise {
     ).remap(0.9, -0.1, -1.1, 2.75).transform({ scale: -0.3, x: 1.0, y: -0.5, z: 2.0 });
 }
 
-fn wide(): Noise {
+fn wide(first: &Noise): Noise {
     // Retain nine distinct left operands until the final leaf.
-    var sum = Noise::perlin(5.0);
-    for (i in 0..9) {
+    var sum = Noise::perlin(1.25).add(first);
+    for (i in 1..9) {
         let leaf = Noise::perlin(1.25 + (i as f32));
         sum = leaf.add(&sum);
     }
@@ -377,11 +376,48 @@ fn rejected(noise: &Noise, options: g::Options): void fails g::Error {
     return ok();
 }
 
+// A cache node keeps a graph on the instruction stream. Both must give the same bits.
+fn streams(noise: &Noise, options: g::Options): void fails g::Error {
+    let stream = noise.cache();
+    let grid = g::Grid3 {
+        x: { origin: -18, count: 35, step: 0.7, offset: 0.25 },
+        y: { origin: -1, count: 5, step: 3.5, offset: -0.125 },
+        z: { origin: -7, count: 3, step: 0.3, offset: 0.75 }
+    };
+    var direct: f32[525] = [0.0; 525];
+    var expanded: f32[525] = [0.0; 525];
+    let volume = try noise.prepare3(options);
+    let volume_stream = try stream.prepare3(options);
+    assert(volume.describe().kind == .schedule);
+    assert(volume_stream.describe().kind == .expanded);
+    assert(volume.describe().input_limit == volume_stream.describe().input_limit);
+    try volume.fill_grid(&mut direct, grid, -1729);
+    try volume_stream.fill_grid(&mut expanded, grid, -1729);
+    for (i in 0..525) {
+        assert(direct[i].to_bits() == expanded[i].to_bits());
+    }
+    let plane = try noise.prepare2(options);
+    let plane_stream = try stream.prepare2(options);
+    assert(plane.describe().kind == .schedule);
+    assert(plane_stream.describe().kind == .expanded);
+    try plane.fill_grid(direct[..175], { x: grid.x, y: grid.y }, 1337);
+    try plane_stream.fill_grid(expanded[..175], { x: grid.x, y: grid.y }, 1337);
+    for (i in 0..175) {
+        assert(direct[i].to_bits() == expanded[i].to_bits());
+    }
+    return ok();
+}
+
 fn exercise(options: g::Options): void fails g::Error {
-    let graph = mixed();
-    let deep = wide();
+    let graph = mixed(&Noise::simplex(7.0));
+    let deep = wide(&Noise::simplex(5.0));
+    try streams(&graph, options);
+    try streams(&deep, options);
+    try streams(&Noise::simplex(5.0).transform({ scale: 1.5, x: 0.25 }), options);
     try grids(&graph, options, false);
     try grids(&deep, options, true);
+    try grids(&mixed(&Noise::perlin(7.0)), options, false);
+    try grids(&wide(&Noise::perlin(5.0)), options, true);
     try grids(&Noise::constant(-0.0), options, false);
     try positions(&graph, options);
     try positions(&deep, options);
@@ -401,7 +437,7 @@ fn checks(): void fails g::Error {
     if (g::Backend::avx2.is_available()) {
         try exercise({ backend: .avx2 });
     } else {
-        let graph = mixed();
+        let graph = mixed(&Noise::simplex(7.0));
         assert(
             match graph.prepare3({ backend: .avx2 }) {
                 err(.unsupported_backend { requested: .avx2 }) => true,

@@ -31,6 +31,16 @@ fn execute(p: &Plan, work: SliceMut<Slot>, seed: i32): usize {
                     value = cpu::fractal2x4(&step.octaves, a.x, a.y, seed);
                 }
             },
+            .simplex => {
+                let s = step.octaves.scales[0];
+                let x = a.x * s;
+                let y = a.y * s;
+                if (volume) {
+                    value = cpu::simplex3x4(x, y, a.z * s, seed);
+                } else {
+                    value = cpu::simplex2x4(x, y, seed);
+                }
+            },
             .transform => {
                 work[dest] = {
                     x: a.x * n.p + n.q,

@@ -186,7 +186,8 @@ fn same(a: Node, b: Node): bool {
         a.fractal.normalized == b.fractal.normalized;
 }
 
-fn intern(nodes: &mut ArrayList<Node>, n: Node): usize {
+/// Find an identical node or append it. Returns the one-based id.
+pub(pkg) fn intern(nodes: &mut ArrayList<Node>, n: Node): usize {
     for (i in 0..nodes.len()) {
         if (same(nodes[i], n)) {
             return i + 1;
