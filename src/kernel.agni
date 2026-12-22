@@ -152,11 +152,17 @@ pub(pkg) fn perlin3(x: f32, y: f32, z: f32, seed: i32): f32 {
     return blend(lo, hi, fade(w)) * GAIN3 + 0.0;
 }
 
+// Clamp a finite value at zero without a branch. `max` compiles to a jump,
+// and whether a corner lies inside the support is hard to predict.
+fn positive(value: f32): f32 {
+    return (value + value.abs()) * 0.5;
+}
+
 fn corner2(code: u32, dx: f32, dy: f32): f32 {
     let shift = (dx + dy) * UNSKEW2;
     let x = dx - shift;
     let y = dy - shift;
-    let r = (0.5 - x * x - y * y).max(0.0);
+    let r = positive(0.5 - x * x - y * y);
     let square = r * r;
     return square * square * dot2(code, x, y);
 }
@@ -185,7 +191,7 @@ fn corner3(code: u32, dx: f32, dy: f32, dz: f32): f32 {
     let x = dx - reflection;
     let y = dy - reflection;
     let z = dz - reflection;
-    let r = (0.5 - x * x - y * y - z * z).max(0.0);
+    let r = positive(0.5 - x * x - y * y - z * z);
     let square = r * r;
     return square * square * dot3(code, x, y, z);
 }
