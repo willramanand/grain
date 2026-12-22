@@ -2,7 +2,7 @@
 
 Use this suite to measure prepared Grain fields and verify bulk output across backends. It exercises 65 recipes in two, three and four dimensions on x-fastest grids and separate position arrays. Each recipe also runs on a 2D periodic tile embedded in four dimensions. It supplies no FastNoise2 timings or performance thresholds.
 
-Run from the repository root with Python 3.10 or newer and Agni 0.10.0. Supply the compiler path with `--agni` if needed.
+Run from the repository root with Python 3.10 or newer and Agni 0.10.1. Supply the compiler path with `--agni` if needed.
 
 ```sh
 python bench/families/run.py --output .work/families.json

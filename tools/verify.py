@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work"
 AGNI = WORK / "pin/bin/agni.exe"
-DIGEST = "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
+DIGEST = "ec9a0a208694d01216542aa61e6db4695c744f293816f1e4bd5da5eb3f83dbf8"
 PIN = WORK / "pin/share/agni/stdlib"
 TILE = "12f1f582eb689d4b897b121e5ba768a2b48826de6bd296348f0585dd96b9a829"
 

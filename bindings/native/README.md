@@ -26,7 +26,7 @@ On Windows, `bindings/native/.agni` contains `grain.h`, `grain.lib` and
 put the DLL beside the application. The header includes compile-time
 layout checks and references a symbol specific to its ABI. Recompile
 clients when changing the header and library. The checked-in
-[header](include/grain.h) is generated with Agni 0.10.0 on Windows x64.
+[header](include/grain.h) is generated with Agni 0.10.1 on Windows x64.
 The build compares it byte for byte against the new header. For intentional
 changes, regenerate it with `--update-header` and review the diff.
 

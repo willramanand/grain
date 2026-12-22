@@ -19,7 +19,7 @@ Grain uses its own gradients, seeds, numerical conventions and recipe format. On
 
 ## Install
 
-Grain needs Agni 0.10. Add it to a project by git revision, with the full commit hash of the revision you tested.
+Grain needs Agni 0.10.1. Add it to a project by git revision, with the full commit hash of the revision you tested.
 
 ```powershell
 agni add grain --git https://github.com/willramanand/grain.git --rev <commit>
