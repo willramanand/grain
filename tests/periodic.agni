@@ -43,7 +43,7 @@ fn verify(backend: g::Backend) fails g::Error {
     return ok();
 }
 fn reject(tile: g::Tile2, code: i32) fails g::Error {
-    let f = try Noise::value(1.0).prepare4({});
+    let f = try Noise::value(1.0).prepare4();
     var data: f32[2] = [91.0; 2];
     let actual = match f.fill_tileable(&mut data, tile, 32) {
         ok(_) => 0,

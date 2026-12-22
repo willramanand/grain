@@ -7,7 +7,7 @@ import std::math;
 import std::option;
 
 fn expect(graph: &Noise, x: f32, y: f32, expected: f32): void fails g::Error {
-    let field = try graph.prepare2({});
+    let field = try graph.prepare2();
     let actual = try field.sample(x, y, 137);
     assert(actual == expected);
     assert(actual.abs() <= field.describe().output_bound);
@@ -40,7 +40,7 @@ fn arithmetic(): void fails g::Error {
         0.0,
         -0.5
     );
-    let zero = try Noise::constant(-0.0).cache().prepare2({});
+    let zero = try Noise::constant(-0.0).cache().prepare2();
     let n = try zero.sample(0.0, 0.0, 0);
     assert(n.to_bits() == 0);
     return ok();
@@ -59,13 +59,13 @@ fn coordinates(): void fails g::Error {
         2.0,
         4.0
     );
-    let stretched = try axes.scale_axes({ x: 2.0 }).prepare4({});
+    let stretched = try axes.scale_axes({ x: 2.0 }).prepare4();
     let stretched_value = try stretched.sample(1.0, 2.0, 3.0, 4.0, 7);
     assert(stretched_value == 50.0);
-    let displaced = try axes.displace3(&y, &x, &x).prepare3({});
+    let displaced = try axes.displace3(&y, &x, &x).prepare3();
     let shifted = try displaced.sample(1.0, 3.0, -1.0, 7);
     assert(shifted == 12.0);
-    match axes.displace3(&y, &x, &x).prepare2({}) {
+    match axes.displace3(&y, &x, &x).prepare2() {
         ok(_) => {
             assert(false);
         },
@@ -80,16 +80,16 @@ fn coordinates(): void fails g::Error {
     }
     // Scale then translate every axis, w included, with one rounding order.
     let moved = axes.transform({ scale: 2.0, x: 1.0, y: -1.0, z: 0.5, w: 0.25 });
-    let placed = try moved.prepare4({});
+    let placed = try moved.prepare4();
     let placed_value = try placed.sample(1.0, 2.0, 3.0, 4.0, 7);
     assert(placed_value == 3.0 + 2.0 * 3.0 + 4.0 * 6.5 + 8.0 * 8.25);
     // The same offset by hand, and unchanged bytes when w stays zero.
     let noise = Noise::value(4.0);
-    let whole = try noise.transform({ scale: 0.3, x: 1.7, w: -2.9 }).prepare4({});
+    let whole = try noise.transform({ scale: 0.3, x: 1.7, w: -2.9 }).prepare4();
     let parts = try noise.transform(
         { scale: 0.3, x: 1.7 }
-    ).offset_by(.w, &Noise::constant(-2.9 / 0.3)).prepare4({});
-    let direct_w = try noise.prepare4({});
+    ).offset_by(.w, &Noise::constant(-2.9 / 0.3)).prepare4();
+    let direct_w = try noise.prepare4();
     let whole_value = try whole.sample(1.0, 2.0, 3.0, 4.0, 7);
     let parts_value = try parts.sample(1.0, 2.0, 3.0, 4.0, 7);
     let direct_value = try direct_w.sample(
@@ -101,15 +101,15 @@ fn coordinates(): void fails g::Error {
     );
     assert(whole_value.to_bits() == direct_value.to_bits());
     assert((whole_value - parts_value).abs() < 0.00001);
-    let projected = try axes.remove_dimension(.y).prepare4({});
+    let projected = try axes.remove_dimension(.y).prepare4();
     let projected_value = try projected.sample(1.0, 2.0, 3.0, 4.0, 7);
     assert(projected_value == 23.0);
-    let rotated = try axes.rotate(.zw, 1.57079632679).prepare4({});
+    let rotated = try axes.rotate(.zw, 1.57079632679).prepare4();
     let value = try rotated.sample(0.0, 0.0, 1.0, 2.0, 7);
     assert(value.abs() < 0.00001);
     let original = Noise::value(4.0);
-    let direct = try original.prepare2({});
-    let shifted_seed = try original.seed_offset(1).prepare2({});
+    let direct = try original.prepare2();
+    let shifted_seed = try original.seed_offset(1).prepare2();
     let wrap = try shifted_seed.sample(-1.25, 2.0, 2147483647);
     let reference = try direct.sample(-1.25, 2.0, -2147483648);
     assert(wrap.to_bits() == reference.to_bits());
@@ -146,7 +146,7 @@ fn layers(): void fails g::Error {
 }
 
 fn reject(n: &Noise, code: i32) {
-    match n.prepare2({}) {
+    match n.prepare2() {
         ok(_) => {
             assert(false);
         },
@@ -175,7 +175,7 @@ fn bounds(): void fails g::Error {
     reject(&x.fbm({ octaves: 17 }), 1);
     let many = g::Fractal { octaves: 16 };
     reject(&x.fbm(many).fbm(many).fbm(many).fbm(many), 8);
-    let field = try one.div(&x.add(&one)).prepare2({});
+    let field = try one.div(&x.add(&one)).prepare2();
     let limit = field.describe().input_limit;
     assert(limit > 0.0 && limit < 1.0);
     let n = try field.sample(-limit, 0.0, 7);
@@ -251,7 +251,7 @@ fn recipes(): void fails g::Error {
     return ok();
 }
 
-fn packets(options: g::Options): void fails g::Error {
+fn packets(backend: g::Backend): void fails g::Error {
     let source = Noise::gradient({ x: 0.25, y: 0.5, z: 0.125, w: -1.0 }).cache();
     let variation = Noise::value(3.25);
     let blend = source.smooth_min(
@@ -267,7 +267,7 @@ fn packets(options: g::Options): void fails g::Error {
         0.5,
         { octaves: 2 }
     ).signed_sqrt().rem(&Noise::constant(0.75));
-    let field = try graph.prepare4(options);
+    let field = try graph.prepare4(backend);
     let info = field.describe();
     assert(info.kind == .expanded && info.revision == 2);
     assert(info.scratch_bytes() >= info.live_slots * info.lanes * 4);
@@ -332,14 +332,14 @@ fn packets(options: g::Options): void fails g::Error {
 }
 
 fn checks(): void fails g::Error {
-    try packets({ backend: .scalar });
-    try packets({ backend: .portable4 });
-    try packets({ backend: .auto });
+    try packets(.scalar);
+    try packets(.portable4);
+    try packets(.auto);
     if (g::Backend::avx2.is_available()) {
-        try packets({ backend: .avx2 });
+        try packets(.avx2);
     }
     if (g::Backend::avx512.is_available()) {
-        try packets({ backend: .avx512 });
+        try packets(.avx512);
     }
 
     try arithmetic();

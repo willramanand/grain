@@ -21,8 +21,8 @@ fn equal(
 // Vary the packet remainder, column wrap, single row and staging boundary.
 // Compare against independent scalar point evaluation as well as bulk output.
 fn traversal(graph: &Noise) fails g::Error {
-    let scalar = try graph.prepare4({ backend: .scalar });
-    let fast = try graph.prepare4({ backend: .auto });
+    let scalar = try graph.prepare4(.scalar);
+    let fast = try graph.prepare4(.auto);
     var a: f32[5002] = [91.0; 5002];
     var b: f32[5002] = [92.0; 5002];
     let widths: usize[13] = [1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 63, 64, 65];
@@ -60,9 +60,9 @@ fn traversal(graph: &Noise) fails g::Error {
 }
 
 fn rounded() fails g::Error {
-    let field = try Noise::sine(1.0).prepare2({ backend: .auto });
+    let field = try Noise::sine(1.0).prepare2(.auto);
     let power = Noise::gradient({ w: 1.0 });
-    let norm = try Noise::minkowski_distance({}, &power).prepare4({ backend: .auto });
+    let norm = try Noise::minkowski_distance({}, &power).prepare4(.auto);
     var x: f32[259] = [0.0; 259];
     var y: f32[259] = [1.5707964; 259];
     var z: f32[259] = [0.0; 259];
@@ -119,10 +119,10 @@ fn rounded() fails g::Error {
 // weights on every axis. The next eight differ only in the last lane's
 // w cell, so only the 3D projection can still share its directions.
 fn gradient_packets(graph: &Noise, seed: i32) fails g::Error {
-    let three = try graph.prepare3({ backend: .auto });
-    let four = try graph.prepare4({ backend: .auto });
-    let scalar3 = try graph.prepare3({ backend: .scalar });
-    let scalar4 = try graph.prepare4({ backend: .scalar });
+    let three = try graph.prepare3(.auto);
+    let four = try graph.prepare4(.auto);
+    let scalar3 = try graph.prepare3(.scalar);
+    let scalar4 = try graph.prepare4(.scalar);
     var x: f32[31] = [0.0; 31];
     var y: f32[31] = [0.0; 31];
     var z: f32[31] = [0.0; 31];
@@ -223,8 +223,8 @@ fn reject_position(
 // Exercise every gradient pair in a nine-by-seven cell rectangle and both
 // width and height fallbacks. Tail points need not lie inside the rectangle.
 fn perlin_positions(graph: &Noise) fails g::Error {
-    let fast = try graph.prepare2({ backend: .auto });
-    let scalar = try graph.prepare2({ backend: .scalar });
+    let fast = try graph.prepare2(.auto);
+    let scalar = try graph.prepare2(.scalar);
     var x: f32[263] = [0.0; 263];
     var y: f32[263] = [0.0; 263];
     var reference: f32[263] = [0.0; 263];
@@ -276,8 +276,8 @@ fn perlin_positions(graph: &Noise) fails g::Error {
 // Cover all 448 packed cubes, positions on cell boundaries and the
 // first cell beyond each permitted axis. Check every overlapping tail.
 fn perlin_volume(graph: &Noise) fails g::Error {
-    let fast = try graph.prepare3({ backend: .auto });
-    let scalar = try graph.prepare3({ backend: .scalar });
+    let fast = try graph.prepare3(.auto);
+    let scalar = try graph.prepare3(.scalar);
     var x: f32[1031] = [0.0; 1031];
     var y: f32[1031] = [0.0; 1031];
     var z: f32[1031] = [0.0; 1031];
@@ -352,9 +352,9 @@ fn perlin_volume(graph: &Noise) fails g::Error {
 
 // Vary the number of complete packets and every remainder. The x and y
 // slices start at different offsets, with invalid neighbors just outside.
-fn positions(graph: &Noise, options: g::Options) fails g::Error {
-    let field = try graph.prepare2(options);
-    let scalar = try graph.prepare2({ backend: .scalar });
+fn positions(graph: &Noise, backend: g::Backend) fails g::Error {
+    let field = try graph.prepare2(backend);
+    let scalar = try graph.prepare2(.scalar);
     let seed: i32 = 2147483645;
     let invalid = f32::from_bits(0x7fc00000);
     let beyond = f32::from_bits(field.describe().input_limit.to_bits() + 1);
@@ -401,16 +401,16 @@ fn positions(graph: &Noise, options: g::Options) fails g::Error {
 }
 
 fn portable_positions(graph: &Noise) fails g::Error {
-    return positions(graph, { backend: .portable4 });
+    return positions(graph, .portable4);
 }
 
 // Exercise the horizontal staging limit and a final strip shorter than
 // one packet. Negative origins and fractional steps check axis rounding.
 fn direct(graph: &Noise) fails g::Error {
     try traversal(graph);
-    try positions(graph, { backend: .auto });
-    let scalar = try graph.prepare4({ backend: .scalar });
-    let fast = try graph.prepare4({ backend: .auto });
+    try positions(graph, .auto);
+    let scalar = try graph.prepare4(.scalar);
+    let fast = try graph.prepare4(.auto);
     let widths: usize[7] = [255, 256, 257, 263, 264, 265, 513];
     var a: f32[4120] = [91.0; 4120];
     var b: f32[4120] = [92.0; 4120];
@@ -440,8 +440,8 @@ fn direct(graph: &Noise) fails g::Error {
 // Report the first invalid coordinate and do not touch output on failure.
 fn magnitude_bounds() fails g::Error {
     let graph = Noise::constant(0.625);
-    let three = try graph.prepare3({ backend: .auto });
-    let four = try graph.prepare4({ backend: .auto });
+    let three = try graph.prepare3(.auto);
+    let four = try graph.prepare4(.auto);
     var values: f32[19] = [91.0; 19];
     var x: f32[17] = [0.0; 17];
     var y: f32[17] = [-0.0; 17];
@@ -501,8 +501,8 @@ fn magnitude_bounds() fails g::Error {
 // Exercise repeated rows, changes of lattice cell on every axis,
 // and the overlapping final packet for nonmultiples of eight.
 fn dense(field: &Noise) fails g::Error {
-    let scalar = try field.prepare4({ backend: .scalar });
-    let fast = try field.prepare4({ backend: .avx2 });
+    let scalar = try field.prepare4(.scalar);
+    let fast = try field.prepare4(.avx2);
     let widths: usize[8] = [8, 9, 10, 11, 12, 15, 16, 17];
     for (width in widths) {
         let grid = g::Grid4 {
@@ -532,12 +532,12 @@ fn dense(field: &Noise) fails g::Error {
 // negative coordinates and seed wrap.
 fn layer_strips(graph: &Noise) fails g::Error {
     let backend: g::Backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .auto };
-    let plane = try graph.prepare2({ backend: backend });
-    let scalar2 = try graph.prepare2({ backend: .scalar });
-    let volume = try graph.prepare3({ backend: backend });
-    let scalar3 = try graph.prepare3({ backend: .scalar });
-    let space = try graph.prepare4({ backend: backend });
-    let scalar4 = try graph.prepare4({ backend: .scalar });
+    let plane = try graph.prepare2(backend);
+    let scalar2 = try graph.prepare2(.scalar);
+    let volume = try graph.prepare3(backend);
+    let scalar3 = try graph.prepare3(.scalar);
+    let space = try graph.prepare4(backend);
+    let scalar4 = try graph.prepare4(.scalar);
     let seed: i32 = 2147483646;
     var x: f32[400] = [0.0; 400];
     var y: f32[400] = [0.0; 400];
@@ -740,7 +740,7 @@ fn checks() fails g::Error {
     try direct(
         &Noise::distance({ x: 0.125, y: -3.75, z: 1.5, w: -0.25 }, .euclidean)
     );
-    try positions(&Noise::value(1.375), { backend: .auto });
+    try positions(&Noise::value(1.375), .auto);
     // Force the general schedule through the same row and tile boundaries.
     try traversal(&base.add(&Noise::white(2.625)));
     try traversal(&Noise::sine(1.25));
@@ -772,7 +772,7 @@ fn checks() fails g::Error {
     try gradient_packets(&base.warp_by(&displacement, &remapped, factors), -1729);
     try positions(
         &base.warp_by(&grid, &remapped.mul(&negative), factors),
-        { backend: .auto }
+        .auto
     );
     try traversal(&base.warp_independent(&displacement, -1.375, f));
     try traversal(&Noise::perlin(3.625).warp_progressive(&displacement, 2.5, f));

@@ -20,14 +20,14 @@ fn storage(count: usize): ArrayList<f32> {
 }
 
 fn plane(noise: &Noise): g::Field2 {
-    return match noise.prepare2({}) {
+    return match noise.prepare2() {
         ok(field) => field,
         err(e) => process::exit(e.exit_code()),
     };
 }
 
 fn volume(noise: &Noise): g::Field3 {
-    return match noise.prepare3({}) {
+    return match noise.prepare3() {
         ok(field) => field,
         err(e) => process::exit(e.exit_code()),
     };

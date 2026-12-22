@@ -62,14 +62,14 @@ fn compare3(
     name: StringView,
     grid: g::Grid3,
     seed: i32,
-    options: g::Options
+    backend: g::Backend
 ): void fails Failure {
     let plane = grid.x.count * grid.y.count;
     let count = plane * grid.z.count;
     var data = ArrayList<f32>::new();
     data.resize(count + 2, GUARD);
-    let volume = try noise.prepare3(options);
-    let scalar = try noise.prepare3({ backend: .scalar });
+    let volume = try noise.prepare3(backend);
+    let scalar = try noise.prepare3(.scalar);
     check_storage(volume.describe());
     check_storage(scalar.describe());
     let span = try volume.fill_grid(data.as_mut_slice()[1..count + 1], grid, seed);
@@ -99,13 +99,13 @@ fn compare2(
     name: StringView,
     grid: g::Grid2,
     seed: i32,
-    options: g::Options
+    backend: g::Backend
 ): void fails Failure {
     let count = grid.x.count * grid.y.count;
     var data = ArrayList<f32>::new();
     data.resize(count + 2, GUARD);
-    let tile = try noise.prepare2(options);
-    let scalar = try noise.prepare2({ backend: .scalar });
+    let tile = try noise.prepare2(backend);
+    let scalar = try noise.prepare2(.scalar);
     check_storage(tile.describe());
     check_storage(scalar.describe());
     let span = try tile.fill_grid(data.as_mut_slice()[1..count + 1], grid, seed);
@@ -132,10 +132,10 @@ fn both(
     name: StringView,
     grid: g::Grid3,
     seed: i32,
-    options: g::Options
+    backend: g::Backend
 ): void fails Failure {
-    try compare2(noise, name, { x: grid.x, y: grid.y }, seed, options);
-    return compare3(noise, name, grid, seed, options);
+    try compare2(noise, name, { x: grid.x, y: grid.y }, seed, backend);
+    return compare3(noise, name, grid, seed, backend);
 }
 
 fn terrain(normalized: bool): Noise {
@@ -146,7 +146,7 @@ fn terrain(normalized: bool): Noise {
     return a.add(&product);
 }
 
-fn simplex_boundaries(options: g::Options): void fails Failure {
+fn simplex_boundaries(backend: g::Backend): void fails Failure {
     // In the first 64 samples on each axis the skewed floor runs from
     // -1 through +1. The upper simplex corner needs the fourth table entry.
     // The final blocks cross the x, y and z boundaries with different tails.
@@ -156,13 +156,13 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         z: { origin: -31, count: 65 }
     };
     let simplex = Noise::simplex(64.0);
-    try compare3(&simplex, "cached boundary", cube, -1729, options);
+    try compare3(&simplex, "cached boundary", cube, -1729, backend);
     try compare2(
         &Noise::simplex(55.0),
         "cached boundary",
         { x: cube.x, y: cube.y },
         2147483647,
-        options
+        backend
     );
 
     // Cross internal 32- and 16-point tile boundaries on every axis.
@@ -174,7 +174,7 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
             y: { origin: -17, count: 34, step: *step, offset: -0.75 },
             z: { origin: -16, count: 33, step: *step, offset: 0.25 }
         };
-        try both(&simplex, "adaptive tile boundaries", scaled, -1729, options);
+        try both(&simplex, "adaptive tile boundaries", scaled, -1729, backend);
     }
 
     // Widen one axis at a time. Its skewed floor spans more than two
@@ -185,9 +185,9 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
     let spread_x = g::Grid3 { x: wide, y: narrow, z: narrow };
     let spread_y = g::Grid3 { x: narrow, y: wide, z: narrow };
     let spread_z = g::Grid3 { x: narrow, y: narrow, z: wide };
-    try both(&simplex, "x spread", spread_x, -1, options);
-    try both(&simplex, "y spread", spread_y, 0, options);
-    try compare3(&simplex, "z spread", spread_z, 1337, options);
+    try both(&simplex, "x spread", spread_x, -1, backend);
+    try both(&simplex, "y spread", spread_y, 0, backend);
+    try compare3(&simplex, "z spread", spread_z, 1337, backend);
 
     // Force direct hashing across multiple whole tiles and partial edges.
     // Adjacent x values advance by more than one lattice unit.
@@ -195,8 +195,8 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         x: { origin: -68, count: 137, step: 97.0, offset: 0.75 },
         y: { origin: -36, count: 73, step: 83.0, offset: 0.5 }
     };
-    try compare2(&simplex, "sparse tiles", sparse, -1729, options);
-    try compare2(&simplex, "sparse tiles", sparse, 2147483647, options);
+    try compare2(&simplex, "sparse tiles", sparse, -1729, backend);
+    try compare2(&simplex, "sparse tiles", sparse, 2147483647, backend);
 
     // Cross one and two 256-sample x caches with every tail length.
     // Non-dyadic steps detect drift if a cache advances scaled positions.
@@ -207,7 +207,7 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
                 x: { origin: -259, count: width, step: 73.3, offset: -0.1 },
                 y: { origin: -1, count: 3, step: 0.7, offset: 0.2 }
             };
-            try compare2(&simplex, "sparse x cache", across, -1729, options);
+            try compare2(&simplex, "sparse x cache", across, -1729, backend);
         }
     }
     // Select the sparse path via y alone. The final seven x lanes
@@ -216,7 +216,7 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         x: { origin: 1048050, count: 527, step: 0.7, offset: 0.125 },
         y: { origin: -1048576, count: 9, step: 16.0 }
     };
-    try compare2(&Noise::simplex(16.0), "sparse y cache", edge, 2147483647, options);
+    try compare2(&Noise::simplex(16.0), "sparse y cache", edge, 2147483647, backend);
 
     // Sweep both axes around a unit lattice step, including partial groups.
     let pitches: f32[4] = [
@@ -234,7 +234,7 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
                         x: { origin: -32, count: n as usize, step: *sx, offset: -0.123 },
                         y: { origin: -5, count: *height, step: *sy, offset: 0.375 }
                     };
-                    try compare2(&simplex, "axis threshold", domain, -1, options);
+                    try compare2(&simplex, "axis threshold", domain, -1, backend);
                 }
             }
         }
@@ -255,23 +255,23 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         let row = g::Axis { origin: -4, count: 17, step: 0.015625, offset: *offset };
         let other = g::Axis { count: 1, offset: *offset };
         let across = g::Axis { origin: -4, count: 17, step: 0.015625, offset: low.offset };
-        try compare3(&unit, "xy rank", { x: row, y: fixed, z: low }, 0, options);
-        try compare3(&unit, "xz rank", { x: row, y: low, z: fixed }, 0, options);
-        try compare3(&unit, "yz rank", { x: across, y: other, z: fixed }, 0, options);
-        try compare3(&unit, "direct xy rank", { x: row, y: split, z: low }, 0, options);
-        try compare3(&unit, "direct xz rank", { x: row, y: low, z: split }, 0, options);
+        try compare3(&unit, "xy rank", { x: row, y: fixed, z: low }, 0, backend);
+        try compare3(&unit, "xz rank", { x: row, y: low, z: fixed }, 0, backend);
+        try compare3(&unit, "yz rank", { x: across, y: other, z: fixed }, 0, backend);
+        try compare3(&unit, "direct xy rank", { x: row, y: split, z: low }, 0, backend);
+        try compare3(&unit, "direct xz rank", { x: row, y: low, z: split }, 0, backend);
         try compare3(
             &unit,
             "direct yz rank",
             { x: across, y: other, z: split },
             0,
-            options
+            backend
         );
     }
     return ok();
 }
 
-fn last_column(options: g::Options): void fails Failure {
+fn last_column(backend: g::Backend): void fails Failure {
     // Exercise a single trailing column with partial eight-row groups
     // at the first strip and again after a full 32-row strip.
     let widths: usize[3] = [1, 9, 17];
@@ -288,15 +288,15 @@ fn last_column(options: g::Options): void fails Failure {
                 x: { origin: -1048576, count: *width, offset: -0.25 },
                 y: { origin: last_origin, count: *height, offset: 0.25 }
             };
-            try compare2(&leaf, "last column leaf", tile, -1, options);
-            try compare2(&hills, "last column normalized", tile, 2147483647, options);
-            try compare2(&fused, "last column fused", tile, 1337, options);
+            try compare2(&leaf, "last column leaf", tile, -1, backend);
+            try compare2(&hills, "last column normalized", tile, 2147483647, backend);
+            try compare2(&fused, "last column fused", tile, 1337, backend);
             let fractional = g::Grid2 {
                 x: { origin: -13, count: *width, step: 0.7, offset: 0.125 },
                 y: { origin: -1048576, count: *height, step: 0.3, offset: -0.75 }
             };
-            try compare2(&ridge, "last column ridged", fractional, -1729, options);
-            try compare2(&raw, "last column raw", fractional, 0, options);
+            try compare2(&ridge, "last column ridged", fractional, -1729, backend);
+            try compare2(&raw, "last column raw", fractional, 0, backend);
         }
     }
     return ok();
@@ -305,7 +305,7 @@ fn last_column(options: g::Options): void fails Failure {
 // Cover every nonempty AVX2 remainder as a whole row, after a full
 // vector, and after a complete simplex tile. The last x coordinate
 // is exactly the legal index and lattice limit for the unit scale.
-fn masked_edges(options: g::Options): void fails Failure {
+fn masked_edges(backend: g::Backend): void fails Failure {
     let starts: usize[4] = [0, 8, 56, 64];
     let dense = Noise::simplex(256.0);
     let sparse = Noise::simplex(1.0);
@@ -320,22 +320,22 @@ fn masked_edges(options: g::Options): void fails Failure {
                 y: { origin: -1, count: 3, step: 4.0, offset: 0.25 },
                 z: { origin: -1, count: 3, step: 4.0, offset: -0.5 }
             };
-            try both(&dense, "compact tail", grid, -1, options);
-            try both(&sparse, "direct tail", grid, 0, options);
-            try compare3(&leaf, "shallow leaf tail", grid, -1729, options);
-            try compare3(&ridge, "shallow ridge tail", grid, 2147483647, options);
+            try both(&dense, "compact tail", grid, -1, backend);
+            try both(&sparse, "direct tail", grid, 0, backend);
+            try compare3(&leaf, "shallow leaf tail", grid, -1729, backend);
+            try compare3(&ridge, "shallow ridge tail", grid, 2147483647, backend);
             // Move the limiting axis to z, including partial depth stripes.
             let rotated = g::Grid3 { x: grid.y, y: grid.z, z: grid.x };
-            try compare3(&ridge, "depth tail", rotated, -1, options);
+            try compare3(&ridge, "depth tail", rotated, -1, backend);
         }
     }
     return ok();
 }
 
-fn exercise(options: g::Options): void fails Failure {
-    try masked_edges(options);
-    try last_column(options);
-    try simplex_boundaries(options);
+fn exercise(backend: g::Backend): void fails Failure {
+    try masked_edges(backend);
+    try last_column(backend);
+    try simplex_boundaries(backend);
     let leaf = Noise::perlin(64.0);
     let simplex = Noise::simplex(64.0);
     let six = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
@@ -349,26 +349,26 @@ fn exercise(options: g::Options): void fails Failure {
         y: { origin: 1048572, count: 5, offset: 0.25 },
         z: { origin: -1048576, count: 3, offset: 0.25 }
     };
-    try both(&leaf, "far leaf", far, 0, options);
-    try both(&simplex, "far simplex", far, min_seed, options);
-    try both(&six, "far fBm", far, 2147483647, options);
-    try both(&ridge, "far ridged", far, min_seed, options);
-    try compare2(&raw, "far B2", { x: far.x, y: far.y }, -1, options);
+    try both(&leaf, "far leaf", far, 0, backend);
+    try both(&simplex, "far simplex", far, min_seed, backend);
+    try both(&six, "far fBm", far, 2147483647, backend);
+    try both(&ridge, "far ridged", far, min_seed, backend);
+    try compare2(&raw, "far B2", { x: far.x, y: far.y }, -1, backend);
     // Non-dyadic steps defeat replacing the coordinate map with a recurrence.
     let irregular = g::Grid3 {
         x: { origin: 1044480, count: 4097, step: 0.3, offset: -0.125 },
         y: { origin: -1048576, count: 3, step: 1.1, offset: 1.5 },
         z: { origin: 1048575, count: 2, step: 0.7, offset: 0.01 }
     };
-    try both(&leaf, "long row", irregular, -1729, options);
-    try both(&simplex, "long simplex row", irregular, 1337, options);
-    try both(&four, "long fBm row", irregular, 2147483646, options);
+    try both(&leaf, "long row", irregular, -1729, backend);
+    try both(&simplex, "long simplex row", irregular, 1337, backend);
+    try both(&four, "long fBm row", irregular, 2147483646, backend);
     try compare2(
         &normalized,
         "long B2",
         { x: irregular.x, y: irregular.y },
         min_seed,
-        options
+        backend
     );
     let odd = g::Grid3 {
         x: { origin: -19, count: 73, step: 0.3, offset: 0.01 },
@@ -377,23 +377,23 @@ fn exercise(options: g::Options): void fails Failure {
     };
     let slow = Noise::perlin_fbm(17.3, { octaves: 16, gain: 0.375, lacunarity: 1.75 });
     let steep = Noise::perlin_ridged(0.5, { octaves: 8, gain: 1.0, lacunarity: 4.0 });
-    try both(&slow, "16 octaves", odd, 2147483647, options);
-    try both(&steep, "high lacunarity", odd, -1, options);
-    try both(&Noise::perlin(0.125), "many cells", odd, 1, options);
-    try both(&Noise::simplex(0.125), "simplex many cells", odd, 1, options);
+    try both(&slow, "16 octaves", odd, 2147483647, backend);
+    try both(&steep, "high lacunarity", odd, -1, backend);
+    try both(&Noise::perlin(0.125), "many cells", odd, 1, backend);
+    try both(&Noise::simplex(0.125), "simplex many cells", odd, 1, backend);
     let near = g::Grid3 {
         x: { origin: -64, count: 129, offset: f32::from_bits(0x3f7fffff) },
         y: { origin: -2, count: 5, offset: f32::from_bits(0xbf800001) },
         z: { origin: -2, count: 5, offset: f32::from_bits(0x3f800001) }
     };
-    try both(&Noise::perlin(1.0), "near integers", near, 1, options);
-    try both(&Noise::simplex(1.0), "near rank ties", near, 0, options);
+    try both(&Noise::perlin(1.0), "near integers", near, 1, backend);
+    try both(&Noise::simplex(1.0), "near rank ties", near, 0, backend);
     try both(
         &Noise::perlin_fbm(2.0, { octaves: 4 }),
         "near octaves",
         near,
         -1,
-        options
+        backend
     );
     // Cross a partial vertical strip and a partial depth stripe while keeping
     // x divisible by eight. Repeat the adjacent depth lengths as well.
@@ -404,15 +404,15 @@ fn exercise(options: g::Options): void fails Failure {
             y: { origin: -1, count: 3, step: 1.1, offset: -0.25 },
             z: { origin: -65, count: *depth, step: 0.3, offset: -0.001 }
         };
-        try compare3(&leaf, "depth leaf", stripe, 0, options);
-        try compare3(&four, "depth fBm", stripe, 2147483647, options);
-        try compare3(&steep, "depth ridge", stripe, min_seed, options);
-        try compare3(&slow, "depth 16 octaves", stripe, -1729, options);
-        try compare3(&simplex, "depth simplex", stripe, 1337, options);
+        try compare3(&leaf, "depth leaf", stripe, 0, backend);
+        try compare3(&four, "depth fBm", stripe, 2147483647, backend);
+        try compare3(&steep, "depth ridge", stripe, min_seed, backend);
+        try compare3(&slow, "depth 16 octaves", stripe, -1729, backend);
+        try compare3(&simplex, "depth simplex", stripe, 1337, backend);
         let strip = g::Grid2 { x: { origin: -10, count: 19, step: 0.1 }, y: stripe.z };
-        try compare2(&slow, "strip 16 octaves", strip, 0, options);
-        try compare2(&steep, "strip ridge", strip, min_seed, options);
-        try compare2(&raw, "strip B2", strip, 1337, options);
+        try compare2(&slow, "strip 16 octaves", strip, 0, backend);
+        try compare2(&steep, "strip ridge", strip, min_seed, backend);
+        try compare2(&raw, "strip B2", strip, 1337, backend);
     }
     // Equal coordinates exercise deterministic simplex rank tie-breaking.
     let tie = g::Axis { origin: -4, count: 8, offset: 0.25 };
@@ -421,28 +421,28 @@ fn exercise(options: g::Options): void fails Failure {
         "exact rank ties",
         { x: tie, y: tie, z: tie },
         0,
-        options
+        backend
     );
     // Scaled coordinates straddle signed zero and the subnormal range.
     let tiny = g::Axis { origin: -8, count: 16, step: 1.0e-25 };
     let small = g::Grid3 { x: tiny, y: tiny, z: tiny };
-    try both(&Noise::perlin(1.0e18), "subnormal Perlin", small, -1, options);
-    try both(&Noise::simplex(1.0e18), "subnormal simplex", small, -1, options);
+    try both(&Noise::perlin(1.0e18), "subnormal Perlin", small, -1, backend);
+    try both(&Noise::simplex(1.0e18), "subnormal simplex", small, -1, backend);
     let outside = g::Grid3 {
         x: { origin: 1048569, count: 8, offset: 0.25 },
         y: { origin: -1048576, count: 2, offset: -0.25 },
         z: { origin: -1048576, count: 129, step: 0.7, offset: 0.25 }
     };
-    try compare3(&ridge, "far depth", outside, 2147483647, options);
-    try compare3(&six, "far depth fBm", outside, min_seed, options);
-    try compare3(&simplex, "far depth simplex", outside, 0, options);
+    try compare3(&ridge, "far depth", outside, 2147483647, backend);
+    try compare3(&six, "far depth fBm", outside, min_seed, backend);
+    try compare3(&simplex, "far depth simplex", outside, 0, backend);
     let tile_sizes: usize[2] = [16, 17];
     for (size in tile_sizes) {
         let tiny_tile = g::Grid2 {
             x: { origin: -322, count: *size, offset: 0.75 },
             y: { origin: 67, count: *size, offset: 0.5 }
         };
-        try compare2(&six, "small tile", tiny_tile, -1729, options);
+        try compare2(&six, "small tile", tiny_tile, -1729, backend);
     }
     let widths: usize[13] = [1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65];
     for (width in widths) {
@@ -451,48 +451,47 @@ fn exercise(options: g::Options): void fails Failure {
             y: { origin: -2, count: 5, offset: 0.5 },
             z: { origin: 63, count: 11, offset: 0.25 }
         };
-        try both(&leaf, "unit leaf", crossing, 1337, options);
-        try both(&simplex, "unit simplex", crossing, -1729, options);
-        try both(&four, "unit fBm", crossing, 2147483647, options);
-        try both(&ridge, "unit ridge", crossing, -1, options);
-        try compare2(&raw, "unit B2", { x: crossing.x, y: crossing.y }, 1337, options);
+        try both(&leaf, "unit leaf", crossing, 1337, backend);
+        try both(&simplex, "unit simplex", crossing, -1729, backend);
+        try both(&four, "unit fBm", crossing, 2147483647, backend);
+        try both(&ridge, "unit ridge", crossing, -1, backend);
+        try compare2(&raw, "unit B2", { x: crossing.x, y: crossing.y }, 1337, backend);
     }
     return ok();
 }
 
 fn checks() fails Failure {
     let backend: g::Backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .portable4 };
-    let options = g::Options { backend: backend };
-    try exercise(options);
+    try exercise(backend);
     // Bulk shapes also force dispatch paths gated by axis length.
     let square = g::Grid2 {
         x: { origin: -322, count: 512, offset: 0.75 },
         y: { origin: 67, count: 512, offset: 0.5 }
     };
-    try compare2(&Noise::perlin(64.0), "square Perlin", square, 1337, options);
-    try compare2(&Noise::simplex(64.0), "square simplex", square, -1729, options);
+    try compare2(&Noise::perlin(64.0), "square Perlin", square, 1337, backend);
+    try compare2(&Noise::simplex(64.0), "square simplex", square, -1729, backend);
     try compare2(
         &Noise::perlin_fbm(256.0, { octaves: 6, normalized: false }),
         "square fBm",
         square,
         0,
-        options
+        backend
     );
-    try compare2(&terrain(false), "square B2", square, 2147483647, options);
+    try compare2(&terrain(false), "square B2", square, 2147483647, backend);
     let cube = g::Grid3 {
         x: { origin: -322, count: 64, offset: 0.75 },
         y: { origin: 67, count: 64, offset: 0.5 },
         z: { origin: -24, count: 64, offset: 0.25 }
     };
-    try compare3(&Noise::perlin(64.0), "cube Perlin", cube, -1729, options);
-    try compare3(&Noise::simplex(64.0), "cube simplex", cube, 0, options);
+    try compare3(&Noise::perlin(64.0), "cube Perlin", cube, -1729, backend);
+    try compare3(&Noise::simplex(64.0), "cube simplex", cube, 0, backend);
     let fbm = Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
-    try compare3(&fbm, "cube fBm", cube, 1337, options);
+    try compare3(&fbm, "cube fBm", cube, 1337, backend);
     var tall = cube;
     tall.x.count = 16;
     tall.y.count = 16;
     tall.z.count = 512;
-    try compare3(&fbm, "tall fBm", tall, 2147483647, options);
+    try compare3(&fbm, "tall fBm", tall, 2147483647, backend);
     tall.x.count = 32;
     tall.y.count = 32;
     tall.z.count = 128;
@@ -501,7 +500,7 @@ fn checks() fails Failure {
         "tall ridged",
         tall,
         0,
-        options
+        backend
     );
     return ok();
 }

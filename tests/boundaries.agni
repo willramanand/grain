@@ -123,7 +123,7 @@ fn grids(
     seed: i32,
     backend: g::Backend
 ) fails g::Error {
-    let field = try noise.prepare3({ backend: backend });
+    let field = try noise.prepare3(backend);
     var row: f32[9] = [0.0; 9];
     for (i in 0..COUNT) {
         let grid = g::Grid3 {
@@ -148,7 +148,7 @@ fn largest(
     var bulk: f32[COUNT] = [0.0; COUNT];
     var single: f32[COUNT] = [0.0; COUNT];
     if (dims == 3) {
-        let field = try noise.prepare3({ backend: backend });
+        let field = try noise.prepare3(backend);
         try field.fill_positions(&mut bulk, &points.x, &points.y, &points.z, seed);
         for (i in 0..COUNT) {
             single[i] = try field.sample(
@@ -159,7 +159,7 @@ fn largest(
             );
         }
     } else {
-        let field = try noise.prepare4({ backend: backend });
+        let field = try noise.prepare4(backend);
         try field.fill_positions(
             &mut bulk,
             &points.x,

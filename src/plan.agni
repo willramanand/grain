@@ -1,6 +1,6 @@
 module plan;
 
-import domain::{Backend, Options, Error};
+import domain::{Backend, Error};
 import flatten;
 import kernel::Octaves;
 import limits;
@@ -301,10 +301,10 @@ fn schedule(nodes: Slice<Node>): Schedule fails Error {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fails Error {
+pub(pkg) fn prepare(noise: &Graph, dimensions: usize, requested: Backend): Plan fails Error {
     let nodes = noise.nodes.as_slice();
     if (dimensions == 4 || recipe::extended(nodes)) {
-        let backend = try resolve(options.backend);
+        let backend = try resolve(requested);
         var instructions = try program::prepare(nodes, dimensions);
         try limits::establish(&mut instructions, nodes.len());
         let lanes: usize = match backend {
@@ -394,7 +394,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         ridge = steps[1].octaves;
         mask = steps[2].octaves.scales[0];
     }
-    let backend = try resolve(options.backend);
+    let backend = try resolve(requested);
     // Preserve revision one's validation, coordinate domain and rounding.
     // Only the forced wide backend consumes the expanded opcode stream here.
     if (backend == .avx512) {

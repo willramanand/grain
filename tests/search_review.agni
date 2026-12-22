@@ -62,10 +62,10 @@ fn compare_positions(
     return ok();
 }
 
-fn exercise(field: &Noise, options: g::Options, seed: i32) fails g::Error {
-    let plane = try field.prepare2(options);
-    let volume = try field.prepare3(options);
-    let space = try field.prepare4(options);
+fn exercise(field: &Noise, backend: g::Backend, seed: i32) fails g::Error {
+    let plane = try field.prepare2(backend);
+    let volume = try field.prepare3(backend);
+    let space = try field.prepare4(backend);
     let limit = plane.describe().input_limit.min(
         volume.describe().input_limit
     ).min(space.describe().input_limit);
@@ -126,12 +126,12 @@ fn exercise(field: &Noise, options: g::Options, seed: i32) fails g::Error {
 
 // Exhaustive Cartesian search finds the site with x offset -2 in the
 // top two for both dimensions. Its rank in 4D changes with the seed.
-fn outer_ring(options: g::Options) fails g::Error {
+fn outer_ring(backend: g::Backend) fails g::Error {
     let settings = g::Cellular { metric: .manhattan };
     let second = Noise::cellular_distance(1.0, settings, .second);
-    let v = try second.prepare3(options);
-    let s = try second.prepare4(options);
-    let f = try Noise::cellular_distance(1.0, settings).prepare4(options);
+    let v = try second.prepare3(backend);
+    let s = try second.prepare4(backend);
+    let f = try Noise::cellular_distance(1.0, settings).prepare4(backend);
     var x: f32[17] = [0.0; 17];
     for (i in 1..(17 as usize)) {
         if (i % 3 != 1) {
@@ -172,10 +172,10 @@ fn outer_ring(options: g::Options) fails g::Error {
 // The next eight alternate cells, then come eight points that share a
 // code only in 4D. The last group has matching endpoints and two other
 // codes in its interior.
-fn shared_sites(field: &Noise, options: g::Options, seed: i32) fails g::Error {
-    let f2 = try field.prepare2(options);
-    let f3 = try field.prepare3(options);
-    let f4 = try field.prepare4(options);
+fn shared_sites(field: &Noise, backend: g::Backend, seed: i32) fails g::Error {
+    let f2 = try field.prepare2(backend);
+    let f3 = try field.prepare3(backend);
+    let f4 = try field.prepare4(backend);
     let fraction: f32[8] = [
         0.0,
         0.5,
@@ -223,9 +223,9 @@ fn shared_sites(field: &Noise, options: g::Options, seed: i32) fails g::Error {
 
 // The x strip spans several cells and ends with an overlapping packet.
 // The y cell changes within the strip, and each depth starts a fresh row.
-fn dense(field: &Noise, options: g::Options, seed: i32) fails g::Error {
-    let plane = try field.prepare2(options);
-    let volume = try field.prepare3(options);
+fn dense(field: &Noise, backend: g::Backend, seed: i32) fails g::Error {
+    let plane = try field.prepare2(backend);
+    let volume = try field.prepare3(backend);
     let x = g::Axis { origin: -9, count: 17, step: 0.875, offset: -0.125 };
     let y = g::Axis { origin: -1, count: 11, step: 0.125 };
     let z = g::Axis { origin: -1, count: 2, step: 1.375 };
@@ -266,10 +266,10 @@ fn dense(field: &Noise, options: g::Options, seed: i32) fails g::Error {
 // At (0.5, 0, ...), the closer box contains offsets 0 and +1
 // along x. For these seeds the winner is at x offset -1 in 2D,
 // 3D and 4D respectively. One unresolved lane must trigger a full scan.
-fn outside_box(options: g::Options, field: &Noise) fails g::Error {
-    let plane = try field.prepare2(options);
-    let volume = try field.prepare3(options);
-    let space = try field.prepare4(options);
+fn outside_box(backend: g::Backend, field: &Noise) fails g::Error {
+    let plane = try field.prepare2(backend);
+    let volume = try field.prepare3(backend);
+    let space = try field.prepare4(backend);
     var x: f32[N] = [0.5; N];
     var y: f32[N] = [0.5; N];
     for (i in 0..N) {
@@ -287,7 +287,7 @@ fn outside_box(options: g::Options, field: &Noise) fails g::Error {
 // Mix all four y/z orientations in one packet. Cross both sides of
 // the center by one ulp as well as the cell boundary, then verify
 // the second rank and a result that depends on both ranks.
-fn opposite_rows(options: g::Options, metric: g::Metric) fails g::Error {
+fn opposite_rows(backend: g::Backend, metric: g::Metric) fails g::Error {
     let settings = g::Cellular { metric: metric, jitter: 1.0 };
     let below = f32::from_bits(0x3effffff);
     let above = f32::from_bits(0x3f000001);
@@ -296,7 +296,7 @@ fn opposite_rows(options: g::Options, metric: g::Metric) fails g::Error {
     let z: f32[8] = [below, below, above, above, 0.125, 0.125, 0.875, 0.875];
     let results: g::CellResult[2] = [.second, .difference];
     for (mode in results) {
-        let field = try Noise::cellular_distance(1.0, settings, *mode).prepare3(options);
+        let field = try Noise::cellular_distance(1.0, settings, *mode).prepare3(backend);
         var values: f32[8] = [0.0; 8];
         for (seed in -7..9) {
             let span = try field.fill_positions(&mut values, &x, &y, &z, seed);
@@ -317,23 +317,23 @@ fn opposite_rows(options: g::Options, metric: g::Metric) fails g::Error {
     return ok();
 }
 
-fn suite(options: g::Options) fails g::Error {
-    try dense(&Noise::value(1.7), options, 1337);
-    try dense(&Noise::white(1.7), options, -1729);
+fn suite(backend: g::Backend) fails g::Error {
+    try dense(&Noise::value(1.7), backend, 1337);
+    try dense(&Noise::white(1.7), backend, -1729);
     let source = Noise::perlin(1.375);
     let vector = Noise::vector(1.875, .gradient);
     let layers = g::Fractal { octaves: 3, gain: 0.65, lacunarity: 1.7 };
-    try dense(&source.warp(&vector, 2.5), options, 1337);
-    try dense(&source.warp_independent(&vector, -2.0, layers), options, 0);
-    try dense(&source.warp_progressive(&vector, 1.75, layers), options, -1729);
+    try dense(&source.warp(&vector, 2.5), backend, 1337);
+    try dense(&source.warp_independent(&vector, -2.0, layers), backend, 0);
+    try dense(&source.warp_progressive(&vector, 1.75, layers), backend, -1729);
     let settings = g::Cellular { metric: .squared, jitter: 1.0 };
-    try outside_box(options, &Noise::cellular_distance(1.0, settings));
-    try outside_box(options, &Noise::cellular_value(1.0, settings));
+    try outside_box(backend, &Noise::cellular_distance(1.0, settings));
+    try outside_box(backend, &Noise::cellular_value(1.0, settings));
     try outside_box(
-        options,
+        backend,
         &Noise::cellular_lookup(1.0, settings, &Noise::gradient({ x: 1.0 }))
     );
-    try outer_ring(options);
+    try outer_ring(backend);
     // Multiple searches in a single graph must not share site coordinates.
     let axes_mix = Noise::gradient({ x: 1.0, y: -2.0, z: 3.0, w: -4.0 });
     // At the exact cell center Manhattan distance retains subnormal
@@ -345,26 +345,26 @@ fn suite(options: g::Options) fails g::Error {
     ];
     for (jitter in tiny) {
         let settings = g::Cellular { metric: .manhattan, jitter: *jitter };
-        try shared_sites(&Noise::cellular_distance(1.0, settings), options, -1729);
+        try shared_sites(&Noise::cellular_distance(1.0, settings), backend, -1729);
     }
     let inner = Noise::cellular_lookup(1.75, { metric: .hybrid }, &axes_mix);
     let outer = Noise::cellular_lookup(3.5, { metric: .manhattan }, &inner);
     let other = Noise::cellular_lookup(2.5, { metric: .max_axis }, &axes_mix);
-    try exercise(&outer.sub(&other.seed_offset(-19)), options, -2147483648);
+    try exercise(&outer.sub(&other.seed_offset(-19)), backend, -2147483648);
     let metrics: g::Metric[5] = [.euclidean, .squared, .manhattan, .hybrid, .max_axis];
     for (metric in metrics) {
-        try opposite_rows(options, *metric);
+        try opposite_rows(backend, *metric);
         let dense_settings = g::Cellular { metric: *metric, jitter: 0.875 };
-        try dense(&Noise::cellular_distance(1.0, dense_settings), options, 0);
+        try dense(&Noise::cellular_distance(1.0, dense_settings), backend, 0);
         try dense(
             &Noise::cellular_distance(1.0, dense_settings, .difference),
-            options,
+            backend,
             -2147483648
         );
-        try dense(&Noise::cellular_value(1.0, dense_settings), options, 1337);
+        try dense(&Noise::cellular_value(1.0, dense_settings), backend, 1337);
         try dense(
             &Noise::cellular_lookup(1.0, dense_settings, &Noise::value(1.875)),
-            options,
+            backend,
             2147483647
         );
     }
@@ -385,49 +385,49 @@ fn suite(options: g::Options) fails g::Error {
             let settings = g::Cellular { metric: *metric, jitter: jitters[i] };
             try shared_sites(
                 &Noise::cellular_distance(1.0, settings),
-                options,
+                backend,
                 seeds[i]
             );
             try shared_sites(
                 &Noise::cellular_distance(1.0, settings, .second),
-                options,
+                backend,
                 seeds[i]
             );
-            try shared_sites(&Noise::cellular_value(1.0, settings), options, seeds[i]);
+            try shared_sites(&Noise::cellular_value(1.0, settings), backend, seeds[i]);
             try shared_sites(
                 &Noise::cellular_lookup(1.0, settings, &axes_mix),
-                options,
+                backend,
                 seeds[i]
             );
             for (mode in modes) {
                 try exercise(
                     &Noise::cellular_distance(size, settings, *mode),
-                    options,
+                    backend,
                     seeds[i]
                 );
             }
-            try exercise(&Noise::cellular_value(size, settings), options, seeds[i]);
+            try exercise(&Noise::cellular_value(size, settings), backend, seeds[i]);
             let lookup = Noise::cellular_lookup(size, settings, &Noise::value(3.125));
-            try exercise(&lookup, options, seeds[i]);
+            try exercise(&lookup, backend, seeds[i]);
             for (axis in axes) {
                 let field = Noise::cellular_lookup(
                     size,
                     settings,
                     &Noise::gradient(*axis)
                 );
-                try exercise(&field, options, seeds[i]);
+                try exercise(&field, backend, seeds[i]);
             }
         }
     }
     return ok();
 }
 fn checks() fails g::Error {
-    try suite({ backend: .portable4 });
+    try suite(.portable4);
     if (g::Backend::avx2.is_available()) {
-        try suite({ backend: .avx2 });
+        try suite(.avx2);
     }
     if (g::Backend::avx512.is_available()) {
-        try suite({ backend: .avx512 });
+        try suite(.avx512);
     }
     return ok();
 }

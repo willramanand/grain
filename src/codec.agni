@@ -113,7 +113,7 @@ fn tag(op: Op): u32 {
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn encode(g: &Graph, dimensions: usize): ArrayList<u8> fails Error {
-    try plan::prepare(g, dimensions, { backend: .scalar });
+    try plan::prepare(g, dimensions, .scalar);
     let count = g.nodes.len();
     let expanded = dimensions == 4 || recipe::extended(g.nodes.as_slice());
     let width = if (expanded) { EXTENDED } else { RECORD };
@@ -255,6 +255,6 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
         return err(.invalid_encoding { offset: 4 });
     }
     let graph = Graph { nodes: move nodes };
-    try plan::prepare(&graph, dimensions, { backend: .scalar });
+    try plan::prepare(&graph, dimensions, .scalar);
     return ok(Saved { graph: move graph, dimensions: dimensions });
 }

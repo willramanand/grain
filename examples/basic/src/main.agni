@@ -5,7 +5,7 @@ import grain;
 
 fn tile(): void fails grain::Error {
     let hills = Noise::perlin(64.0);
-    let field = try hills.prepare2({});
+    let field = try hills.prepare2();
     var heights: f32[289] = [0.0; 289];
     let grid = grain::Grid2 {
         x: { origin: -16, count: 17 },

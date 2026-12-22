@@ -51,8 +51,8 @@ fn verify(field: &g::Field3, width: usize, seed: i32): void fails g::Error {
     return ok();
 }
 
-fn exercise(n: &Noise, options: g::Options): void fails g::Error {
-    let field = try n.prepare3(options);
+fn exercise(n: &Noise, backend: g::Backend): void fails g::Error {
+    let field = try n.prepare3(backend);
     let widths: usize[12] = [1, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33];
     for (w in widths) {
         try verify(&field, *w, 2147483647);
@@ -71,19 +71,18 @@ fn checks() fails g::Error {
         if (*b == .avx2 && !g::Backend::avx2.is_available()) {
             continue;
         }
-        let options = g::Options { backend: *b };
-        try exercise(&perlin, options);
-        try exercise(&simplex, options);
-        try exercise(&fbm, options);
-        try exercise(&ridge, options);
+        try exercise(&perlin, *b);
+        try exercise(&simplex, *b);
+        try exercise(&fbm, *b);
+        try exercise(&ridge, *b);
     }
     let mixed = perlin.add(&simplex).mul(&fbm);
-    try exercise(&mixed, {});
-    let field = try perlin.prepare2({});
+    try exercise(&mixed, .auto);
+    let field = try perlin.prepare2();
     let corner = try field.sample(0.25, 0.25, 0);
     assert(corner.to_bits() == 0x3e61f013);
-    let one = try Noise::perlin_fbm(1.0, { octaves: 1 }).prepare2({});
-    let zero = try Noise::perlin_fbm(1.0, { octaves: 16, gain: 0.0 }).prepare2({});
+    let one = try Noise::perlin_fbm(1.0, { octaves: 1 }).prepare2();
+    let zero = try Noise::perlin_fbm(1.0, { octaves: 16, gain: 0.0 }).prepare2();
     let a = try one.sample(0.25, 0.25, 0);
     let b = try zero.sample(0.25, 0.25, 0);
     assert(a.to_bits() == corner.to_bits() && b.to_bits() == corner.to_bits());

@@ -37,8 +37,8 @@ fn wide(first: &Noise): Noise {
     return sum;
 }
 
-fn check_plan(info: g::Description, options: g::Options, large: bool) {
-    var backend = options.backend;
+fn check_plan(info: g::Description, requested: g::Backend, large: bool) {
+    var backend = requested;
     if (backend == .auto) {
         backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .portable4 };
     }
@@ -81,13 +81,13 @@ fn check(data: Slice<f32>, span: g::Range?, expected: Slice<f32>) {
     }
 }
 
-fn grids(noise: &Noise, options: g::Options, large: bool): void fails g::Error {
-    let plane = try noise.prepare2(options);
-    let volume = try noise.prepare3(options);
-    check_plan(plane.describe(), options, large);
-    check_plan(volume.describe(), options, large);
-    let scalar2 = try noise.prepare2({ backend: .scalar });
-    let scalar3 = try noise.prepare3({ backend: .scalar });
+fn grids(noise: &Noise, backend: g::Backend, large: bool): void fails g::Error {
+    let plane = try noise.prepare2(backend);
+    let volume = try noise.prepare3(backend);
+    check_plan(plane.describe(), backend, large);
+    check_plan(volume.describe(), backend, large);
+    let scalar2 = try noise.prepare2(.scalar);
+    let scalar3 = try noise.prepare3(.scalar);
     // Sweep short rows through two four-row batches and a tail.
     // Width nine checks the transition back to horizontal grouping.
     let tall: usize = 9;
@@ -131,11 +131,11 @@ fn grids(noise: &Noise, options: g::Options, large: bool): void fails g::Error {
     return ok();
 }
 
-fn positions(noise: &Noise, options: g::Options): void fails g::Error {
-    let plane = try noise.prepare2(options);
-    let volume = try noise.prepare3(options);
-    let scalar2 = try noise.prepare2({ backend: .scalar });
-    let scalar3 = try noise.prepare3({ backend: .scalar });
+fn positions(noise: &Noise, backend: g::Backend): void fails g::Error {
+    let plane = try noise.prepare2(backend);
+    let volume = try noise.prepare3(backend);
+    let scalar2 = try noise.prepare2(.scalar);
+    let scalar3 = try noise.prepare3(.scalar);
     let limit = plane.describe().input_limit.min(volume.describe().input_limit);
     var x: f32[MAX_WIDTH + 1] = [0.0; MAX_WIDTH + 1];
     var y: f32[MAX_WIDTH + 1] = [0.0; MAX_WIDTH + 1];
@@ -229,10 +229,10 @@ fn check_cloud(
     return ok();
 }
 
-fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
+fn simplex_clouds(backend: g::Backend, size: f32): void fails g::Error {
     let noise = Noise::simplex(size);
-    let plane = try noise.prepare2(options);
-    let scalar = try noise.prepare2({ backend: .scalar });
+    let plane = try noise.prepare2(backend);
+    let scalar = try noise.prepare2(.scalar);
     var x: f32[POINTS] = [0.0; POINTS];
     var y: f32[POINTS] = [0.0; POINTS];
     // Including upper neighbors, these skewed bounds cover 8×8, 8×8,
@@ -311,9 +311,9 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
     return ok();
 }
 
-fn rejected(noise: &Noise, options: g::Options): void fails g::Error {
-    let plane = try noise.prepare2(options);
-    let volume = try noise.prepare3(options);
+fn rejected(noise: &Noise, backend: g::Backend): void fails g::Error {
+    let plane = try noise.prepare2(backend);
+    let volume = try noise.prepare3(backend);
     let bad = f32::from_bits(0x7fc00000);
     let beyond = f32::from_bits(plane.describe().input_limit.to_bits() + 1);
     for (i in 0..MAX_WIDTH) {
@@ -377,7 +377,7 @@ fn rejected(noise: &Noise, options: g::Options): void fails g::Error {
 }
 
 // A cache node keeps a graph on the instruction stream. Both must give the same bits.
-fn streams(noise: &Noise, options: g::Options): void fails g::Error {
+fn streams(noise: &Noise, backend: g::Backend): void fails g::Error {
     let stream = noise.cache();
     let grid = g::Grid3 {
         x: { origin: -18, count: 35, step: 0.7, offset: 0.25 },
@@ -386,8 +386,8 @@ fn streams(noise: &Noise, options: g::Options): void fails g::Error {
     };
     var direct: f32[525] = [0.0; 525];
     var expanded: f32[525] = [0.0; 525];
-    let volume = try noise.prepare3(options);
-    let volume_stream = try stream.prepare3(options);
+    let volume = try noise.prepare3(backend);
+    let volume_stream = try stream.prepare3(backend);
     assert(volume.describe().kind == .schedule);
     assert(volume_stream.describe().kind == .expanded);
     assert(volume.describe().input_limit == volume_stream.describe().input_limit);
@@ -396,8 +396,8 @@ fn streams(noise: &Noise, options: g::Options): void fails g::Error {
     for (i in 0..525) {
         assert(direct[i].to_bits() == expanded[i].to_bits());
     }
-    let plane = try noise.prepare2(options);
-    let plane_stream = try stream.prepare2(options);
+    let plane = try noise.prepare2(backend);
+    let plane_stream = try stream.prepare2(backend);
     assert(plane.describe().kind == .schedule);
     assert(plane_stream.describe().kind == .expanded);
     try plane.fill_grid(direct[..175], { x: grid.x, y: grid.y }, 1337);
@@ -409,7 +409,7 @@ fn streams(noise: &Noise, options: g::Options): void fails g::Error {
 }
 
 // Graphs that cannot move onto a schedule must still prepare and keep their samples.
-fn keeps_stream(noise: &Noise, options: g::Options): void fails g::Error {
+fn keeps_stream(noise: &Noise, backend: g::Backend): void fails g::Error {
     let grid = g::Grid3 {
         x: { origin: -18, count: 35, step: 0.7, offset: 0.25 },
         y: { origin: -1, count: 5, step: 3.5, offset: -0.125 },
@@ -417,8 +417,8 @@ fn keeps_stream(noise: &Noise, options: g::Options): void fails g::Error {
     };
     var expected: f32[525] = [0.0; 525];
     var data: f32[527] = [GUARD; 527];
-    let volume = try noise.prepare3(options);
-    let volume_scalar = try noise.prepare3({ backend: .scalar });
+    let volume = try noise.prepare3(backend);
+    let volume_scalar = try noise.prepare3(.scalar);
     assert(volume.describe().kind == .expanded);
     let bounds3 = try volume.fill_grid(data[1..526], grid, -1729);
     for (i in 0..525) {
@@ -433,8 +433,8 @@ fn keeps_stream(noise: &Noise, options: g::Options): void fails g::Error {
     check(&data, bounds3, &expected);
     let tile = g::Grid2 { x: grid.x, y: grid.y };
     var pixels: f32[177] = [GUARD; 177];
-    let plane = try noise.prepare2(options);
-    let plane_scalar = try noise.prepare2({ backend: .scalar });
+    let plane = try noise.prepare2(backend);
+    let plane_scalar = try noise.prepare2(.scalar);
     assert(plane.describe().kind == .expanded);
     let bounds2 = try plane.fill_grid(pixels[1..176], tile, 1337);
     for (i in 0..175) {
@@ -484,46 +484,46 @@ fn large_bound(): Noise {
     return x;
 }
 
-fn fallbacks(options: g::Options): void fails g::Error {
-    try keeps_stream(&many_nodes(), options);
-    try keeps_stream(&many_visits(), options);
-    try keeps_stream(&large_bound(), options);
+fn fallbacks(backend: g::Backend): void fails g::Error {
+    try keeps_stream(&many_nodes(), backend);
+    try keeps_stream(&many_visits(), backend);
+    try keeps_stream(&large_bound(), backend);
     return ok();
 }
 
-fn exercise(options: g::Options): void fails g::Error {
+fn exercise(backend: g::Backend): void fails g::Error {
     let graph = mixed(&Noise::simplex(7.0));
     let deep = wide(&Noise::simplex(5.0));
-    try streams(&graph, options);
-    try streams(&deep, options);
-    try streams(&Noise::simplex(5.0).transform({ scale: 1.5, x: 0.25 }), options);
-    try fallbacks(options);
-    try grids(&graph, options, false);
-    try grids(&deep, options, true);
-    try grids(&mixed(&Noise::perlin(7.0)), options, false);
-    try grids(&wide(&Noise::perlin(5.0)), options, true);
-    try grids(&Noise::constant(-0.0), options, false);
-    try positions(&graph, options);
-    try positions(&deep, options);
-    try positions(&Noise::simplex(1.0), options);
-    try positions(&Noise::simplex(7.3), options);
-    try simplex_clouds(options, 1.0);
-    try simplex_clouds(options, 7.3);
-    try rejected(&graph, options);
-    try rejected(&Noise::simplex(4.0), options);
+    try streams(&graph, backend);
+    try streams(&deep, backend);
+    try streams(&Noise::simplex(5.0).transform({ scale: 1.5, x: 0.25 }), backend);
+    try fallbacks(backend);
+    try grids(&graph, backend, false);
+    try grids(&deep, backend, true);
+    try grids(&mixed(&Noise::perlin(7.0)), backend, false);
+    try grids(&wide(&Noise::perlin(5.0)), backend, true);
+    try grids(&Noise::constant(-0.0), backend, false);
+    try positions(&graph, backend);
+    try positions(&deep, backend);
+    try positions(&Noise::simplex(1.0), backend);
+    try positions(&Noise::simplex(7.3), backend);
+    try simplex_clouds(backend, 1.0);
+    try simplex_clouds(backend, 7.3);
+    try rejected(&graph, backend);
+    try rejected(&Noise::simplex(4.0), backend);
     return ok();
 }
 
 fn checks(): void fails g::Error {
-    try exercise({ backend: .scalar });
-    try exercise({ backend: .portable4 });
-    try exercise({ backend: .auto });
+    try exercise(.scalar);
+    try exercise(.portable4);
+    try exercise(.auto);
     if (g::Backend::avx2.is_available()) {
-        try exercise({ backend: .avx2 });
+        try exercise(.avx2);
     } else {
         let graph = mixed(&Noise::simplex(7.0));
         assert(
-            match graph.prepare3({ backend: .avx2 }) {
+            match graph.prepare3(.avx2) {
                 err(.unsupported_backend { requested: .avx2 }) => true,
                 _ => false,
             }

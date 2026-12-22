@@ -15,14 +15,14 @@ fn run() fails g::Error {
     let hills = Noise::perlin_fbm(64.0, { octaves: 4 }).warp(&flow, 2.0);
 
     // Point, tile and row.
-    let plane = try hills.prepare2({});
+    let plane = try hills.prepare2();
     let height = try plane.sample(3.5, -8.0, 1337);
     var tile: f32[64] = [0.0; 64];
     let span = try plane.fill_grid(&mut tile, { x: { count: 8 }, y: { count: 8 } }, 1337);
     try plane.fill_grid(tile[0..8], { x: { count: 8 }, y: { count: 1 } }, 1337);
 
     // Volume.
-    let space = try hills.prepare3({});
+    let space = try hills.prepare3();
     var volume: f32[64] = [0.0; 64];
     let grid = g::Grid3 { x: { count: 4 }, y: { count: 4 }, z: { count: 4 } };
     try space.fill_grid(&mut volume, grid, 1337);
@@ -72,6 +72,7 @@ Functions that make a value belong to its type.
 | `Metric.minkowski` | `.euclidean`, or `Noise::minkowski_distance` and `Cells::minkowski` for an exponent | It had a fixed exponent of two, so it duplicated `.euclidean`. |
 | `power` argument of `Cells::new` | `Cells::minkowski` | Every other metric ignored it |
 | `Profile`, `Options.profile`, `Recipe.profile()`, the `profile` argument of `encode2`, `encode3` and `encode4`, `GrainInfo.profile` in C | None needed | `.strict` and `.fast` ran the same arithmetic on every path. No kernel, dispatch or evaluation code read the option. |
+| `Options`, the argument of `Noise.prepare2`, `prepare3` and `prepare4` | A `Backend` argument with the default `.auto`: `prepare2()` or `prepare2(.scalar)` | Without the profile it held only the backend. `Recipe` already took it this way. |
 | `Noise.ping_pong_by(&frequency)` | `mul(&frequency).ping_pong(1.0)` | It was exactly this pair |
 | `displace3` in 2D | `offset_by` for each axis, or `warp` with `Noise::from_components` | It ignored the z source. Preparation now returns `invalid_parameter`. |
 | Functions `perlin`, `constant`, `value`, `super_simplex`, `white`, `checkerboard`, `sine`, `cellular_value`, `cellular_lookup`, `cellular_distance`, `cellular_distances`, `gradient`, `distance`, `vector`, `fbm`, `ridged`, `continuous`, `components`, `distance_to`, `minkowski`, `cells`, `decode` | The associated constructors [above](#construction) | A value's constructors belong to its type |
@@ -97,7 +98,7 @@ Recipes that contain a deleted generator [fail to decode](recipes.md#retired-num
 | `encode2/3/4(profile)` | `encode2/3/4()` | There is one arithmetic |
 | `warp_by(..., Axes)`, `warp_layers(..., Axes, ...)` | `AxisFactors` | Omitted factors are now one. **They used to be zero**, so `{}` silently did nothing. Pass zero to leave an axis alone. |
 | `Transform { scale, x, y, z }` | `Transform { scale, x, y, z, w }` | A 4D field had no way to offset w here |
-| `Recipe.prepare2/3/4(backend)` | `backend` defaults to `.auto` | Same default as `Options` |
+| `Recipe.prepare2/3/4(backend)` | `backend` defaults to `.auto` | Same default as `Noise.prepare2/3/4` |
 | `Backend.available()` | `is_available()` | Predicate name |
 | `Kind` | `PlanKind` | Too broad at package scope |
 | `Description.requires_avx2`, `requires_avx512` | Removed | `backend` already says it |
@@ -119,7 +120,6 @@ Exit codes are the same: both length errors return 6, and the two conversion err
 
 - **One `Error` enum.** Preparing, sampling and decoding are usually handled together, and the C status codes map to it one to one. Each function documents which cases it can return.
 - **An explicit seed on every sample and fill.** The same plan serves many seeds.
-- **`prepare2({})`.** Agni 0.10.0 does not accept a struct value as a parameter default (E0102).
 - **`2`, `3` and `4` suffixes** on fields, grids, preparation and encoding. Each has a different coordinate count, checked at compile time.
 - **Output first in fills.** Every bulk entry point agrees on it.
 - **Method names for arithmetic.** Operands are borrowed graphs and each call adds a node, so operators would hide work.

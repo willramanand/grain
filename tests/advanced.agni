@@ -5,7 +5,7 @@ import std::math;
 import std::option;
 
 fn test_value(n: &Noise, x: f32, y: f32, expected: f32) fails g::Error {
-    let f = try n.prepare2({});
+    let f = try n.prepare2();
     let v = try f.sample(x, y, 47);
     assert((v - expected).abs() < 0.00001);
     assert(v.abs() <= f.describe().output_bound);
@@ -45,9 +45,12 @@ fn validation() fails g::Error {
         3.0,
         4.0
     );
-    let swap = try Noise::gradient(
-        { x: 1.0, w: 2.0 }
-    ).displace4(&y, &x, &lo, &x).prepare4({});
+    let swap = try Noise::gradient({ x: 1.0, w: 2.0 }).displace4(
+        &y,
+        &x,
+        &lo,
+        &x
+    ).prepare4();
     let shifted = try swap.sample(1.0, 3.0, 0.0, 4.0, 42);
     assert(shifted == 14.0);
     let cells = g::Cells::new(1.0, .euclidean, &lo, &lo);
@@ -55,9 +58,9 @@ fn validation() fails g::Error {
     try test_value(&cells.distances(.third, .first, .difference), 0.5, 0.5, 1.0);
     try test_value(&cells.distances(.fourth, .third, .ratio), 0.5, 0.5, 1.0);
     try test_value(&cells.lookup(.first, &x), -0.125, 0.5, -0.5);
-    let lookup = try cells.lookup(.third, &x).prepare4({});
+    let lookup = try cells.lookup(.third, &x).prepare4();
     assert(lookup.describe().evaluations == 2);
-    match cells.distances(.third, .first, .ratio).prepare2({}) {
+    match cells.distances(.third, .first, .ratio).prepare2() {
         ok(_) => {
             assert(false);
         },
@@ -65,13 +68,13 @@ fn validation() fails g::Error {
             assert(e.exit_code() == 1);
         },
     }
-    let raised = try x.improve_plane(.xy).prepare3({});
+    let raised = try x.improve_plane(.xy).prepare3();
     let a = try raised.sample(0.0, 0.0, 1.0, 0);
     assert((a - 0.577350269).abs() < 0.00001);
     let cached = Noise::value(1.0).cache();
-    let shared = try cached.add(&cached.seed_offset(1)).sub(&cached).prepare2({});
+    let shared = try cached.add(&cached.seed_offset(1)).sub(&cached).prepare2();
     assert(shared.describe().evaluations == 2);
-    let baseline = try Noise::value(1.0).prepare2({});
+    let baseline = try Noise::value(1.0).prepare2();
     let val = try shared.sample(0.375, -2.0, 15);
     let reference = try baseline.sample(0.375, -2.0, 16);
     assert((val - reference).abs() < 0.000001);
@@ -115,7 +118,7 @@ fn validation() fails g::Error {
 fn packets(graph: &Noise, backend: g::Backend) fails g::Error {
     let data = try graph.encode4();
     let recipe = try g::Recipe::decode(data.as_slice());
-    let scalar = try graph.prepare4({ backend: .scalar });
+    let scalar = try graph.prepare4(.scalar);
     let field = try recipe.prepare4(backend);
     let grid = g::Grid4 {
         x: { count: 19, origin: -7, step: 0.65 },
@@ -167,7 +170,7 @@ fn suite(backend: g::Backend) fails g::Error {
             .progressive
         );
         try packets(&field, backend);
-        let f = try base.warp(&basis, 2.0).prepare4({});
+        let f = try base.warp(&basis, 2.0).prepare4();
         assert(f.describe().evaluations == 2);
     }
     return ok();
@@ -200,7 +203,7 @@ fn colors() fails g::Error {
     return ok();
 }
 fn lengths() fails g::Error {
-    let field = try Noise::value(4.0).prepare3({});
+    let field = try Noise::value(4.0).prepare3();
     let xs: f32[3] = [0.0, 1.0, 2.0];
     var out: f32[3] = [9.0; 3];
     match field.fill_positions(&mut out, &xs, &xs, xs[0..2], 7) {
@@ -231,7 +234,7 @@ fn checks() fails g::Error {
     if (g::Backend::avx512.is_available()) {
         try suite(.avx512);
     } else {
-        match Noise::simplex(2.0).prepare3({ backend: .avx512 }) {
+        match Noise::simplex(2.0).prepare3(.avx512) {
             ok(_) => {
                 assert(false);
             },
@@ -239,7 +242,7 @@ fn checks() fails g::Error {
                 assert(e.exit_code() == 2);
             },
         }
-        match Noise::value(2.0).prepare4({ backend: .avx512 }) {
+        match Noise::value(2.0).prepare4(.avx512) {
             ok(_) => {
                 assert(false);
             },

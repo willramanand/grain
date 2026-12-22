@@ -16,7 +16,7 @@ fn texture() fails g::Error {
     let shape = Noise::simplex(12.0).fbm({ octaves: 4 });
     let flow = Noise::vector(24.0, .simplex_matrix);
     let terrain = shape.warp_progressive(&flow, 2.0, { octaves: 2 });
-    let field = try terrain.prepare4({});
+    let field = try terrain.prepare4();
     let tile = g::Tile2 { width: 64, height: 32 };
     var heights: f32[2048] = [0.0; 2048];
     let span = try field.fill_tileable(&mut heights, tile, 1337);

@@ -5,7 +5,7 @@ import grain as g;
 import std::math;
 
 fn invalid(n: &Noise) {
-    match n.prepare3({}) {
+    match n.prepare3() {
         ok(_) => {
             assert(false);
         },
@@ -39,8 +39,8 @@ fn checks(): void fails g::Error {
     invalid(&Noise::perlin_fbm(1.0, { octaves: 1, gain: nan }));
     invalid(&Noise::perlin_fbm(1.0, { octaves: 16, lacunarity: 4.125 }));
     let n = Noise::perlin_fbm(128.0, { octaves: 4 });
-    let f = try n.prepare2({});
-    let v = try n.prepare3({});
+    let f = try n.prepare2();
+    let v = try n.prepare3();
     bad_grid(&f, { count: 2, step: 0.0 }, 3);
     bad_grid(&f, { count: 2, step: -0.25 }, 3);
     bad_grid(&f, { count: 2, step: infinity }, 3);

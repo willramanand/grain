@@ -103,7 +103,7 @@ fn reject_tile(field: &g::Field2, seed: i32, out: SliceMut<f32>) {
 }
 
 fn confirm_dispatch(noise: &Noise) fails g::Error {
-    let auto = try noise.prepare2({});
+    let auto = try noise.prepare2();
     var available = false;
     @target::arch("x86_64") {
         available = arch::has_feature("avx2");
@@ -114,7 +114,7 @@ fn confirm_dispatch(noise: &Noise) fails g::Error {
     } else {
         assert(auto.describe().backend == .portable4);
         assert(
-            match noise.prepare2({ backend: .avx2 }) {
+            match noise.prepare2(.avx2) {
                 err(.unsupported_backend { requested: .avx2 }) => true,
                 _ => false,
             }
@@ -230,25 +230,24 @@ fn run() fails g::Error {
     let vector = Noise::vector(8.0, .simplex_matrix);
     let surface = shape.warp(&vector, 0.5).add(&Noise::cellular_distance(14.0, {}));
     phase(3);
-    let auto = g::Options {};
-    let p2 = try perlin.prepare2(auto);
-    let p3 = try perlin.prepare3(auto);
-    let s2 = try simplex.prepare2(auto);
-    let s3 = try simplex.prepare3(auto);
-    let f2 = try broad.prepare2(auto);
-    let f3 = try density.prepare3(auto);
-    let r3 = try ridges.prepare3(auto);
-    let b2 = try terrain.prepare2(auto);
-    let graph = try general.prepare2({});
-    let graph3 = try general.prepare3({});
-    let portable = try general.prepare2({ backend: .portable4 });
-    let large = try wide.prepare3({});
-    let scalar = try general.prepare2({ backend: .scalar });
-    let raw_f2 = try raw_broad.prepare2(auto);
-    let raw_f3 = try raw_density.prepare3(auto);
-    let raw_r3 = try raw_ridges.prepare3(auto);
-    let raw_b2 = try raw_terrain.prepare2(auto);
-    let field = try surface.prepare4({});
+    let p2 = try perlin.prepare2();
+    let p3 = try perlin.prepare3();
+    let s2 = try simplex.prepare2();
+    let s3 = try simplex.prepare3();
+    let f2 = try broad.prepare2();
+    let f3 = try density.prepare3();
+    let r3 = try ridges.prepare3();
+    let b2 = try terrain.prepare2();
+    let graph = try general.prepare2();
+    let graph3 = try general.prepare3();
+    let portable = try general.prepare2(.portable4);
+    let large = try wide.prepare3();
+    let scalar = try general.prepare2(.scalar);
+    let raw_f2 = try raw_broad.prepare2();
+    let raw_f3 = try raw_density.prepare3();
+    let raw_r3 = try raw_ridges.prepare3();
+    let raw_b2 = try raw_terrain.prepare2();
+    let field = try surface.prepare4();
     let grid4 = g::Grid4 {
         x: { count: 9 },
         y: { count: 2 },

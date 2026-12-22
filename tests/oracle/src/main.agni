@@ -89,10 +89,10 @@ fn recipe_for(id: u8, size: f32): Noise {
     };
 }
 
-fn check_plan(info: g::Description, options: g::Options, dims: usize) {
+fn check_plan(info: g::Description, backend: g::Backend, dims: usize) {
     assert(info.dimensions == dims);
     assert(info.backend != .auto);
-    assert(options.backend == .auto || info.backend == options.backend);
+    assert(backend == .auto || info.backend == backend);
 }
 
 fn round_trip(noise: &Noise, dimension: usize): g::Recipe fails g::Error {
@@ -130,13 +130,12 @@ fn run() fails Failure {
     var positions: f32[BATCH + 2] = [GUARD; BATCH + 2];
     var tile: f32[BATCH + 2] = [GUARD; BATCH + 2];
     let recipe = recipe_for(word[2], size);
-    let options = g::Options { backend: backend };
     let x = g::Axis { origin: -13, count: 17, step: 0.625, offset: -0.125 };
     var y = g::Axis { origin: -6, count: 91, step: 0.25, offset: 0.75 };
     if (word[3] == 3) {
         y.count = 13;
-        let volume = try recipe.prepare3(options);
-        check_plan(volume.describe(), options, 3);
+        let volume = try recipe.prepare3(backend);
+        check_plan(volume.describe(), backend, 3);
         if (word[2] == 15) {
             let info = volume.describe();
             assert(info.kind == .schedule && info.evaluations == 9);
@@ -145,7 +144,7 @@ fn run() fails Failure {
         }
         let saved = try round_trip(&recipe, 3);
         let replay = try saved.prepare3(backend);
-        check_plan(replay.describe(), options, 3);
+        check_plan(replay.describe(), backend, 3);
         for (i in 0..BATCH) {
             result[i] = try volume.sample(xs[i], ys[i], zs[i], seed);
         }
@@ -166,8 +165,8 @@ fn run() fails Failure {
         );
         return check_batch(&tile, span);
     }
-    let field = try recipe.prepare2(options);
-    check_plan(field.describe(), options, 2);
+    let field = try recipe.prepare2(backend);
+    check_plan(field.describe(), backend, 2);
     if (word[2] == 12 || word[2] == 13) {
         assert(field.describe().kind == .fused && field.describe().evaluations == 12);
     }
@@ -179,7 +178,7 @@ fn run() fails Failure {
     }
     let saved = try round_trip(&recipe, 2);
     let replay = try saved.prepare2(backend);
-    check_plan(replay.describe(), options, 2);
+    check_plan(replay.describe(), backend, 2);
     for (i in 0..BATCH) {
         result[i] = try field.sample(xs[i], ys[i], seed);
     }

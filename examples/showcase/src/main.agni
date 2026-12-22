@@ -34,7 +34,7 @@ fn tile_grid(x: i32, y: i32): g::Grid2 {
 
 fn tiles() fails Failure {
     let hills = Noise::perlin_fbm(46.0, { octaves: 6 });
-    let field = try hills.prepare2({});
+    let field = try hills.prepare2();
     let grid = tile_grid(-128, -64);
     let seed: i32 = 1337;
     var all = ArrayList<f32>::new();
@@ -143,8 +143,8 @@ fn replay() fails Failure {
 
 fn density() fails Failure {
     let noise = Noise::perlin_fbm(128.0, { octaves: 4 });
-    let field = try noise.prepare3({});
-    let scalar = try noise.prepare3({ backend: .scalar });
+    let field = try noise.prepare3();
+    let scalar = try noise.prepare3(.scalar);
     let grid = g::Grid3 {
         x: { origin: -8, count: 16 },
         y: { origin: 67, count: 16 },
@@ -212,11 +212,11 @@ fn fused() fails Failure {
     let c = Noise::perlin(128.0);
     let bc = b.mul(&c);
     let terrain = a.add(&bc);
-    let first = try a.prepare2({});
-    let second = try b.prepare2({});
-    let third = try c.prepare2({});
-    let scalar = try terrain.prepare2({ backend: .scalar });
-    let plan = try terrain.prepare2({});
+    let first = try a.prepare2();
+    let second = try b.prepare2();
+    let third = try c.prepare2();
+    let scalar = try terrain.prepare2(.scalar);
+    let plan = try terrain.prepare2();
     assert(plan.describe().kind == .fused);
     let grid = g::Grid2 {
         x: { origin: -322, count: 512, offset: 0.75 },

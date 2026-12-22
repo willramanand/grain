@@ -47,7 +47,7 @@ import grain::Noise;
 
 fn tile(): void fails grain::Error {
     let hills = Noise::perlin(64.0);
-    let field = try hills.prepare2({});
+    let field = try hills.prepare2();
     var heights: f32[289] = [0.0; 289];
     let grid = grain::Grid2 {
         x: { origin: -16, count: 17 },
@@ -79,7 +79,7 @@ fn main(): i32 {
 | `Noise::constant(value)`, `add`, `mul`, `min`, `max` | Combine finite scalar outputs pointwise. Binary methods take the other noise by shared reference. |
 | `clamp(low, high)`, `remap(low, high, start, end)` | Clamp explicitly or extrapolate an affine map. A remap requires distinct source endpoints. |
 | `transform({scale: 2.0, x: 3.5})` | Scale every input coordinate, then add the `x`, `y`, `z` and `w` offsets. Omitted offsets are zero. |
-| `prepare2({})`, `prepare3({})`, `prepare4({})` | Validate and snapshot the recipe. The bulk backend is selected automatically unless the options name one. |
+| `prepare2()`, `prepare3()`, `prepare4()` | Validate and snapshot the recipe. The bulk backend is selected automatically unless you name one, as in `prepare2(.scalar)`. |
 | `describe()` | Read the resolved backend, lane count, plan kind, input and output bounds, evaluation count and scratch requirements. |
 
 The [showcase](examples/showcase/src/main.agni) includes a signed mask with a fused evaluation path. The same shape works with other valid sizes and octave settings.
@@ -90,7 +90,7 @@ let b = Noise::perlin_ridged(64.0, { octaves: 5 });
 let c = Noise::perlin(128.0);
 let product = b.mul(&c);
 let terrain = a.add(&product);
-let field = try terrain.prepare2({});
+let field = try terrain.prepare2();
 ```
 
 ## Sampling rules

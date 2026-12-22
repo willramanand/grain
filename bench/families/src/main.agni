@@ -331,9 +331,7 @@ fn family(settings: &Settings, id: StringView, noise: &Noise) fails io::IoError 
         if (!backend.is_available()) {
             continue;
         }
-        let options = g::Options { backend: *backend };
-
-        let f2 = match noise.prepare2(options) {
+        let f2 = match noise.prepare2(*backend) {
             ok(field) => move field,
             err(e) => process::exit(e.exit_code()),
         };
@@ -342,7 +340,7 @@ fn family(settings: &Settings, id: StringView, noise: &Noise) fails io::IoError 
         }
         two.push(Work2 { field: move f2 });
 
-        let f3 = match noise.prepare3(options) {
+        let f3 = match noise.prepare3(*backend) {
             ok(field) => move field,
             err(e) => process::exit(e.exit_code()),
         };
@@ -351,7 +349,7 @@ fn family(settings: &Settings, id: StringView, noise: &Noise) fails io::IoError 
         }
         three.push(Work3 { field: move f3 });
 
-        let f4 = match noise.prepare4(options) {
+        let f4 = match noise.prepare4(*backend) {
             ok(field) => move field,
             err(e) => process::exit(e.exit_code()),
         };

@@ -8,6 +8,7 @@ import std::string::StringView;
 import std::arch;
 
 /// Select automatic dispatch or force a supported bulk implementation.
+/// The choice changes speed, never the samples.
 pub enum Backend: Copy, ops::Eq {
     auto,
     scalar,
@@ -30,12 +31,6 @@ pub fn Backend.is_available(): bool {
         }
     }
     return true;
-}
-
-/// Preparation policy. The backend changes speed, never the samples.
-pub struct Options: Copy {
-    /// Requested bulk backend. Unsupported forced choices fail preparation.
-    pub backend: Backend = .auto;
 }
 
 /// Validation failure. Nodes are one-based. Axes and sample indices are zero-based.

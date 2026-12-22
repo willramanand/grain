@@ -167,10 +167,10 @@ fn compare_positions(
 // Travel in both directions along every skew lattice subset. The center
 // changes at t = 1/2. Two-axis steps enter support at
 // 1 - sqrt(3/4) in 3D and 1 - sqrt(2/3) in 4D.
-fn crossings(graph: &Noise, options: g::Options) fails g::Error {
-    let f2 = try graph.prepare2(options);
-    let f3 = try graph.prepare3(options);
-    let f4 = try graph.prepare4(options);
+fn crossings(graph: &Noise, backend: g::Backend) fails g::Error {
+    let f2 = try graph.prepare2(backend);
+    let f3 = try graph.prepare3(backend);
+    let f4 = try graph.prepare4(backend);
     let scales: f32[12] = [
         0.0,
         0.0001,
@@ -258,10 +258,10 @@ fn crossings(graph: &Noise, options: g::Options) fails g::Error {
 
 // Exercise the lattice code grouping independently of the fractional
 // Hermite weights. Each group of sixteen also covers two AVX2 packets.
-fn gradient_corners(graph: &Noise, options: g::Options) fails g::Error {
-    let f2 = try graph.prepare2(options);
-    let f3 = try graph.prepare3(options);
-    let f4 = try graph.prepare4(options);
+fn gradient_corners(graph: &Noise, backend: g::Backend) fails g::Error {
+    let f2 = try graph.prepare2(backend);
+    let f3 = try graph.prepare3(backend);
+    let f4 = try graph.prepare4(backend);
     var q = Queries {};
     let fractions: f32[8] = [
         0.0,
@@ -305,10 +305,10 @@ fn gradient_corners(graph: &Noise, options: g::Options) fails g::Error {
     return ok();
 }
 
-fn positions(graph: &Noise, options: g::Options) fails g::Error {
-    let f2 = try graph.prepare2(options);
-    let f3 = try graph.prepare3(options);
-    let f4 = try graph.prepare4(options);
+fn positions(graph: &Noise, backend: g::Backend) fails g::Error {
+    let f2 = try graph.prepare2(backend);
+    let f3 = try graph.prepare3(backend);
+    let f4 = try graph.prepare4(backend);
     let limit = f2.describe().input_limit.min(
         f3.describe().input_limit
     ).min(f4.describe().input_limit);
@@ -324,7 +324,7 @@ fn positions(graph: &Noise, options: g::Options) fails g::Error {
     return ok();
 }
 
-fn grids(graph: &Noise, options: g::Options) fails g::Error {
+fn grids(graph: &Noise, backend: g::Backend) fails g::Error {
     let x = g::Axis { origin: -8, count: 17, step: 0.125 };
     let y = g::Axis { origin: -1, count: 3, step: 0.5 };
     let z = g::Axis { origin: -1, count: 2, step: 0.25 };
@@ -332,9 +332,9 @@ fn grids(graph: &Noise, options: g::Options) fails g::Error {
     let plane = g::Grid2 { x: x, y: y };
     let volume = g::Grid3 { x: x, y: y, z: z };
     let space = g::Grid4 { x: x, y: y, z: z, w: w };
-    let f2 = try graph.prepare2(options);
-    let f3 = try graph.prepare3(options);
-    let f4 = try graph.prepare4(options);
+    let f2 = try graph.prepare2(backend);
+    let f3 = try graph.prepare3(backend);
+    let f4 = try graph.prepare4(backend);
     let seed: i32 = -2147483648;
     var samples: f32[206] = [0.0; 206];
     poison(&mut samples, 51);
@@ -363,11 +363,11 @@ fn grids(graph: &Noise, options: g::Options) fails g::Error {
 
 // The sole emitted instruction computes the unused extra coordinate.
 // The graph output is the zero register, independent of that instruction.
-fn unused_coordinate(options: g::Options) fails g::Error {
+fn unused_coordinate(backend: g::Backend) fails g::Error {
     let zero = Noise::constant(0.0);
     let offset = Noise::constant(9.0);
     let graph = zero.add_dimension(&offset);
-    let field = try graph.prepare2(options);
+    let field = try graph.prepare2(backend);
     let xs: f32[8] = [0.25; 8];
     var values: f32[10] = [0.0; 10];
     poison(&mut values, 8);
@@ -381,12 +381,12 @@ fn unused_coordinate(options: g::Options) fails g::Error {
     return ok();
 }
 
-fn suite(options: g::Options) fails g::Error {
-    try unused_coordinate(options);
+fn suite(backend: g::Backend) fails g::Error {
+    try unused_coordinate(backend);
     let scalar = Noise::super_simplex(1.0);
-    try positions(&scalar, options);
-    try grids(&scalar, options);
-    try crossings(&scalar, options);
+    try positions(&scalar, backend);
+    try grids(&scalar, backend);
+    try crossings(&scalar, backend);
     let bases: g::VectorBasis[5] = [
         .gradient,
         .simplex_matrix,
@@ -401,14 +401,14 @@ fn suite(options: g::Options) fails g::Error {
         // coordinate masks fewer low bits when the warp is added.
         for (weight in axes) {
             let f = Noise::gradient(*weight).warp(&source, 4194304.0);
-            try positions(&f, options);
-            try grids(&f, options);
+            try positions(&f, backend);
+            try grids(&f, backend);
             match *basis {
                 .gradient => {
-                    try gradient_corners(&f, options);
+                    try gradient_corners(&f, backend);
                 },
                 .super_matrix | .super_outer => {
-                    try crossings(&f, options);
+                    try crossings(&f, backend);
                 },
                 _ => {},
             }
@@ -416,21 +416,21 @@ fn suite(options: g::Options) fails g::Error {
         let field = Noise::super_simplex(12.0);
         let progressive = field.warp_progressive(&source, 0.25, { octaves: 3 });
         let independent = field.warp_independent(&source, 0.25, { octaves: 3 });
-        try positions(&progressive, options);
-        try positions(&independent, options);
-        try grids(&progressive, options);
-        try grids(&independent, options);
+        try positions(&progressive, backend);
+        try positions(&independent, backend);
+        try grids(&progressive, backend);
+        try grids(&independent, backend);
     }
     return ok();
 }
 
 fn checks() fails g::Error {
-    try suite({ backend: .portable4 });
+    try suite(.portable4);
     if (g::Backend::avx2.is_available()) {
-        try suite({ backend: .avx2 });
+        try suite(.avx2);
     }
     if (g::Backend::avx512.is_available()) {
-        try suite({ backend: .avx512 });
+        try suite(.avx512);
     }
     return ok();
 }

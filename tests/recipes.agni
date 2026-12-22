@@ -94,7 +94,7 @@ fn saved_minkowski() fails g::Error {
         assert(data[84] % 8 == 0);
         data[84] += 5;
         let saved = try g::Recipe::decode(data.as_slice());
-        let plain = try source.prepare3({ backend: .scalar });
+        let plain = try source.prepare3(.scalar);
         let backends: g::Backend[4] = [.scalar, .portable4, .avx2, .avx512];
         for (backend in backends) {
             if (!backend.is_available()) {
@@ -135,7 +135,7 @@ fn checks(): void fails g::Error {
         assert(data[i] == encoded[i]);
     }
     let field = try saved.prepare3(.auto);
-    let direct = try graph.prepare3({});
+    let direct = try graph.prepare3();
     let n = try field.sample(-1.75, 0.5, 1.25, 1337);
     let original = try direct.sample(-1.75, 0.5, 1.25, 1337);
     assert(n.to_bits() == original.to_bits());
@@ -185,7 +185,7 @@ fn checks(): void fails g::Error {
     for (_i in 0..32) {
         deep = deep.clamp(-1.0, 1.0);
     }
-    match deep.prepare2({}) {
+    match deep.prepare2() {
         ok(_) => {
             assert(false);
         },

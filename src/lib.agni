@@ -13,7 +13,7 @@ import domain;
 import evaluate;
 import recipe;
 import std::collection::ArrayList;
-pub import domain::{Axis, Backend, Options, Grid2, Grid3, Grid4, Range, Error};
+pub import domain::{Axis, Backend, Grid2, Grid3, Grid4, Range, Error};
 pub import recipe::Fractal;
 
 /// An owned field expression. Preparing it snapshots all inputs, so the recipe can be reused.
@@ -53,8 +53,8 @@ pub struct Field2 {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub fn Noise.prepare2(options: Options): Field2 fails Error {
-    let compiled = try plan::prepare(&self.graph, 2, options);
+pub fn Noise.prepare2(backend: Backend = .auto): Field2 fails Error {
+    let compiled = try plan::prepare(&self.graph, 2, backend);
     return ok(Field2 { plan: move compiled });
 }
 
@@ -101,8 +101,8 @@ pub struct Field3 {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub fn Noise.prepare3(options: Options): Field3 fails Error {
-    let compiled = try plan::prepare(&self.graph, 3, options);
+pub fn Noise.prepare3(backend: Backend = .auto): Field3 fails Error {
+    let compiled = try plan::prepare(&self.graph, 3, backend);
     return ok(Field3 { plan: move compiled });
 }
 
@@ -263,7 +263,7 @@ pub fn Recipe.prepare2(backend: Backend = .auto): Field2 fails Error {
     if (self.axis_count != 2) {
         return err(.invalid_dimension { expected: 2, actual: self.axis_count });
     }
-    return self.noise.prepare2({ backend: backend });
+    return self.noise.prepare2(backend);
 }
 
 /// Save a 3D recipe with its format revision.
@@ -282,7 +282,7 @@ pub fn Recipe.prepare3(backend: Backend = .auto): Field3 fails Error {
     if (self.axis_count != 3) {
         return err(.invalid_dimension { expected: 3, actual: self.axis_count });
     }
-    return self.noise.prepare3({ backend: backend });
+    return self.noise.prepare3(backend);
 }
 
 /// Sample a local grid index using the exact coordinate arithmetic of bulk fills.
@@ -801,8 +801,8 @@ pub struct Field4 {
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub fn Noise.prepare4(options: Options): Field4 fails Error {
-    let compiled = try plan::prepare(&self.graph, 4, options);
+pub fn Noise.prepare4(backend: Backend = .auto): Field4 fails Error {
+    let compiled = try plan::prepare(&self.graph, 4, backend);
     return ok(Field4 { plan: move compiled });
 }
 
@@ -906,7 +906,7 @@ pub fn Recipe.prepare4(backend: Backend = .auto): Field4 fails Error {
     if (self.axis_count != 4) {
         return err(.invalid_dimension { expected: 4, actual: self.axis_count });
     }
-    return self.noise.prepare4({ backend: backend });
+    return self.noise.prepare4(backend);
 }
 
 /// Evaluate one periodic 2D index on the 4D torus. Negative indices wrap.

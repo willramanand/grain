@@ -6,7 +6,7 @@ import std::math;
 
 fn stitch(backend: grain::Backend, step: f32, offset: f32): void fails grain::Error {
     let recipe = Noise::perlin(64.0);
-    let field = try recipe.prepare2({ backend: backend });
+    let field = try recipe.prepare2(backend);
     let y = grain::Axis { origin: -8, count: 17, step: step, offset: offset };
     let x = grain::Axis { origin: -16, count: 33, step: step, offset: offset };
     var whole: f32[561] = [0.0; 561];

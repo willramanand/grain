@@ -5,7 +5,7 @@ import grain as g;
 import std::math;
 
 fn sample(n: &Noise, target: f32) fails g::Error {
-    let f = try n.prepare4({});
+    let f = try n.prepare4();
     let v = try f.sample(0.375, -1.625, 0.3125, -0.125, -1729);
     assert(v.is_finite() && v.abs() <= f.describe().output_bound);
     assert((v - target).abs() < 0.000005);
@@ -74,7 +74,7 @@ fn checks() fails g::Error {
     try sample(&w.warp(&sites.lookup(.first, &varying), 1.0), -0.625);
     try sample(&w.warp(&varying.warp(&axis, 1.0), 1.0), 0.75);
     let basis = Noise::vector(1.0, .super_matrix);
-    let raw = try w.warp(&basis, 1.0).prepare4({});
+    let raw = try w.warp(&basis, 1.0).prepare4();
     let ref = try raw.sample(0.375, -1.625, 0.3125, -0.125, -1728);
     try sample(&w.warp(&basis.cache().seed_offset(1), 1.0), ref);
     return ok();

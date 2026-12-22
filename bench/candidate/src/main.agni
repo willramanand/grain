@@ -204,7 +204,7 @@ struct Sampling {
 
 fn serve(
     id: StringView,
-    options: g::Options,
+    backend: g::Backend,
     quality: bool,
     mode: Sampling
 ) fails io::IoError {
@@ -225,34 +225,34 @@ fn serve(
     let start = Instant::now();
     let noise = recipe(id);
     if (grid.z.count == 1) {
-        let field = match noise.prepare2(options) {
+        let field = match noise.prepare2(backend) {
             ok(value) => move value,
             err(e) => process::exit(e.exit_code()),
         };
         let prep = elapsed(start);
-        let backend = field.describe().backend;
+        let resolved = field.describe().backend;
         if (mode.positions > 0) {
             let points = Positions2 {
                 field: move field,
                 inputs: coordinates(mode.positions)
             };
-            return run(&points, backend, mode.positions, prep, false);
+            return run(&points, resolved, mode.positions, prep, false);
         }
         let plane = Plane { field: move field, grid: { x: grid.x, y: grid.y } };
-        return run(&plane, backend, size, prep, quality);
+        return run(&plane, resolved, size, prep, quality);
     }
-    let field = match noise.prepare3(options) {
+    let field = match noise.prepare3(backend) {
         ok(value) => move value,
         err(e) => process::exit(e.exit_code()),
     };
     let prep = elapsed(start);
-    let backend = field.describe().backend;
+    let resolved = field.describe().backend;
     if (mode.positions > 0) {
         let points = Positions3 { field: move field, inputs: coordinates(mode.positions) };
-        return run(&points, backend, mode.positions, prep, false);
+        return run(&points, resolved, mode.positions, prep, false);
     }
     let volume = Volume { field: move field, grid: grid };
-    return run(&volume, backend, size, prep, quality);
+    return run(&volume, resolved, size, prep, quality);
 }
 
 fn run<W: Workload>(
@@ -330,7 +330,7 @@ fn main(): i32 {
         return 2;
     }
     let id = args[1].to_string_lossy();
-    var options = g::Options {};
+    var backend: g::Backend = .auto;
     var quality = false;
     var mode = Sampling {};
     var i: usize = 2;
@@ -340,13 +340,13 @@ fn main(): i32 {
         if (arg.view() == "quality") {
             quality = true;
         } else if (arg.view() == "scalar") {
-            options.backend = .scalar;
+            backend = .scalar;
         } else if (arg.view() == "portable4") {
-            options.backend = .portable4;
+            backend = .portable4;
         } else if (arg.view() == "avx2") {
-            options.backend = .avx2;
+            backend = .avx2;
         } else if (arg.view() == "avx512") {
-            options.backend = .avx512;
+            backend = .avx512;
         } else if (arg.view() == "sparse") {
             mode.sparse = true;
         } else if (arg.view() == "positions" || arg.view() == "width") {
@@ -377,7 +377,7 @@ fn main(): i32 {
     ) {
         return 2;
     }
-    match serve(id.view(), options, quality, mode) {
+    match serve(id.view(), backend, quality, mode) {
         ok() => {
             return 0;
         },
