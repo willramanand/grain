@@ -51,12 +51,12 @@ Rows without `constant`, which takes about 0.03 ns per sample. The counts are co
 
 The scalar interpreter compared operations for every sample. Four examples in ns per sample:
 
-| Row | v0 | new | final |
-|---|---:|---:|---:|
-| simplex_independent, 3D grid, scalar | 6285 | 6041 | 452 |
-| weighted_ridged, 3D grid, scalar | 3669 | 3506 | 268 |
-| checkerboard, 4D grid, scalar | 412 | 401 | 30.6 |
-| gradient_grid_warp, 2D positions, portable4 | 17.4 | 21.4 | 17.4 |
+| Row | v0 | new | final | Same samples as v0 |
+|---|---:|---:|---:|---|
+| simplex_independent, 3D grid, scalar | 6285 | 6041 | 452 | no |
+| weighted_ridged, 3D grid, scalar | 3669 | 3506 | 268 | no |
+| checkerboard, 4D grid, scalar | 412 | 401 | 30.6 | yes |
+| gradient_grid_warp, 2D positions, portable4 | 17.4 | 21.4 | 17.4 | yes |
 
 ## Graphs
 
