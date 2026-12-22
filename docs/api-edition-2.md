@@ -71,8 +71,15 @@ Functions that make a value belong to its type.
 | `Noise::continuous_simplex` | `Noise::simplex` | Same generator, bytes and samples under the plain name |
 | `Metric.minkowski` | `.euclidean`, or `Noise::minkowski_distance` and `Cells::minkowski` for an exponent | It had a fixed exponent of two, so it duplicated `.euclidean`. |
 | `power` argument of `Cells::new` | `Cells::minkowski` | Every other metric ignored it |
+| `Profile`, `Options.profile`, `Recipe.profile()`, the `profile` argument of `encode2`, `encode3` and `encode4`, `GrainInfo.profile` in C | None needed | `.strict` and `.fast` ran the same arithmetic on every path. No kernel, dispatch or evaluation code read the option. |
+| `Noise.ping_pong_by(&frequency)` | `mul(&frequency).ping_pong(1.0)` | It was exactly this pair |
+| `displace3` in 2D | `offset_by` for each axis, or `warp` with `Noise::from_components` | It ignored the z source. Preparation now returns `invalid_parameter`. |
+| Functions `perlin`, `constant`, `value`, `super_simplex`, `white`, `checkerboard`, `sine`, `cellular_value`, `cellular_lookup`, `cellular_distance`, `cellular_distances`, `gradient`, `distance`, `vector`, `fbm`, `ridged`, `continuous`, `components`, `distance_to`, `minkowski`, `cells`, `decode` | The associated constructors [above](#construction) | A value's constructors belong to its type |
+| `Axes`, `Kind`, `modulo`, `dynamic_fbm`, `dynamic_ridged`, `displace`, `rgba8`, `Backend.available()`, `Recipe.dimension()`, `Recipe.numerical_profile()`, the `clamped` argument of `remap_by` | The new names [below](#operations-and-types) | Naming rules |
+| `Description.profile`, `requires_avx2`, `requires_avx512`, `workspace_bytes`, `workspace_alignment` | `backend` and `scratch_bytes()` where still useful | They repeated another member or never changed |
+| Error case `length` | `coordinate_length`, `output_length` | See [Errors](#errors) |
 
-Recipes that contain a deleted generator [fail to decode](recipes.md#retired-numbers). Rebuild them with the replacement.
+Recipes that contain a deleted generator [fail to decode](recipes.md#retired-numbers). Rebuild them with the replacement. Recipes that used a dropped option [either keep their samples or give a typed error](recipes.md#dropped-options).
 
 ## Operations and types
 
@@ -86,8 +93,10 @@ Recipes that contain a deleted generator [fail to decode](recipes.md#retired-num
 | `scale_axes(Axes)` | `scale_axes(AxisFactors)` | Omitted factors are now one. **They used to be zero**, which flattened the axis. |
 | `offset_by(axis: i32, ...)`, `remove_dimension(axis: i32)` | `Coordinate` (`.x`, `.y`, `.z`, `.w`) | Rules out numbers that name no axis |
 | `rgba8(out, samples, low, high)` | `fill_rgba8(out, samples, range: Range)` | Same verb as other caller-buffer writes. Fills return `Range?`, so unwrap it first. A constant field has equal limits, which are rejected, so the caller supplies display limits then. |
-| `Recipe.dimension()`, `Recipe.numerical_profile()` | `dimensions()`, `profile()` | Match `Description` |
-| `encode2/3/4(profile)` | `profile` defaults to `.strict` | Same default as `Options` |
+| `Recipe.dimension()` | `dimensions()` | Match `Description` |
+| `encode2/3/4(profile)` | `encode2/3/4()` | There is one arithmetic |
+| `warp_by(..., Axes)`, `warp_layers(..., Axes, ...)` | `AxisFactors` | Omitted factors are now one. **They used to be zero**, so `{}` silently did nothing. Pass zero to leave an axis alone. |
+| `Transform { scale, x, y, z }` | `Transform { scale, x, y, z, w }` | A 4D field had no way to offset w here |
 | `Recipe.prepare2/3/4(backend)` | `backend` defaults to `.auto` | Same default as `Options` |
 | `Backend.available()` | `is_available()` | Predicate name |
 | `Kind` | `PlanKind` | Too broad at package scope |
@@ -114,10 +123,10 @@ Exit codes are the same: both length errors return 6, and the two conversion err
 - **`2`, `3` and `4` suffixes** on fields, grids, preparation and encoding. Each has a different coordinate count, checked at compile time.
 - **Output first in fills.** Every bulk entry point agrees on it.
 - **Method names for arithmetic.** Operands are borrowed graphs and each call adds a node, so operators would hide work.
-- **`warp_by` and `warp_layers` axis multipliers.** They use `PerAxis`, where an omitted axis is not displaced. This selects axes and is existing behavior.
-- **`warp_progressive` and `warp_independent`** next to `warp_layers(..., layering, ...)`. The short forms take plain numbers.
+- **`warp_progressive` and `warp_independent`** next to `warp_layers(..., layering, ...)`. The short forms take plain numbers. For the same reason `warp` stays next to one-octave layers, and `fbm`, `ridged`, `weighted_fbm` and `weighted_ridged` stay next to `fbm_by` and `ridged_by`.
+- **`displace4` and `Noise::from_components` in 2D and 3D** do not read the sources for missing axes. They always take four, and the shorter dimensions use them for simultaneous offsets.
 - **`invalid_axis` for a bad local index** in `sample_index`. It already carries the axis.
-- **The C interface.** Names, layouts, status codes and ABI version 1 are the same. The generated header has no changes.
+- **The C functions and status codes.** The one change is that `GrainInfo` lost its `profile` member, so `grain_abi_version` returns 2 and callers must rebuild with the new header.
 
 ## Hot paths
 

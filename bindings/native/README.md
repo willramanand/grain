@@ -62,9 +62,10 @@ coordinates. Free the recipe bytes as soon as `grain_prepare` returns.
 Destroy the handle exactly once, after all calls using it have completed
 and before unloading the library. Passing null to `grain_destroy` is valid.
 
-- `grain_abi_version()` returns 1. The recipe and numeric revisions are
+- `grain_abi_version()` returns 2. Version 1 had a
+  `profile` member in `GrainInfo`, which never affected a sample. The recipe and numeric revisions are
   tracked separately. `grain_describe` reports the numeric revision,
-  dimensions, profile (0 strict, 1 fast), resolved backend, lane count,
+  dimensions, resolved backend, lane count,
   base evaluations, live slots, scratch bytes, coordinate limit and
   output bound.
 - `grain_prepare` accepts backend 0 for automatic selection, 1 for scalar,

@@ -678,8 +678,14 @@ fn domain(b: &mut Builder, nodes: Slice<Node>, ctx: Context, n: Node): Context {
             moved.axes[i] = binary(b, .add, ctx.axes[i], delta);
         },
         .displace => {
+            // A plane has no z to displace, so the third source would be lost.
+            if (ctx.dim < 3) {
+                b.invalid = true;
+                b.failed = b.current;
+                return ctx;
+            }
             let refs: usize[3] = [n.b, n.c, n.d];
-            for (i in 0..ctx.dim.min(3)) {
+            for (i in 0..3) {
                 let delta = lower(b, nodes, refs[i], ctx);
                 moved.axes[i] = binary(b, .add, ctx.axes[i], delta);
             }

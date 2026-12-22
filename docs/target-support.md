@@ -20,6 +20,12 @@ individual lanes. The AVX2 sine and variable-power distance filters
 [fall back to scalar](rounding.md) for uncertain rounding decisions.
 Four, eight or sixteen lanes do not imply a particular speedup.
 
+**The AVX512F paths have never been executed.** No machine used for this
+project supports them. They are compiled, their instructions are read
+from the object file, and their arithmetic is tested
+[on a baseline processor](#testing-sixteen-lanes-on-the-baseline-processor)
+with the target feature removed. `.auto` never selects them.
+
 The x86 modules, imports, calls and feature checks use Agni's
 `@target::arch("x86_64")` conditions. Runtime feature tests are still
 necessary on x86-64. AVX512F uses a separate code path and keeps the
@@ -67,7 +73,7 @@ vectors to multiple narrower operations.
 This check runs release tests, including unaligned output slices with
 lengths 0 through 49, guard values and bitwise comparisons against scalar
 samples. It also runs the [family harness](../bench/families/README.md)
-for one strict round, checking grids and positions in 2D, 3D and 4D and
+for one round, checking grids and positions in 2D, 3D and 4D and
 tileable output in 4D. The temporary results and all timings are discarded.
 The report retains the comparison counts. Native AVX512F correctness
 and performance still require execution on supporting hardware.

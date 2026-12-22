@@ -3,12 +3,12 @@
 ## Persist a field
 
 ```agni
-let bytes = try terrain.encode2(.strict);
+let bytes = try terrain.encode2();
 let saved = try grain::Recipe::decode(bytes.as_slice());
 let field = try saved.prepare2(.auto);
 ```
 
-See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimensions()`, `profile()`, `prepare2`, `prepare3`, `prepare4` and `encode()`. Choosing a different backend does not change the saved profile. A dimension mismatch is an error.
+See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimensions()`, `prepare2`, `prepare3`, `prepare4` and `encode()`. The backend is chosen at preparation and is not saved. A dimension mismatch is an error.
 
 ## Native revision 1
 
@@ -21,7 +21,7 @@ All records are packed sequences of **little-endian u32 words**. Floating-point 
 | 8 | Generator 1, including spatial mixer, gradient choice, interpolation, simplex variants, signed seed bits, octave seed advance, normalization and transform order |
 | 12 | Coordinate revision 1, input units, indexed x-fastest grids, axis order x/y[/z] and separate step and offset operations |
 | 16 | Dimension 2 or 3 |
-| 20 | Strict 0 or fast 1 |
+| 20 | Reserved. Written as 0. A decoder accepts 0 or 1 and rejects anything else. |
 | 24 | Node count 1–256 |
 | 28 | Result node, equal to the count |
 
@@ -55,9 +55,20 @@ Operation tag 2 and vector bases 1 and 2 named simplex generators with a squared
 
 Tag 2 is rejected in 2D too, although tag 17 has the same 2D samples. Nothing is substituted silently, so rebuild such a graph with the constructor. Every remaining number keeps its samples, so the format and numerical revisions are unchanged.
 
+## Dropped options
+
+Some options left the API without a new number. Saved recipes that used them behave as follows. None of them changes its samples silently.
+
+| Saved with | Now |
+| --- | --- |
+| Fast profile, word 20 equal to 1 | Decodes to the same samples. The profiles never differed in arithmetic. Encoding it again writes 0. |
+| `ping_pong_by` | Decodes to the same samples. It was stored as a multiplication and a ping-pong, which both remain. |
+| `displace3` in 2D, tag 44 | Fails with `invalid_parameter`, which names the node. Earlier releases ignored the z source. Rebuild it with two `offset_by` calls, or with `warp` and `Noise::from_components` when both offsets must read the original point. |
+| `warp_by` and `warp_layers` with omitted axes | Decodes to the same samples. The record stores all four factors, so only new calls get the new default. |
+
 ## Native revision 2
 
-The encoder selects revision 2 for any 4D graph or any graph containing at least one operation beyond tag 12. A 2D or 3D graph containing only original operations must use revision 1. Schema, generator and coordinate words at offsets 4, 8 and 12 all equal 2. A mixed header is invalid. Dimension at 16 is 2, 3 or 4. Profile, count and result have the same meanings as before.
+The encoder selects revision 2 for any 4D graph or any graph containing at least one operation beyond tag 12. A 2D or 3D graph containing only original operations must use revision 1. Schema, generator and coordinate words at offsets 4, 8 and 12 all equal 2. A mixed header is invalid. Dimension at 16 is 2, 3 or 4. The reserved word, count and result have the same meanings as before.
 
 A record is **56 bytes**. The first eleven words retain the revision 1 layout. Words 11 and 12 are references C and D. Word 13 holds an i32 in two's complement. The maximum file is 14,368 bytes, including the header. All references use one-based IDs, with zero for an absent operand or original domain. Unused float words are positive zero. Unused fractal settings are one octave, gain 0.5, lacunarity 2, normalized true. Missing integer controls default to zero. The [decoder](../src/codec.agni) and [graph validator](../src/program.agni) check the record and the expanded graph before returning a recipe.
 
@@ -76,7 +87,7 @@ A record is **56 bytes**. The first eleven words retain the revision 1 layout. W
 | 37–38 | Rotate, seed offset | A field, integer plane and p radians for 37 or integer increment for 38 |
 | 39–40 | Field fBm, field ridged | A field, optional B gain and C strength, p strength when C is absent, octave settings |
 | 41–43 | Single, progressive, independent warps | A field, B displacement, p amplitude, octave settings for 42–43 |
-| 44 | Displace | A field, B–D simultaneous x, y, z offsets |
+| 44 | Displace | A field, B–D simultaneous x, y, z offsets. 3D and 4D only |
 | 45–46 | Cache, affine domain | A field, p scale and q–s offsets for 46 |
 | 47–50 | Add dimension, remove dimension, integer power, dynamic offset | A field, B coordinate for 47 or offset for 50, integer axis for 48 or 50, exponent for 49 |
 | 51–53 | Ranked value, distance, lookup | A grid jitter, B size jitter, C exponent, D lookup field for 53, p size, integer ranked selector |
@@ -97,7 +108,7 @@ See the [field guide](fields.md) for operations, validation, the expanded schedu
 
 ## Revision 1 execution
 
-The [builder](../src/recipe.agni) interns identical nodes during composition. Its equality key includes both input references, every float bit and the fractal settings. All nodes in one plan use the same dimension, seed context, profile and revision. Applying a transform prepends a domain to every affected leaf. A shifted copy cannot erroneously share the original evaluation.
+The [builder](../src/recipe.agni) interns identical nodes during composition. Its equality key includes both input references, every float bit and the fractal settings. All nodes in one plan use the same dimension, seed context and revision. Applying a transform prepends a domain to every affected leaf. A shifted copy cannot erroneously share the original evaluation.
 
 The [planner](../src/plan.agni) enforces 256 nodes, depth 32 and 4,096 base evaluations per sample. Bounds propagate forward for values and backward for domains. Preparation can reject mathematically safe graphs when the conservative bounds cannot establish safety. The package uses Agni's standard collection allocation policy during construction, preparation and encoding. Heap exhaustion has no promised recoverable error path.
 
@@ -124,4 +135,4 @@ The AVX2 grid paths retain at most 32 rows by eight lanes or 64 depths by eight 
 
 ## Frozen example
 
-The [tile recipe](../fixtures/replay/tile.grain) is strict 2D normalized fBm at feature size 46 with six layers. Its [binding](../fixtures/replay/tile.binding) stores three little-endian signed i32 words for seed 1337 and origins −128, −64. The showcase fixes counts 257, 129, steps 1, 1 and offsets 0.75, 0.5. The SHA-256 of all 33,153 little-endian output words is `12f1f582eb689d4b897b121e5ba768a2b48826de6bd296348f0585dd96b9a829`. The [verification script](../tools/verify.py) compares the recipe, binding, preview and output digest before starting the second process. [Negative tests](../tests/recipes.agni) cover every shorter record length, an appended byte, changed revisions, illegal tags, flags, references, dimensions, defaults and depth.
+The [tile recipe](../fixtures/replay/tile.grain) is 2D normalized fBm at feature size 46 with six layers. Its [binding](../fixtures/replay/tile.binding) stores three little-endian signed i32 words for seed 1337 and origins −128, −64. The showcase fixes counts 257, 129, steps 1, 1 and offsets 0.75, 0.5. The SHA-256 of all 33,153 little-endian output words is `12f1f582eb689d4b897b121e5ba768a2b48826de6bd296348f0585dd96b9a829`. The [verification script](../tools/verify.py) compares the recipe, binding, preview and output digest before starting the second process. [Negative tests](../tests/recipes.agni) cover every shorter record length, an appended byte, changed revisions, illegal tags, flags, references, dimensions, defaults and depth.

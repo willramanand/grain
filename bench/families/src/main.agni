@@ -500,7 +500,7 @@ fn run(s: &Settings) fails io::IoError {
         layers
     );
     try warps(s, "super_outer", &source, &Noise::vector(53.25, .super_outer), layers);
-    let axes = g::PerAxis { x: 1.0, y: 0.8, z: -0.5, w: 0.3 };
+    let axes = g::AxisFactors { x: 1.0, y: 0.8, z: -0.5, w: 0.3 };
     let vector = Noise::vector(53.25, .simplex_matrix);
     let amplitude = strength.mul(&Noise::constant(4.5));
     try family(s, "dynamic_warp", &source.warp_by(&vector, &amplitude, axes));

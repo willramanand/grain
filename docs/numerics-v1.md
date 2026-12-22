@@ -14,10 +14,8 @@ differences and products, preserve subnormals, and do not contract multiply-adds
 Canonicalize scalar node output zeros to +0 by adding +0. Coordinate transforms
 preserve the normal IEEE sign rules. Grain does not change the floating-point
 environment. Flushing subnormals or changing rounding modes is outside the tested
-contract. Strict is the default. The initial fast implementation uses the same
-operations. Cross-machine fast bit identity is untested. Against strict, the
-leaf/fractal acceptance limit is absolute error at most
-`0.00002 + 0.00002 * abs(strict)`, and B2 uses `0.0001 + 0.00005 * abs(strict)`.
+contract. There is one arithmetic. Every backend must give the same bits, and the
+tests compare them without a tolerance.
 
 For each active axis, add local index to the signed integer origin first.
 Compute `q = f32(global) * step + offset`. The integer conversion is exact in
@@ -207,10 +205,13 @@ reserves a loose absolute bound of 256 for a leaf, including raw octaves.
   Even three interpolations with this error and the final gain keep
   the result below 4 in magnitude. A ridge is below 9, and 16 amplitudes
   of at most one therefore keep the raw sum below 145.
-* A contributing simplex corner has displacement length at most
-  √R up to rounding. Cauchy–Schwarz bounds its dot by 1.1 with a rounding
-  margin. Even using 0.601⁴ for all four weights and 100 for both gains
-  gives an absolute result below 58.
+* A contributing simplex corner has displacement length at most √R, with
+  R = 0.5, or √0.501 after a margin for rounding. Gradients have length
+  √2 in 3D and √3 in 4D, so Cauchy–Schwarz bounds the dot by
+  √0.501 · √3 < 1.23. A 4D sample has five corners, and the gains are 100,
+  76 and 62 in 2D, 3D and 4D. Five weights of 0.501⁴ with a gain of 100
+  therefore bound every dimension, and the result stays below
+  5 · 0.501⁴ · 100 · 1.23 < 39.
 * The schedule propagates absolute bounds by addition, multiplication or
   maximum of magnitudes as appropriate. For a remap, bound the numerator
   by `abs(n)_bound + abs(lo)` and divide by `abs(hi - lo)`, then multiply

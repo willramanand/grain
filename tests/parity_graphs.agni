@@ -65,6 +65,42 @@ fn coordinates(): void fails g::Error {
     let displaced = try axes.displace3(&y, &x, &x).prepare3({});
     let shifted = try displaced.sample(1.0, 3.0, -1.0, 7);
     assert(shifted == 12.0);
+    match axes.displace3(&y, &x, &x).prepare2({}) {
+        ok(_) => {
+            assert(false);
+        },
+        err(e) => {
+            assert(
+                match e {
+                    .invalid_parameter { node } => node == 4,
+                    _ => false,
+                }
+            );
+        },
+    }
+    // Scale then translate every axis, w included, with one rounding order.
+    let moved = axes.transform({ scale: 2.0, x: 1.0, y: -1.0, z: 0.5, w: 0.25 });
+    let placed = try moved.prepare4({});
+    let placed_value = try placed.sample(1.0, 2.0, 3.0, 4.0, 7);
+    assert(placed_value == 3.0 + 2.0 * 3.0 + 4.0 * 6.5 + 8.0 * 8.25);
+    // The same offset by hand, and unchanged bytes when w stays zero.
+    let noise = Noise::value(4.0);
+    let whole = try noise.transform({ scale: 0.3, x: 1.7, w: -2.9 }).prepare4({});
+    let parts = try noise.transform(
+        { scale: 0.3, x: 1.7 }
+    ).offset_by(.w, &Noise::constant(-2.9 / 0.3)).prepare4({});
+    let direct_w = try noise.prepare4({});
+    let whole_value = try whole.sample(1.0, 2.0, 3.0, 4.0, 7);
+    let parts_value = try parts.sample(1.0, 2.0, 3.0, 4.0, 7);
+    let direct_value = try direct_w.sample(
+        1.0 * 0.3 + 1.7,
+        2.0 * 0.3,
+        3.0 * 0.3,
+        4.0 * 0.3 - 2.9,
+        7
+    );
+    assert(whole_value.to_bits() == direct_value.to_bits());
+    assert((whole_value - parts_value).abs() < 0.00001);
     let projected = try axes.remove_dimension(.y).prepare4({});
     let projected_value = try projected.sample(1.0, 2.0, 3.0, 4.0, 7);
     assert(projected_value == 23.0);

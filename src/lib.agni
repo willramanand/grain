@@ -191,10 +191,21 @@ pub struct Transform: Copy {
     pub y: f32 = 0.0;
     /// Translation along z after scaling.
     pub z: f32 = 0.0;
+    /// Translation along w after scaling.
+    pub w: f32 = 0.0;
 }
 
 /// Transform coordinates before evaluating this entire expression.
+/// Offsets for axes the prepared field does not have are not read.
 pub fn Noise.transform(transform: Transform): Noise {
+    if (transform.w != 0.0) {
+        // The transform record has no room for w. An offset under a scale
+        // gives the same `coordinate * scale + offset` on every axis.
+        let scale = transform.scale;
+        return self.offset_axes(
+            { x: transform.x, y: transform.y, z: transform.z, w: transform.w }
+        ).scale_axes({ x: scale, y: scale, z: scale, w: scale });
+    }
     return {
         graph: recipe::unary(
             &self.graph,
@@ -571,6 +582,7 @@ pub fn Noise.offset_by(axis: Coordinate, amount: &Noise): Noise {
 }
 
 /// Add three independently evaluated displacements to x, y and z.
+/// Preparation in 2D returns `invalid_parameter`, because a plane has no z.
 pub fn Noise.displace3(x: &Noise, y: &Noise, z: &Noise): Noise {
     return {
         graph: recipe::multi(
@@ -1095,11 +1107,6 @@ pub fn Noise.smooth_max_by(other: &Noise, radius: &Noise): Noise {
     };
 }
 
-/// Reflect a field at each integer after applying per-point frequency.
-pub fn Noise.ping_pong_by(frequency: &Noise): Noise {
-    return self.mul(frequency).ping_pong(1.0);
-}
-
 /// Map field-valued endpoints with linear extrapolation. The source span must exclude zero.
 pub fn Noise.remap_by(low: &Noise, high: &Noise, start: &Noise, end: &Noise): Noise {
     let fraction = self.sub(low).div(&high.sub(low));
@@ -1197,9 +1204,9 @@ pub enum Layering: Copy {
     progressive,
     independent
 }
-/// Warp the field using one shared amplitude field and individual axis coefficients.
-pub fn Noise.warp_by(source: &Noise, amplitude: &Noise, axes: PerAxis): Noise {
-
+/// Warp the field using one shared amplitude field and a factor for each axis.
+/// Omitted factors are one. Pass zero to leave an axis alone.
+pub fn Noise.warp_by(source: &Noise, amplitude: &Noise, axes: AxisFactors): Noise {
     return {
         graph: recipe::multi(
             &self.graph,
@@ -1212,11 +1219,12 @@ pub fn Noise.warp_by(source: &Noise, amplitude: &Noise, axes: PerAxis): Noise {
 }
 
 /// Warp multiple octaves. Gain and amplitude are evaluated in the input domain.
+/// Omitted axis factors are one. Pass zero to leave an axis alone.
 pub fn Noise.warp_layers(
     source: &Noise,
     amplitude: &Noise,
     gain: &Noise,
-    axes: PerAxis,
+    axes: AxisFactors,
     settings: Fractal,
     layering: Layering
 ): Noise {

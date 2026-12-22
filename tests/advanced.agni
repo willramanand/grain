@@ -29,7 +29,6 @@ fn validation() fails g::Error {
     try test_value(&x.fade(&y, &half, &lo, &two, .linear), 0.0, 1.0, 0.25);
     try test_value(&x.remap_clamped_by(&lo, &hi, &hi, &two), 2.0, 0.0, 2.0);
     try test_value(&x.remap_by(&lo, &hi, &hi, &two), 2.0, 0.0, 3.0);
-    try test_value(&x.ping_pong_by(&y), 0.25, 2.0, 0.5);
     try test_value(&x.terrace_by(1.0, &y), 0.25, 1.0, 0.15625);
     try test_value(&x.smooth_min_by(&y, &half), 1.0, 1.0, 0.875);
     try test_value(&x.smooth_max_by(&y, &half), 1.0, 1.0, 1.125);
@@ -78,6 +77,16 @@ fn validation() fails g::Error {
     assert((val - reference).abs() < 0.000001);
     let settings = g::Fractal { octaves: 2, normalized: false };
     try test_value(&x.warp_by(&y, &x, { x: 2.0 }), 1.0, 2.0, 5.0);
+    // Omitted axes keep the full displacement. Zero turns one off.
+    let sum = x.add(&y);
+    try test_value(&sum.warp_by(&y, &x, {}), 1.0, 2.0, 7.0);
+    try test_value(&sum.warp_by(&y, &x, { x: 0.0 }), 1.0, 2.0, 5.0);
+    try test_value(
+        &sum.warp_layers(&hi, &hi, &half, {}, { octaves: 1 }, .progressive),
+        1.0,
+        2.0,
+        5.0
+    );
     try test_value(
         &x.warp_layers(&x, &hi, &half, { x: 1.0 }, settings, .progressive),
         1.0,

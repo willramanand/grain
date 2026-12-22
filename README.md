@@ -66,8 +66,8 @@ fn main(): i32 {
 | `Noise::perlin_fbm(size, settings)`, `Noise::perlin_ridged(size, settings)` | Perlin octaves. Set `octaves` to 1–16. Defaults are `gain: 0.5`, `lacunarity: 2.0` and `normalized: true`. Valid gain is 0–1 and lacunarity 1–4. |
 | `Noise::constant(value)`, `add`, `mul`, `min`, `max` | Combine finite scalar outputs pointwise. Binary methods take the other noise by shared reference. |
 | `clamp(low, high)`, `remap(low, high, start, end)` | Clamp explicitly or extrapolate an affine map. A remap requires distinct source endpoints. |
-| `transform({scale: 2.0, x: 3.5})` | Scale every input coordinate, then add the offsets. Omitted offsets are zero. |
-| `prepare2({})`, `prepare3({})`, `prepare4({})` | Validate and snapshot the recipe. The default profile is `.strict` with automatic bulk backend selection. |
+| `transform({scale: 2.0, x: 3.5})` | Scale every input coordinate, then add the `x`, `y`, `z` and `w` offsets. Omitted offsets are zero. |
+| `prepare2({})`, `prepare3({})`, `prepare4({})` | Validate and snapshot the recipe. The bulk backend is selected automatically unless the options name one. |
 | `describe()` | Read the resolved backend, lane count, plan kind, input and output bounds, evaluation count and scratch requirements. |
 
 The [showcase](examples/showcase/src/main.agni) includes a signed mask with a fused evaluation path. The same shape works with other valid sizes and octave settings.
@@ -78,7 +78,7 @@ let b = Noise::perlin_ridged(64.0, { octaves: 5 });
 let c = Noise::perlin(128.0);
 let product = b.mul(&c);
 let terrain = a.add(&product);
-let field = try terrain.prepare2({ profile: .fast });
+let field = try terrain.prepare2({});
 ```
 
 ## Sampling rules
@@ -86,7 +86,7 @@ let field = try terrain.prepare2({ profile: .fast });
 - `sample` accepts field coordinates and a signed 32-bit seed. `sample_index` accepts a grid and local indices. `fill_grid` writes x first, then y, z and w when present. Derive neighboring tiles from signed global indices. The grid evaluator adds each local index to its integer origin before applying the step and offset.
 - Each `Axis` has a required `count` and defaults to origin zero, step one and offset zero. The inclusive index limit is ±1,048,576. Positive finite steps and all transformed coordinates must pass the [precision and range checks](docs/numerics-v1.md). Input offsets may be fractional.
 - `fill_positions` takes the output first, then read-only x, y and any z and w slices, then the seed. Every slice must have the same length. All input validation precedes writes. Empty fills return an absent `Range`. Other successful fills return `min` and `max`.
-- Both profiles currently use the same arithmetic. `.scalar`, `.portable4` `.avx2` and `.avx512` force a bulk backend. Unsupported requests return an error. Automatic dispatch chooses AVX2 when available and portable4 otherwise. The point method always uses scalar math. A caller may share a plan across workers with separate outputs.
+- Every backend uses the same arithmetic and gives the same bits. `.scalar`, `.portable4`, `.avx2` and `.avx512` force a bulk backend. Unsupported requests return an error. Automatic dispatch chooses AVX2 when available and portable4 otherwise. The point method always uses scalar math. A caller may share a plan across workers with separate outputs.
 - There is no implicit seed or mutable global field. Persist the numerical recipe with `encode2`, `encode3` or `encode4` and save the seed and grid separately. See [wire format and plan limits](docs/recipes.md).
 
 ## Verify or inspect

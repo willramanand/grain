@@ -20,7 +20,7 @@ test driver. It prepares fields using only Grain's public API. The driver
 checks each returned word against a separate NumPy implementation using
 explicit gradient tables, x-fastest corner enumeration and stable simplex
 rank sorting. No Agni functions, upstream samples or timing results enter
-the expected values. The runner checks reported dimensions, profile,
+the expected values. The runner checks reported dimensions,
 forced backend, AVX2 requirements, workspace, extrema and guards around
 offset output slices. Points and grids run on the original plan. The
 position fill uses a second plan prepared from the decoded recipe after
@@ -50,9 +50,7 @@ on scalar and portable4, or 3,456 or 24,672 on AVX2. Both schedules run
 on every tested backend. The timing driver's G2 and G3 use different
 mixed recipes and have separate validation receipts.
 
-Strict and both schedule profiles require identical binary32 words.
-Fast allows 0.00002 + 0.00002 × |expected| for leaves and fractals and
-0.0001 + 0.00005 × |expected| for B2. Error statistics use absolute differences.
+Every row requires identical binary32 words. Error statistics use absolute differences.
 The changed_bits_samples column counts samples with differing words.
 
 ## Fixture review

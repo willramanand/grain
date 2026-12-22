@@ -145,7 +145,7 @@ follows from them. SHA-256 of the diagnostic binaries was
 `5fefe9674636d65dae6cda765aa5835996a84d1e31f1428d5e3e19f9863a98c1`
 for Agni and
 `d977885cf9d4f30956dcad0e265fdde767a76e550adcef9e2d37d7685cb1bd6a`
-for C++. Fields use the fast profile and automatic dispatch.
+for C++. Fields use automatic dispatch.
 Width sweeps use Perlin at scale 64 with 11 rows and 5 planes.
 Position sweeps use three deterministic component arrays. Single
 sample probes cover exact and negative cells and a large endpoint.

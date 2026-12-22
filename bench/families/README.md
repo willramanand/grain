@@ -5,11 +5,11 @@ Use this suite to measure prepared Grain fields and verify bulk output across ba
 Run from the repository root with Python 3.10 or newer and Agni 0.10.0. Supply the compiler path with `--agni` if needed.
 
 ```sh
-python bench/families/run.py --output .work/families-strict.json
-python bench/families/run.py --rounds 9 --profile fast --output .work/families-fast.json
+python bench/families/run.py --output .work/families.json
+python bench/families/run.py --rounds 9 --output .work/families-9.json
 ```
 
-The runner checks the locked package offline, checks formatting and first-party lint, builds in release mode, and writes a JSON report after validation. The default is seven rounds of the strict profile. A round count divisible by the number of available backends balances their execution order.
+The runner checks the locked package offline, checks formatting and first-party lint, builds in release mode, and writes a JSON report after validation. The default is seven rounds. A round count divisible by the number of available backends balances their execution order.
 
 ## Workloads
 

@@ -152,7 +152,7 @@ def codegen(cdb):
         "box8", "populate8", "cached8", "warp_by", "cube8", "simplex_layers", "layers", "square_table",
         "warp_strip", "warp_basis", "periodic_point", "amplitude", "column_tail",
         "project", "project_xy", "perlin_rows", "blend_pair", "pair_table", "cubes",
-        "cube_plane", "plane", "volume", "scan", "direction8", "dot8", "prefix8", "simplex_body8",
+        "cube_plane", "plane", "volume", "scan", "direction8", "dot8", "prefix8",
         "apply8", "scan8", "smooth8", "vector8", "lattice8",
         "norm", "sine", "sine4", "power4", "cells", "neighbors8", "corner8", "roots8",
         "grid4", "valid_prefix4", "warp4", "shared_planes4", "shared_planes8", "shared_cube",

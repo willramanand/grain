@@ -61,7 +61,7 @@ Keep it local. It needs no JavaScript packages or remote assets.
    including display colors or mesh lighting. F32 saves the full raw
    raster or volume. Neither display setting affects the field.
 7. **Export .grain** saves the latest valid connected graph with its
-   dimension and profile. The seed, view, palette and node positions are
+   dimension. The seed, view, palette and node positions are
    independent of the [recipe](../../docs/recipes.md). Invalid edits
    leave the previous image dimmed and disable export until corrected.
    **Recipe text** copies or imports standard padded Base64 of the same

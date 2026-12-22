@@ -755,7 +755,7 @@ fn checks() fails g::Error {
     try traversal(&base.fbm(f));
     // Exercise remapped, scaled and literal displacement controls,
     // including a general graph which cannot take the direct path.
-    let factors = g::PerAxis { x: -0.875, y: 0.125, z: 0.0, w: 1.375 };
+    let factors = g::AxisFactors { x: -0.875, y: 0.125, z: 0.0, w: 1.375 };
     let value = Noise::value(3.75);
     let remapped = value.remap(0.75, -0.625, -0.25, 1.125);
     let negative = Noise::constant(-2.375);
