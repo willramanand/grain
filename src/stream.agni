@@ -438,12 +438,12 @@ pub(pkg) fn dense_grid<
     while (col < columns) {
         col = col.min(width - 8);
         let start = (g.x.origin + (col as i64)) as f32; // Checked exact grid coordinate.
-        let x = if (TILE == 1) {
+        let x: f32x8 = if (TILE == 1) {
             f32x8.load(xs, col)
         } else {
             (lanes + start) * g.x.step + g.x.offset
         };
-        let y = if (TILE == 1) { f32x8.load(ys, col) } else { zero };
+        let y: f32x8 = if (TILE == 1) { f32x8.load(ys, col) } else { zero };
         var offset: usize = 0;
         while (offset < rows) {
             let n = (rows - offset).min(input.len());
