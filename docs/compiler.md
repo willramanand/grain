@@ -86,7 +86,7 @@ The larger AVX2 kernels, such as `block8`, `perlin3x8`, `fractal2x8` and
 `value8`, still read and write through references. By value they gave the
 same samples, but made 50 of 1,365 benchmark rows slower, 44 of them on
 AVX2, by up to 16 percent. The exception was checkerboard on 2D positions
-at +89 percent, where LLVM stopped inlining a helper of three
+at +89 percent, where LLVM stopped inlining a helper of eight
 instructions. An indirect argument is a copy to the stack, and the copy
 stays wherever the call does. References also remain in these places:
 
