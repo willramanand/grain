@@ -1,11 +1,12 @@
 module parity_graphs;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::math;
 import std::option;
 
-fn expect(graph: &g::Noise, x: f32, y: f32, expected: f32): void fails g::Error {
+fn expect(graph: &Noise, x: f32, y: f32, expected: f32): void fails g::Error {
     let field = try graph.prepare2({});
     let actual = try field.sample(x, y, 137);
     assert(actual == expected);
@@ -14,38 +15,43 @@ fn expect(graph: &g::Noise, x: f32, y: f32, expected: f32): void fails g::Error 
 }
 
 fn arithmetic(): void fails g::Error {
-    let x = g::gradient({ x: 1.0 });
-    let y = g::gradient({ y: 1.0 });
-    let one = g::constant(1.0);
-    let two = g::constant(2.0);
+    let x = Noise::gradient({ x: 1.0 });
+    let y = Noise::gradient({ y: 1.0 });
+    let one = Noise::constant(1.0);
+    let two = Noise::constant(2.0);
     try expect(&x.sub(&y).div(&two), -3.0, 5.0, -4.0);
-    try expect(&x.modulo(&two), -5.5, 0.0, -1.5);
-    try expect(&x.modulo(&g::constant(-2.0)), 5.5, 0.0, 1.5);
+    try expect(&x.rem(&two), -5.5, 0.0, -1.5);
+    try expect(&x.rem(&Noise::constant(-2.0)), 5.5, 0.0, 1.5);
     try expect(&x.abs().pow(&two), -4.0, 0.0, 16.0);
     try expect(&x.powi(0), 0.0, 0.0, 1.0);
     try expect(&x.powi(3), -2.0, 0.0, -8.0);
     try expect(&x.signed_sqrt(), -9.0, 0.0, -3.0);
     try expect(&x.smooth_min(&y, 2.0), 3.0, 3.0, 2.5);
     try expect(&x.smooth_max(&y, 2.0), 3.0, 3.0, 3.5);
-    try expect(&x.blend(&y, &g::constant(0.25)), 4.0, 8.0, 5.0);
+    try expect(&x.blend(&y, &Noise::constant(0.25)), 4.0, 8.0, 5.0);
     try expect(&x.blend(&y, &two), 4.0, 8.0, 8.0);
     try expect(&x.terrace(0.5, 0.0), -0.625, 0.0, -0.5);
     try expect(&x.terrace(0.5, 1.0), 0.25, 0.0, 0.25);
     try expect(&x.ping_pong(2.0), -0.75, 0.0, 0.5);
     try expect(&one.div(&two.powi(3)), 0.0, 0.0, 0.125);
-    try expect(&one.div(&g::constant(-4.0).signed_sqrt()), 0.0, 0.0, -0.5);
-    let zero = try g::constant(-0.0).cache().prepare2({});
+    try expect(
+        &one.div(&Noise::constant(-4.0).signed_sqrt()),
+        0.0,
+        0.0,
+        -0.5
+    );
+    let zero = try Noise::constant(-0.0).cache().prepare2({});
     let n = try zero.sample(0.0, 0.0, 0);
     assert(n.to_bits() == 0);
     return ok();
 }
 
 fn coordinates(): void fails g::Error {
-    let x = g::gradient({ x: 1.0 });
-    let y = g::gradient({ y: 1.0 });
-    let axes = g::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
+    let x = Noise::gradient({ x: 1.0 });
+    let y = Noise::gradient({ y: 1.0 });
+    let axes = Noise::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
     let reused = x.cache();
-    try expect(&reused.add(&reused.offset_by(0, &y)), 1.0, 3.0, 5.0);
+    try expect(&reused.add(&reused.offset_by(.x, &y)), 1.0, 3.0, 5.0);
     try expect(&axes.add_dimension(&x), 2.0, 3.0, 16.0);
     try expect(
         &axes.scale_axes({ x: 2.0, y: -1.0 }).offset_axes({ x: 1.0 }),
@@ -53,16 +59,19 @@ fn coordinates(): void fails g::Error {
         2.0,
         4.0
     );
-    let displaced = try axes.displace(&y, &x, &x).prepare3({});
+    let stretched = try axes.scale_axes({ x: 2.0 }).prepare4({});
+    let stretched_value = try stretched.sample(1.0, 2.0, 3.0, 4.0, 7);
+    assert(stretched_value == 50.0);
+    let displaced = try axes.displace3(&y, &x, &x).prepare3({});
     let shifted = try displaced.sample(1.0, 3.0, -1.0, 7);
     assert(shifted == 12.0);
-    let projected = try axes.remove_dimension(1).prepare4({});
+    let projected = try axes.remove_dimension(.y).prepare4({});
     let projected_value = try projected.sample(1.0, 2.0, 3.0, 4.0, 7);
     assert(projected_value == 23.0);
     let rotated = try axes.rotate(.zw, 1.57079632679).prepare4({});
     let value = try rotated.sample(0.0, 0.0, 1.0, 2.0, 7);
     assert(value.abs() < 0.00001);
-    let original = g::value(4.0);
+    let original = Noise::value(4.0);
     let direct = try original.prepare2({});
     let shifted_seed = try original.seed_offset(1).prepare2({});
     let wrap = try shifted_seed.sample(-1.25, 2.0, 2147483647);
@@ -72,8 +81,8 @@ fn coordinates(): void fails g::Error {
 }
 
 fn layers(): void fails g::Error {
-    let x = g::gradient({ x: 1.0 });
-    let y = g::gradient({ y: 1.0 });
+    let x = Noise::gradient({ x: 1.0 });
+    let y = Noise::gradient({ y: 1.0 });
     let settings = g::Fractal { octaves: 2, normalized: false };
     try expect(&x.fbm(settings).transform({ scale: 2.0, x: 1.0 }), 1.0, 0.0, 6.0);
     try expect(&x.ridged(settings), 0.25, 0.0, 0.5);
@@ -81,13 +90,13 @@ fn layers(): void fails g::Error {
     try expect(&x.weighted_fbm(settings, 1.0), 0.5, 0.0, 0.875);
     try expect(&x.weighted_ridged(settings, 1.0), 0.5, 0.0, -0.25);
     try expect(
-        &x.dynamic_fbm(settings, &y, &g::constant(2.0)),
+        &x.fbm_by(settings, &y, &Noise::constant(2.0)),
         0.5,
         0.25,
         0.6875
     );
     try expect(
-        &x.dynamic_ridged(settings, &y, &g::constant(-1.0)),
+        &x.ridged_by(settings, &y, &Noise::constant(-1.0)),
         0.5,
         0.25,
         -0.25
@@ -100,7 +109,7 @@ fn layers(): void fails g::Error {
     return ok();
 }
 
-fn reject(n: &g::Noise, code: i32) {
+fn reject(n: &Noise, code: i32) {
     match n.prepare2({}) {
         ok(_) => {
             assert(false);
@@ -112,19 +121,19 @@ fn reject(n: &g::Noise, code: i32) {
 }
 
 fn bounds(): void fails g::Error {
-    let x = g::gradient({ x: 1.0 });
-    let one = g::constant(1.0);
+    let x = Noise::gradient({ x: 1.0 });
+    let one = Noise::constant(1.0);
     reject(&one.div(&x), 1);
-    reject(&one.modulo(&g::constant(0.0)), 1);
-    reject(&x.pow(&g::constant(0.5)), 1);
+    reject(&one.rem(&Noise::constant(0.0)), 1);
+    reject(&x.pow(&Noise::constant(0.5)), 1);
     reject(&x.powi(33), 1);
     reject(&x.terrace(0.0, 0.5), 1);
     reject(&x.terrace(1.0, 1.5), 1);
     reject(&x.ping_pong(0.0), 1);
     reject(&x.smooth_max(&x, -1.0), 1);
-    reject(&x.offset_by(2, &one), 1);
+    reject(&x.offset_by(.z, &one), 1);
     reject(&x.rotate(.zw, 0.5), 1);
-    reject(&x.remove_dimension(0), 1);
+    reject(&x.remove_dimension(.x), 1);
     reject(&x.add_dimension(&one).add_dimension(&one).add_dimension(&one), 1);
     reject(&x.weighted_fbm({ octaves: 3 }, 1.5), 1);
     reject(&x.fbm({ octaves: 17 }), 1);
@@ -155,7 +164,7 @@ fn bounds(): void fails g::Error {
 fn altered(data: &mut ArrayList<u8>, at: usize, byte: u8, code: i32) {
     let saved = data[at];
     data[at] = byte;
-    match g::decode(data.as_slice()) {
+    match g::Recipe::decode(data.as_slice()) {
         ok(_) => {
             assert(false);
         },
@@ -167,16 +176,16 @@ fn altered(data: &mut ArrayList<u8>, at: usize, byte: u8, code: i32) {
 }
 
 fn recipes(): void fails g::Error {
-    let source = g::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
-    let graph = source.displace(
-        &g::constant(1.0),
-        &g::constant(-2.0),
-        &g::constant(3.0)
+    let source = Noise::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
+    let graph = source.displace3(
+        &Noise::constant(1.0),
+        &Noise::constant(-2.0),
+        &Noise::constant(3.0)
     ).seed_offset(-17);
     var data = try graph.encode4(.fast);
     assert(data.len() == 32 + 6 * 56 && data[4] == 2 && data[16] == 4);
-    let saved = try g::decode(data.as_slice());
-    assert(saved.dimension() == 4 && saved.numerical_profile() == .fast);
+    let saved = try g::Recipe::decode(data.as_slice());
+    assert(saved.dimensions() == 4 && saved.profile() == .fast);
     let encoded = try saved.encode();
     assert(encoded.len() == data.len());
     for (i in 0..data.len()) {
@@ -193,13 +202,13 @@ fn recipes(): void fails g::Error {
     altered(&mut data, displace + 48, 0, 7);
     altered(&mut data, displace + 52, 1, 1);
     altered(&mut data, 32 + 56 + 48, 1, 9);
-    let bytes = try source.remove_dimension(1).encode3(.strict);
-    let recovered = try g::decode(bytes.as_slice());
+    let bytes = try source.remove_dimension(.y).encode3(.strict);
+    let recovered = try g::Recipe::decode(bytes.as_slice());
     let volume = try recovered.prepare3(.scalar);
     let v = try volume.sample(1.0, 2.0, 3.0, 0);
     assert(v == 7.0);
     let plane_bytes = try source.add_dimension(&source).encode2(.strict);
-    let restored_plane = try g::decode(plane_bytes.as_slice());
+    let restored_plane = try g::Recipe::decode(plane_bytes.as_slice());
     let plane = try restored_plane.prepare2(.scalar);
     let p = try plane.sample(1.0, 2.0, 0);
     assert(p == 25.0);
@@ -207,13 +216,13 @@ fn recipes(): void fails g::Error {
 }
 
 fn packets(options: g::Options): void fails g::Error {
-    let source = g::gradient({ x: 0.25, y: 0.5, z: 0.125, w: -1.0 }).cache();
-    let variation = g::value(3.25);
+    let source = Noise::gradient({ x: 0.25, y: 0.5, z: 0.125, w: -1.0 }).cache();
+    let variation = Noise::value(3.25);
     let blend = source.smooth_min(
         &variation,
         0.75
     ).blend(&source.smooth_max(&variation, 1.25), &source);
-    let graph = blend.dynamic_fbm(
+    let graph = blend.fbm_by(
         { octaves: 3 },
         &source.abs(),
         &variation
@@ -221,7 +230,7 @@ fn packets(options: g::Options): void fails g::Error {
         &variation,
         0.5,
         { octaves: 2 }
-    ).signed_sqrt().modulo(&g::constant(0.75));
+    ).signed_sqrt().rem(&Noise::constant(0.75));
     let field = try graph.prepare4(options);
     let info = field.describe();
     assert(info.kind == .expanded && info.revision == 2);
@@ -290,10 +299,10 @@ fn checks(): void fails g::Error {
     try packets({ backend: .scalar });
     try packets({ backend: .portable4 });
     try packets({ backend: .auto, profile: .fast });
-    if (g::Backend::avx2.available()) {
+    if (g::Backend::avx2.is_available()) {
         try packets({ backend: .avx2 });
     }
-    if (g::Backend::avx512.available()) {
+    if (g::Backend::avx512.is_available()) {
         try packets({ backend: .avx512 });
     }
 

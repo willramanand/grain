@@ -108,7 +108,7 @@ fn tag(op: Op): u32 {
 
 /// Write explicit little-endian recipe words after validation.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
-/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn encode(
     g: &Graph,
     dimensions: usize,
@@ -191,7 +191,7 @@ fn canonical(n: Node): bool {
 /// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
 /// @fails invalid_encoding,unsupported_revision The record is malformed or requires an unknown revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
-/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_dimension,size_overflow,length Reserved for other operations.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
     if (data.len() < HEADER || read(data, 0) != MAGIC) {
         return err(.invalid_encoding { offset: 0 });

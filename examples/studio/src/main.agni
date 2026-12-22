@@ -67,18 +67,18 @@ fn run() fails Failure {
         },
     };
     let input = try fs::read_file("source.grain");
-    let recipe = try g::decode(input.as_slice());
+    let recipe = try g::Recipe::decode(input.as_slice());
     let tile = word(data, 28);
     if (tile > 1) {
         return err(.request);
     }
-    if (depth > 1 && (recipe.dimension() < 3 || tile == 1)) {
+    if (depth > 1 && (recipe.dimensions() < 3 || tile == 1)) {
         return err(.volume_dimension);
     }
     var pixels = ArrayList<f32>::new();
     pixels.resize(side * side * depth, 0.0);
     if (tile == 1) {
-        if (recipe.dimension() != 4) {
+        if (recipe.dimensions() != 4) {
             return err(.tile_dimension);
         }
         let field = try recipe.prepare4(backend);
@@ -89,12 +89,12 @@ fn run() fails Failure {
             seed
         );
         try describe(field.describe(), span, start);
-    } else if (recipe.dimension() == 2) {
+    } else if (recipe.dimensions() == 2) {
         let field = try recipe.prepare2(backend);
         let start = Instant::now();
         let span = try field.fill_grid(pixels.as_mut_slice(), { x: x, y: y }, seed);
         try describe(field.describe(), span.expect("nonempty slice"), start);
-    } else if (recipe.dimension() == 3) {
+    } else if (recipe.dimensions() == 3) {
         let field = try recipe.prepare3(backend);
         let start = Instant::now();
         let span = try field.fill_grid(

@@ -1,5 +1,6 @@
 module vector_graphs;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 
@@ -8,28 +9,30 @@ const GUARD: f32 = -98765.0;
 const MAX_WIDTH: usize = 97;
 const MAX: usize = MAX_WIDTH * 3 * 3;
 
-fn mixed(): g::Noise {
-    let base = g::perlin(2.75);
-    let detail = g::simplex(7.0).transform({ scale: -1.25, x: 0.5, y: -0.375, z: 1.75 });
-    let hills = g::fbm(13.0, { octaves: 4, gain: 0.375, lacunarity: 1.75 });
-    let ridges = g::ridged(29.0, { octaves: 3, normalized: false });
+fn mixed(): Noise {
+    let base = Noise::perlin(2.75);
+    let detail = Noise::simplex(7.0).transform(
+        { scale: -1.25, x: 0.5, y: -0.375, z: 1.75 }
+    );
+    let hills = Noise::perlin_fbm(13.0, { octaves: 4, gain: 0.375, lacunarity: 1.75 });
+    let ridges = Noise::perlin_ridged(29.0, { octaves: 3, normalized: false });
     let blend = hills.add(
         &ridges.mul(&base)
     ).transform({ scale: 0.7, x: -2.75, y: 0.3, z: -0.1 });
     // Shared operands exercise last-use slot recycling, including a == b.
     let sum = blend.add(&detail).add(&base);
-    let curve = sum.mul(&sum).min(&g::constant(0.8)).max(&detail);
+    let curve = sum.mul(&sum).min(&Noise::constant(0.8)).max(&detail);
     return curve.clamp(
         -0.25,
         0.7
     ).remap(0.9, -0.1, -1.1, 2.75).transform({ scale: -0.3, x: 1.0, y: -0.5, z: 2.0 });
 }
 
-fn wide(): g::Noise {
+fn wide(): Noise {
     // Retain nine distinct left operands until the final simplex leaf.
-    var sum = g::simplex(5.0);
+    var sum = Noise::simplex(5.0);
     for (i in 0..9) {
-        let leaf = g::perlin(1.25 + (i as f32));
+        let leaf = Noise::perlin(1.25 + (i as f32));
         sum = leaf.add(&sum);
     }
     return sum;
@@ -38,11 +41,10 @@ fn wide(): g::Noise {
 fn check_plan(info: g::Description, options: g::Options, large: bool) {
     var backend = options.backend;
     if (backend == .auto) {
-        backend = if (g::Backend::avx2.available()) { .avx2 } else { .portable4 };
+        backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .portable4 };
     }
     assert(info.kind == .schedule && info.backend == backend);
-    assert(info.profile == options.profile && info.workspace_bytes == 0);
-    assert(info.requires_avx2 == (backend == .avx2));
+    assert(info.profile == options.profile);
     let lanes: usize = match backend {
         .avx2 => 8,
         .portable4 => 4,
@@ -81,7 +83,7 @@ fn check(data: Slice<f32>, span: g::Range?, expected: Slice<f32>) {
     }
 }
 
-fn grids(noise: &g::Noise, options: g::Options, large: bool): void fails g::Error {
+fn grids(noise: &Noise, options: g::Options, large: bool): void fails g::Error {
     let plane = try noise.prepare2(options);
     let volume = try noise.prepare3(options);
     check_plan(plane.describe(), options, large);
@@ -131,7 +133,7 @@ fn grids(noise: &g::Noise, options: g::Options, large: bool): void fails g::Erro
     return ok();
 }
 
-fn positions(noise: &g::Noise, options: g::Options): void fails g::Error {
+fn positions(noise: &Noise, options: g::Options): void fails g::Error {
     let plane = try noise.prepare2(options);
     let volume = try noise.prepare3(options);
     let scalar2 = try noise.prepare2({ backend: .scalar });
@@ -230,7 +232,7 @@ fn check_cloud(
 }
 
 fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
-    let noise = g::simplex(size);
+    let noise = Noise::simplex(size);
     let plane = try noise.prepare2(options);
     let scalar = try noise.prepare2({ backend: .scalar });
     var x: f32[POINTS] = [0.0; POINTS];
@@ -311,7 +313,7 @@ fn simplex_clouds(options: g::Options, size: f32): void fails g::Error {
     return ok();
 }
 
-fn rejected(noise: &g::Noise, options: g::Options): void fails g::Error {
+fn rejected(noise: &Noise, options: g::Options): void fails g::Error {
     let plane = try noise.prepare2(options);
     let volume = try noise.prepare3(options);
     let bad = f32::from_bits(0x7fc00000);
@@ -381,15 +383,15 @@ fn exercise(options: g::Options): void fails g::Error {
     let deep = wide();
     try grids(&graph, options, false);
     try grids(&deep, options, true);
-    try grids(&g::constant(-0.0), options, false);
+    try grids(&Noise::constant(-0.0), options, false);
     try positions(&graph, options);
     try positions(&deep, options);
-    try positions(&g::simplex(1.0), options);
-    try positions(&g::simplex(7.3), options);
+    try positions(&Noise::simplex(1.0), options);
+    try positions(&Noise::simplex(7.3), options);
     try simplex_clouds(options, 1.0);
     try simplex_clouds(options, 7.3);
     try rejected(&graph, options);
-    try rejected(&g::simplex(4.0), options);
+    try rejected(&Noise::simplex(4.0), options);
     return ok();
 }
 
@@ -398,7 +400,7 @@ fn checks(): void fails g::Error {
     try exercise({ backend: .portable4 });
     try exercise({ backend: .auto });
     try exercise({ backend: .auto, profile: .fast });
-    if (g::Backend::avx2.available()) {
+    if (g::Backend::avx2.is_available()) {
         try exercise({ backend: .avx2 });
     } else {
         let graph = mixed();

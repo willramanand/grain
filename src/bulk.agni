@@ -58,8 +58,8 @@ pub(pkg) fn sample(p: &Plan, x: f32, y: f32, z: f32, seed: i32): f32 {
 
 /// Preflight a volume and select its bulk backend once.
 /// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates. No samples are written.
-/// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
-/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails output_length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,coordinate_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn fill(
     p: &Plan,
     out: SliceMut<f32>,
@@ -230,8 +230,8 @@ fn check_tail(
 }
 
 /// Process coordinate arrays in order, retaining no borrowed storage.
-/// @fails length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
-/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
+/// @fails coordinate_length,output_length,domain_out_of_range Unequal lengths or an invalid coordinate. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn positions(
     p: &Plan,
     out: SliceMut<f32>,
@@ -240,9 +240,9 @@ pub(pkg) fn positions(
     zs: Slice<f32>,
     seed: i32
 ): Range? fails Error {
-    try domain::check_length(out.len(), xs.len(), 3);
-    try domain::check_length(ys.len(), xs.len(), 1);
-    try domain::check_length(zs.len(), xs.len(), 2);
+    try domain::check_output(out.len(), xs.len());
+    try domain::check_coordinates(ys.len(), xs.len(), 1);
+    try domain::check_coordinates(zs.len(), xs.len(), 2);
     if (out.is_empty()) {
         return ok(null);
     }

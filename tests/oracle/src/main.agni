@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::io;
 import std::math;
@@ -57,10 +58,10 @@ fn check_batch(buffer: Slice<f32>, span: g::Range?) fails Failure {
 }
 
 // The selector order is fixed by CASES in check.py.
-fn recipe_for(id: u8, size: f32): g::Noise {
+fn recipe_for(id: u8, size: f32): Noise {
     if (id == 14 || id == 15) {
-        let leaf = g::perlin(size);
-        var total = g::perlin(size);
+        let leaf = Noise::perlin(size);
+        var total = Noise::perlin(size);
         // Right nesting retains every left operand until the final leaf.
         let branches: usize = if (id == 14) { 7 } else { 8 };
         for (i in 0..branches) {
@@ -73,18 +74,18 @@ fn recipe_for(id: u8, size: f32): g::Noise {
     }
     let normalized = id < 8 || id == 12;
     if (id == 12 || id == 13) {
-        let first = g::fbm(size, { octaves: 6, normalized: normalized });
-        let second = g::ridged(size * 0.25, { octaves: 5, normalized: normalized });
-        let mask = g::perlin(size * 0.5);
+        let first = Noise::perlin_fbm(size, { octaves: 6, normalized: normalized });
+        let second = Noise::perlin_ridged(size * 0.25, { octaves: 5, normalized: normalized });
+        let mask = Noise::perlin(size * 0.5);
         let product = second.mul(&mask);
         return first.add(&product);
     }
     return match id {
-        0 | 1 => g::perlin(size),
-        2 | 3 => g::simplex(size),
-        4 | 8 => g::fbm(size, { octaves: 6, normalized: normalized }),
-        5 | 9 => g::fbm(size, { octaves: 4, normalized: normalized }),
-        _ => g::ridged(size, { octaves: 5, normalized: normalized }),
+        0 | 1 => Noise::perlin(size),
+        2 | 3 => Noise::simplex(size),
+        4 | 8 => Noise::perlin_fbm(size, { octaves: 6, normalized: normalized }),
+        5 | 9 => Noise::perlin_fbm(size, { octaves: 4, normalized: normalized }),
+        _ => Noise::perlin_ridged(size, { octaves: 5, normalized: normalized }),
     };
 }
 
@@ -92,12 +93,10 @@ fn check_plan(info: g::Description, options: g::Options, dims: usize) {
     assert(info.dimensions == dims && info.profile == options.profile);
     assert(info.backend != .auto);
     assert(options.backend == .auto || info.backend == options.backend);
-    assert(info.requires_avx2 == (info.backend == .avx2));
-    assert(info.workspace_bytes == 0);
 }
 
 fn round_trip(
-    noise: &g::Noise,
+    noise: &Noise,
     settings: g::Options,
     dimension: usize
 ): g::Recipe fails g::Error {
@@ -106,7 +105,7 @@ fn round_trip(
     } else {
         try noise.encode3(settings.profile)
     };
-    let saved = try g::decode(bytes.as_slice());
+    let saved = try g::Recipe::decode(bytes.as_slice());
     let restored = try saved.encode();
     assert(bytes.len() == restored.len());
     for (i in 0..bytes.len()) {

@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::env;
@@ -119,33 +120,35 @@ fn Positions3.fill(out: SliceMut<f32>, seed: i32): g::Range {
     };
 }
 
-fn recipe(id: StringView): g::Noise {
+fn recipe(id: StringView): Noise {
     if (id == "P2" || id == "P3") {
-        return g::perlin(64.0);
+        return Noise::perlin(64.0);
     }
     if (id == "S2" || id == "S3") {
-        return g::simplex(64.0);
+        return Noise::simplex(64.0);
     }
     if (id == "F2" || id == "T2" || id == "H2") {
-        return g::fbm(256.0, { octaves: 6, normalized: false });
+        return Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
     }
     if (id == "F3" || id == "C3") {
-        return g::fbm(128.0, { octaves: 4, normalized: false });
+        return Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
     }
     if (id == "R3") {
-        return g::ridged(128.0, { octaves: 5, normalized: false });
+        return Noise::perlin_ridged(128.0, { octaves: 5, normalized: false });
     }
     if (id == "B2") {
-        let continents = g::fbm(256.0, { octaves: 6, normalized: false });
-        let ridges = g::ridged(64.0, { octaves: 5, normalized: false });
-        let mask = g::perlin(128.0);
+        let continents = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
+        let ridges = Noise::perlin_ridged(64.0, { octaves: 5, normalized: false });
+        let mask = Noise::perlin(128.0);
         let product = ridges.mul(&mask);
         return continents.add(&product);
     }
     if (id == "G2" || id == "G3") {
-        let base = g::fbm(128.0, { octaves: 3 });
-        let detail = g::simplex(32.0).transform({ scale: 1.5, x: 0.25, y: -1.0, z: 1.25 });
-        let mix = base.add(&detail.mul(&g::constant(0.375)));
+        let base = Noise::perlin_fbm(128.0, { octaves: 3 });
+        let detail = Noise::simplex(32.0).transform(
+            { scale: 1.5, x: 0.25, y: -1.0, z: 1.25 }
+        );
+        let mix = base.add(&detail.mul(&Noise::constant(0.375)));
         return mix.clamp(-0.8, 0.8).remap(-1.0, 1.0, -2.0, 3.0);
     }
     process::exit(10);

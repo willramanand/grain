@@ -54,12 +54,12 @@ fn GrainField.description(): g::Description {
 }
 
 fn prepare(data: Slice<u8>, backend: g::Backend): GrainField fails g::Error {
-    let recipe = try g::decode(data);
-    if (recipe.dimension() == 2) {
+    let recipe = try g::Recipe::decode(data);
+    if (recipe.dimensions() == 2) {
         let field = try recipe.prepare2(backend);
         return ok(GrainField { prepared: .plane { value: move field } });
     }
-    if (recipe.dimension() == 3) {
+    if (recipe.dimensions() == 3) {
         let field = try recipe.prepare3(backend);
         return ok(GrainField { prepared: .volume { value: move field } });
     }

@@ -4,11 +4,11 @@
 
 ```agni
 let bytes = try terrain.encode2(.strict);
-let saved = try grain::decode(bytes.as_slice());
+let saved = try grain::Recipe::decode(bytes.as_slice());
 let field = try saved.prepare2(.auto);
 ```
 
-See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimension()`, `numerical_profile()`, `prepare2`, `prepare3`, `prepare4` and `encode()`. Choosing a different backend does not change the saved profile. A dimension mismatch is an error.
+See the [working example](../examples/showcase/src/main.agni) for separate processes. The recipe owns its graph. A decoded recipe exposes `dimensions()`, `profile()`, `prepare2`, `prepare3`, `prepare4` and `encode()`. Choosing a different backend does not change the saved profile. A dimension mismatch is an error.
 
 ## Native revision 1
 

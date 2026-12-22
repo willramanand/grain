@@ -1,7 +1,9 @@
 module domain;
 
+import std::fmt;
 import std::math;
 import std::ops;
+import std::string::StringView;
 @target::arch("x86_64")
 import std::arch;
 
@@ -15,7 +17,7 @@ pub enum Backend: Copy, ops::Eq {
 }
 
 /// Whether the current processor supports this bulk backend.
-pub fn Backend.available(): bool {
+pub fn Backend.is_available(): bool {
     if (*self == .avx2 || *self == .avx512) {
         @target::arch("x86_64") {
             if (*self == .avx512) {
@@ -44,8 +46,8 @@ pub struct Options: Copy {
     pub backend: Backend = .auto;
 }
 
-/// Validation failure. Nodes are one-based. Axes are zero-based. Output is axis three for 2D and 3D, or four for 4D.
-pub enum Error: Copy {
+/// Validation failure. Nodes are one-based. Axes and sample indices are zero-based.
+pub enum Error: fmt::Describe, Copy {
     invalid_parameter { pub node: usize },
     unsupported_backend { pub requested: Backend },
     invalid_axis { pub axis: usize },
@@ -56,14 +58,17 @@ pub enum Error: Copy {
     unsupported_revision { pub revision: u32 },
     invalid_dimension { pub expected: usize, pub actual: usize },
     size_overflow,
-    length { pub axis: usize, pub expected: usize, pub actual: usize },
+    coordinate_length { pub axis: usize, pub expected: usize, pub actual: usize },
+    output_length { pub expected: usize, pub actual: usize },
+    invalid_range,
+    invalid_sample { pub index: usize },
 }
 
-/// Extrema of all written samples. Empty fills return an absent range.
+/// Closed interval of values. Fills return the extrema of all written samples, absent for an empty fill.
 pub struct Range: Copy {
-    /// Lowest written value.
+    /// Lowest value.
     pub min: f32;
-    /// Highest written value.
+    /// Highest value.
     pub max: f32;
 }
 
@@ -110,7 +115,7 @@ pub(pkg) fn Axis.at(i: usize): f32 {
 
 /// Reject nonfinite or out-of-domain coordinates.
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
-/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn check_point(q: f32, limit: f32, axis: usize): void fails Error {
     if (!(q >= -limit && q <= limit)) {
         return err(.domain_out_of_range { axis: axis });
@@ -121,7 +126,7 @@ pub(pkg) fn check_point(q: f32, limit: f32, axis: usize): void fails Error {
 /// Check spacing, endpoints and coordinate precision before filling.
 /// @fails invalid_axis Invalid spacing, offset or local index.
 /// @fails domain_out_of_range A coordinate is nonfinite or outside the prepared domain.
-/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn Axis.validate(axis: usize, limit: f32): void fails Error {
     if (!self.step.is_finite() || self.step <= 0.0 || !self.offset.is_finite()) {
         return err(.invalid_axis { axis: axis });
@@ -146,20 +151,30 @@ pub(pkg) fn Axis.validate(axis: usize, limit: f32): void fails Error {
     return ok();
 }
 
-/// Require exact lengths for borrowed views.
-/// @fails length The provided and expected sizes differ.
-/// @fails invalid_parameter,unsupported_backend,invalid_axis,domain_out_of_range,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow Reserved for other operations.
-pub(pkg) fn check_length(actual: usize, expected: usize, axis: usize): void fails Error {
+/// Require a coordinate slice to match the length of the x slice.
+/// @fails coordinate_length The provided and expected sizes differ.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,domain_out_of_range,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,output_length,invalid_range,invalid_sample Reserved for other operations.
+pub(pkg) fn check_coordinates(actual: usize, expected: usize, axis: usize): void fails Error {
     if (actual != expected) {
-        return err(.length { axis: axis, expected: expected, actual: actual });
+        return err(.coordinate_length { axis: axis, expected: expected, actual: actual });
+    }
+    return ok();
+}
+
+/// Require an output slice to hold exactly the requested samples.
+/// @fails output_length The provided and expected sizes differ.
+/// @fails invalid_parameter,unsupported_backend,invalid_axis,domain_out_of_range,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,invalid_range,invalid_sample Reserved for other operations.
+pub(pkg) fn check_output(actual: usize, expected: usize): void fails Error {
+    if (actual != expected) {
+        return err(.output_length { expected: expected, actual: actual });
     }
     return ok();
 }
 
 /// Check all axes and the output byte count before any write.
 /// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates. No samples are written.
-/// @fails length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
-/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails output_length,size_overflow The required buffer size overflows or differs from the supplied length. Output remains unchanged.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,coordinate_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn Grid3.validate(length: usize, limit: f32): void fails Error {
     try self.x.validate(0, limit);
     try self.y.validate(1, limit);
@@ -169,10 +184,40 @@ pub(pkg) fn Grid3.validate(length: usize, limit: f32): void fails Error {
     if (self.z.count > 0 && area > 4611686018427387903 / self.z.count) {
         return err(.size_overflow);
     }
-    return check_length(length, area * self.z.count, 3);
+    return check_output(length, area * self.z.count);
 }
 
-/// Small nonzero exit codes for command-line consumers.
+/// Text for diagnostics. Match on the variant and its fields to recover.
+pub fn Error.description(): StringView {
+    return match self {
+        .invalid_parameter { node: _ } => "recipe node has a parameter outside its valid range",
+        .unsupported_backend { requested: _ } => "backend is not available on this processor",
+        .invalid_axis { axis: _ } => "axis has an invalid step, offset, period or index",
+        .domain_out_of_range { axis: _ } => "coordinate is outside the prepared domain",
+        .invalid_graph { node: _, input: _ } => "recipe node has an invalid input reference",
+        .resource_limit { node: _ } => "recipe exceeds a graph resource limit",
+        .invalid_encoding { offset: _ } => "malformed recipe encoding",
+        .unsupported_revision { revision: _ } => "unsupported recipe revision",
+        .invalid_dimension {
+            expected: _,
+            actual: _
+        } => "recipe has a different number of dimensions",
+        .size_overflow => "sample count exceeds the addressable size",
+        .coordinate_length {
+            axis: _,
+            expected: _,
+            actual: _
+        } => "coordinate slices have different lengths",
+        .output_length {
+            expected: _,
+            actual: _
+        } => "output length differs from the sample count",
+        .invalid_range => "range must be finite with min below max",
+        .invalid_sample { index: _ } => "sample is not finite",
+    };
+}
+
+/// Small nonzero exit codes for command-line consumers. The C interface returns the same codes.
 pub fn Error.exit_code(): i32 {
     return match self {
         .invalid_parameter { node: _ } => 1,
@@ -185,7 +230,10 @@ pub fn Error.exit_code(): i32 {
         .unsupported_revision { revision: _ } => 10,
         .invalid_dimension { expected: _, actual: _ } => 11,
         .size_overflow => 5,
-        .length { axis: _, expected: _, actual: _ } => 6,
+        .coordinate_length { axis: _, expected: _, actual: _ } => 6,
+        .output_length { expected: _, actual: _ } => 6,
+        .invalid_range => 1,
+        .invalid_sample { index: _ } => 1,
     };
 }
 
@@ -203,8 +251,8 @@ pub struct Grid4: Copy {
 
 /// Check every axis and the total number of addressable floats.
 /// @fails invalid_axis,domain_out_of_range Invalid spacing or coordinates.
-/// @fails length,size_overflow Invalid size or output length.
-/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails output_length,size_overflow Invalid size or output length.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,coordinate_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn Grid4.validate(length: usize, limit: f32): void fails Error {
     let axes: Axis[4] = [self.x, self.y, self.z, self.w];
     var empty = false;
@@ -215,7 +263,7 @@ pub(pkg) fn Grid4.validate(length: usize, limit: f32): void fails Error {
         }
     }
     if (empty) {
-        return check_length(length, 0, 4);
+        return check_output(length, 0);
     }
     var size: usize = 1;
     for (i in 0..4) {
@@ -224,5 +272,5 @@ pub(pkg) fn Grid4.validate(length: usize, limit: f32): void fails Error {
         }
         size *= axes[i].count;
     }
-    return check_length(length, size, 4);
+    return check_output(length, size);
 }

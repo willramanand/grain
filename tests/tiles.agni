@@ -1,10 +1,11 @@
 module tiles;
 
+import grain::Noise;
 import grain;
 import std::math;
 
 fn stitch(backend: grain::Backend, step: f32, offset: f32): void fails grain::Error {
-    let recipe = grain::perlin(64.0);
+    let recipe = Noise::perlin(64.0);
     let field = try recipe.prepare2({ backend: backend });
     let y = grain::Axis { origin: -8, count: 17, step: step, offset: offset };
     let x = grain::Axis { origin: -16, count: 33, step: step, offset: offset };
@@ -53,8 +54,8 @@ fn stitch(backend: grain::Backend, step: f32, offset: f32): void fails grain::Er
         },
         err(problem) => {
             match problem {
-                .length { axis, expected, actual } => {
-                    assert(axis == 3 && expected == 561 && actual == 1);
+                .output_length { expected, actual } => {
+                    assert(expected == 561 && actual == 1);
                 },
                 _ => {
                     assert(false);

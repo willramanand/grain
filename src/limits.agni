@@ -234,7 +234,7 @@ fn accepts(p: &Program, limit: f32): Span {
 
 /// Establish finite bounds on every intermediate and the final result.
 /// @fails invalid_parameter No positive safe input box exists.
-/// @fails invalid_graph,resource_limit,invalid_axis,domain_out_of_range,length,size_overflow,unsupported_backend,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn establish(p: &mut Program, id: usize): void fails Error {
     var limit: f32 = 16777216.0;
     while (limit > 0.0) {

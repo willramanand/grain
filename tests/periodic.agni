@@ -1,13 +1,14 @@
 module periodic;
+import grain::Noise;
 import grain as g;
 import std::math;
 
 fn verify(backend: g::Backend) fails g::Error {
-    let graph = g::value(2.0).add(
-        &g::gradient({ x: 0.5, y: 0.25, z: -1.0, w: 0.75 })
+    let graph = Noise::value(2.0).add(
+        &Noise::gradient({ x: 0.5, y: 0.25, z: -1.0, w: 0.75 })
     );
     let data = try graph.encode4(.strict);
-    let saved = try g::decode(data.as_slice());
+    let saved = try g::Recipe::decode(data.as_slice());
     let field = try saved.prepare4(backend);
     let tile = g::Tile2 { width: 67, height: 5, step_x: 0.25, step_y: 1.5 };
     var out: f32[337] = [99.0; 337];
@@ -42,7 +43,7 @@ fn verify(backend: g::Backend) fails g::Error {
     return ok();
 }
 fn reject(tile: g::Tile2, code: i32) fails g::Error {
-    let f = try g::value(1.0).prepare4({});
+    let f = try Noise::value(1.0).prepare4({});
     var data: f32[2] = [91.0; 2];
     let actual = match f.fill_tileable(&mut data, tile, 32) {
         ok(_) => 0,
@@ -55,10 +56,10 @@ fn checks() fails g::Error {
     try verify(.scalar);
     try verify(.portable4);
     try verify(.auto);
-    if (g::Backend::avx2.available()) {
+    if (g::Backend::avx2.is_available()) {
         try verify(.avx2);
     }
-    if (g::Backend::avx512.available()) {
+    if (g::Backend::avx512.is_available()) {
         try verify(.avx512);
     }
     try reject({ width: 0, height: 1 }, 3);

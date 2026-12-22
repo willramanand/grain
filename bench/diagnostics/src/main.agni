@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::hint;
@@ -18,14 +19,14 @@ fn storage(count: usize): ArrayList<f32> {
     return data;
 }
 
-fn plane(noise: &g::Noise): g::Field2 {
+fn plane(noise: &Noise): g::Field2 {
     return match noise.prepare2({ profile: .fast }) {
         ok(field) => field,
         err(e) => process::exit(e.exit_code()),
     };
 }
 
-fn volume(noise: &g::Noise): g::Field3 {
+fn volume(noise: &Noise): g::Field3 {
     return match noise.prepare3({ profile: .fast }) {
         ok(field) => field,
         err(e) => process::exit(e.exit_code()),
@@ -136,7 +137,7 @@ fn fractals() fails io::IoError {
     for (count in counts) {
         let layers = *count;
         let t0 = Instant::now();
-        let noise = g::fbm(256.0, { octaves: layers, normalized: false });
+        let noise = Noise::perlin_fbm(256.0, { octaves: layers, normalized: false });
         let field = plane(&noise);
         let prep = ns(t0);
         let t1 = Instant::now();
@@ -170,8 +171,8 @@ fn cache(field: &g::Field2, buffers: usize) fails io::IoError {
 }
 
 fn pipeline() fails io::IoError {
-    let hills = g::fbm(256.0, { octaves: 6 });
-    let caves = g::fbm(128.0, { octaves: 4 });
+    let hills = Noise::perlin_fbm(256.0, { octaves: 6 });
+    let caves = Noise::perlin_fbm(128.0, { octaves: 4 });
     let heights = plane(&hills);
     let density = volume(&caves);
     let grid = g::Grid3 {
@@ -201,7 +202,7 @@ fn pipeline() fails io::IoError {
 
 fn run() fails io::IoError {
     try io::println("kind,parameter,samples_per_call,calls,elapsed_ns");
-    let noise = g::perlin(64.0);
+    let noise = Noise::perlin(64.0);
     let three = volume(&noise);
     let two = plane(&noise);
     try widths(&three);

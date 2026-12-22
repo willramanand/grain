@@ -17,7 +17,7 @@ pub(pkg) const TILE_GROUPS: usize = 8;
 pub(pkg) const SPARSE_GROUPS: usize = 32;
 
 /// Execution strategy chosen during preparation. A schedule handles general expressions.
-pub enum Kind: Copy, ops::Eq {
+pub enum PlanKind: Copy, ops::Eq {
     perlin,
     simplex,
     fractal,
@@ -38,16 +38,8 @@ pub struct Description: Copy {
     pub backend: Backend;
     /// SIMD width. Scalar schedules process groups of up to four independent points.
     pub lanes: usize;
-    /// Whether this plan needs AVX2 for its vector entry point.
-    pub requires_avx2: bool;
-    /// True only for a forced 16-lane AVX-512 Foundation path.
-    pub requires_avx512: bool = false;
     /// Kernel family or graph evaluation strategy.
-    pub kind: Kind;
-    /// Caller-provided scratch requirement in bytes, zero in this revision.
-    pub workspace_bytes: usize = 0;
-    /// Required byte alignment for caller workspace.
-    pub workspace_alignment: usize = 1;
+    pub kind: PlanKind;
     /// Inclusive magnitude limit for each world coordinate before transforms.
     pub input_limit: f32;
     /// Number of base noise evaluations per output after reuse.
@@ -111,12 +103,12 @@ fn prepare_octaves(n: Node, id: usize): Octaves fails Error {
 
 fn resolve(requested: Backend): Backend fails Error {
     if (requested == .auto) {
-        if (Backend::avx2.available()) {
+        if (Backend::avx2.is_available()) {
             return ok(.avx2);
         }
         return ok(.portable4);
     }
-    if (!requested.available()) {
+    if (!requested.is_available()) {
         return err(.unsupported_backend { requested: requested });
     }
     return ok(requested);
@@ -244,7 +236,7 @@ fn input_limit(steps: Slice<Step>, nodes: Slice<Node>): f32 fails Error {
 /// Validate links and bounds, schedule last uses, and select a bulk entry.
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
-/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,length Reserved for other operations.
+/// @fails invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fails Error {
     let nodes = noise.nodes.as_slice();
     if (dimensions == 4 || recipe::extended(nodes)) {
@@ -263,8 +255,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
             profile: options.profile,
             backend: backend,
             lanes: lanes,
-            requires_avx2: backend == .avx2,
-            requires_avx512: backend == .avx512,
             kind: .expanded,
             input_limit: instructions.limit,
             evaluations: instructions.work,
@@ -322,7 +312,7 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         steps.push(Step { node: n, slot: slots[id], octaves: o });
     }
     let limit = try input_limit(steps.as_slice(), nodes);
-    var kind = Kind::schedule;
+    var kind = PlanKind::schedule;
     var ridge = UNIT;
     var mask: f32 = 1.0;
     if (nodes.len() == 1 && recipe::is_leaf(nodes[0].op)) {
@@ -351,8 +341,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
             profile: options.profile,
             backend: backend,
             lanes: 16,
-            requires_avx2: false,
-            requires_avx512: true,
             kind: .expanded,
             input_limit: limit,
             evaluations: instructions.work,
@@ -385,7 +373,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         profile: options.profile,
         backend: backend,
         lanes: lanes,
-        requires_avx2: backend == .avx2,
         kind: kind,
         input_limit: limit,
         evaluations: work,

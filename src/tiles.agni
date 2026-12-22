@@ -2,6 +2,7 @@ module tiles;
 
 import batches;
 import domain::{Error, Range};
+import domain;
 import program::{ZERO, CAPACITY};
 import std::math;
 @target::arch("x86_64")
@@ -54,7 +55,7 @@ fn pair(c: Circle, i: i64): f32[2] {
 
 /// Wrap each signed index before evaluating the two circles.
 /// @fails invalid_axis,domain_out_of_range Invalid period, step or radius.
-/// @fails length,size_overflow,invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn sample(p: &Plan, t: Tile2, i: i64, j: i64, seed: i32): f32 fails Error {
     let x = try circle(t.width, t.step_x, p.info.input_limit, 0);
     let y = try circle(t.height, t.step_y, p.info.input_limit, 1);
@@ -67,16 +68,14 @@ pub(pkg) fn sample(p: &Plan, t: Tile2, i: i64, j: i64, seed: i32): f32 fails Err
 
 /// Evaluate an entire period using bounded coordinate blocks.
 /// @fails invalid_axis,domain_out_of_range Invalid period, step or radius.
-/// @fails length Output length must equal the product of the periods.
-/// @fails size_overflow,invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails output_length Output length must equal the product of the periods.
+/// @fails invalid_parameter,unsupported_backend,invalid_graph,resource_limit,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn fill(p: &Plan, out: SliceMut<f32>, t: Tile2, seed: i32): Range fails Error {
     let x = try circle(t.width, t.step_x, p.info.input_limit, 0);
     let y = try circle(t.height, t.step_y, p.info.input_limit, 1);
     // Each count is at most 2^24, so their product fits all supported targets.
     let total = t.width * t.height;
-    if (out.len() != total) {
-        return err(.length { axis: 4, expected: total, actual: out.len() });
-    }
+    try domain::check_output(out.len(), total);
     if (p.expanded.output == ZERO) {
         return ok(batches::constant(out, 0.0));
     }

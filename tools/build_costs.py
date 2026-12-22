@@ -33,12 +33,12 @@ def measure(n):
         shutil.copytree(ROOT / "examples/basic", consumer, ignore=shutil.ignore_patterns(".agni"))
         main = consumer / "src/main.agni"
         text = main.read_text()
-        line = "let hills = grain::perlin(64.0);"
+        line = "let hills = Noise::perlin(64.0);"
         body = text[text.index("fn tile"):text.index("fn main")]
         assert line in body
         header = text[:text.index("fn tile")]
         functions = [body.replace("fn tile", f"fn tile{i}").replace(
-            line, f"let hills = grain::perlin({64 + i}.0);") for i in range(n)]
+            line, f"let hills = Noise::perlin({64 + i}.0);") for i in range(n)]
         calls = "".join(f"    try tile{i}();\n" for i in range(n))
         main.write_text(header + "".join(functions) + "fn tile() fails grain::Error {\n"
                         + calls + "    return ok();\n}\n\n" + text[text.index("fn main"):])
@@ -60,12 +60,12 @@ def measure(n):
         result["private_edit_ms"] = run(consumer, *build)
         lib = library / "src/lib.agni"
         before = lib.read_text()
-        after = before.replace("pub fn perlin(feature_size: f32): Noise",
-                               "pub fn perlin(feature_size: f32, detail: f32): Noise")
+        after = before.replace("pub fn Noise::perlin(feature_size: f32): Noise",
+                               "pub fn Noise::perlin(feature_size: f32, detail: f32): Noise")
         after = after.replace("recipe::perlin(feature_size)", "recipe::perlin(feature_size + detail)")
         assert after != before
         lib.write_text(after)
-        main.write_text(re.sub(r"(grain::perlin\(\d+\.0)\);", r"\1, 0.0);", main.read_text()))
+        main.write_text(re.sub(r"(Noise::perlin\(\d+\.0)\);", r"\1, 0.0);", main.read_text()))
         run(consumer, "fmt", "src")
         result["signature_and_callers_ms"] = run(consumer, *build)
         subprocess.run([exe], cwd=consumer, check=True)

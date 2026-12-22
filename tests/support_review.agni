@@ -1,5 +1,6 @@
 module support_review;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 import std::option;
@@ -166,7 +167,7 @@ fn compare_positions(
 // Travel in both directions along every skew lattice subset. The center
 // changes at t = 1/2. Two-axis steps enter support at
 // 1 - sqrt(3/4) in 3D and 1 - sqrt(2/3) in 4D.
-fn crossings(graph: &g::Noise, options: g::Options) fails g::Error {
+fn crossings(graph: &Noise, options: g::Options) fails g::Error {
     let f2 = try graph.prepare2(options);
     let f3 = try graph.prepare3(options);
     let f4 = try graph.prepare4(options);
@@ -257,7 +258,7 @@ fn crossings(graph: &g::Noise, options: g::Options) fails g::Error {
 
 // Exercise the lattice code grouping independently of the fractional
 // Hermite weights. Each group of sixteen also covers two AVX2 packets.
-fn gradient_corners(graph: &g::Noise, options: g::Options) fails g::Error {
+fn gradient_corners(graph: &Noise, options: g::Options) fails g::Error {
     let f2 = try graph.prepare2(options);
     let f3 = try graph.prepare3(options);
     let f4 = try graph.prepare4(options);
@@ -304,7 +305,7 @@ fn gradient_corners(graph: &g::Noise, options: g::Options) fails g::Error {
     return ok();
 }
 
-fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
+fn positions(graph: &Noise, options: g::Options) fails g::Error {
     let f2 = try graph.prepare2(options);
     let f3 = try graph.prepare3(options);
     let f4 = try graph.prepare4(options);
@@ -323,7 +324,7 @@ fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
     return ok();
 }
 
-fn grids(graph: &g::Noise, options: g::Options) fails g::Error {
+fn grids(graph: &Noise, options: g::Options) fails g::Error {
     let x = g::Axis { origin: -8, count: 17, step: 0.125 };
     let y = g::Axis { origin: -1, count: 3, step: 0.5 };
     let z = g::Axis { origin: -1, count: 2, step: 0.25 };
@@ -363,8 +364,8 @@ fn grids(graph: &g::Noise, options: g::Options) fails g::Error {
 // The sole emitted instruction computes the unused extra coordinate.
 // The graph output is the zero register, independent of that instruction.
 fn unused_coordinate(options: g::Options) fails g::Error {
-    let zero = g::constant(0.0);
-    let offset = g::constant(9.0);
+    let zero = Noise::constant(0.0);
+    let offset = Noise::constant(9.0);
     let graph = zero.add_dimension(&offset);
     let field = try graph.prepare2(options);
     let xs: f32[8] = [0.25; 8];
@@ -382,7 +383,7 @@ fn unused_coordinate(options: g::Options) fails g::Error {
 
 fn suite(options: g::Options) fails g::Error {
     try unused_coordinate(options);
-    let scalar = g::super_simplex(1.0);
+    let scalar = Noise::super_simplex(1.0);
     try positions(&scalar, options);
     try grids(&scalar, options);
     try crossings(&scalar, options);
@@ -393,13 +394,13 @@ fn suite(options: g::Options) fails g::Error {
         .super_matrix,
         .super_outer
     ];
-    let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
+    let axes: g::PerAxis[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
     for (basis in bases) {
-        let source = g::vector(1.0, *basis);
+        let source = Noise::vector(1.0, *basis);
         // Amplify each displacement by a power of two so the original
         // coordinate masks fewer low bits when the warp is added.
         for (weight in axes) {
-            let f = g::gradient(*weight).warp(&source, 4194304.0);
+            let f = Noise::gradient(*weight).warp(&source, 4194304.0);
             try positions(&f, options);
             try grids(&f, options);
             match *basis {
@@ -412,7 +413,7 @@ fn suite(options: g::Options) fails g::Error {
                 _ => {},
             }
         }
-        let field = g::super_simplex(12.0);
+        let field = Noise::super_simplex(12.0);
         let progressive = field.warp_progressive(&source, 0.25, { octaves: 3 });
         let independent = field.warp_independent(&source, 0.25, { octaves: 3 });
         try positions(&progressive, options);
@@ -425,10 +426,10 @@ fn suite(options: g::Options) fails g::Error {
 
 fn checks() fails g::Error {
     try suite({ backend: .portable4 });
-    if (g::Backend::avx2.available()) {
+    if (g::Backend::avx2.is_available()) {
         try suite({ backend: .avx2 });
     }
-    if (g::Backend::avx512.available()) {
+    if (g::Backend::avx512.is_available()) {
         try suite({ backend: .avx512 });
     }
     return ok();

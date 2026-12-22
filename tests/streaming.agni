@@ -1,5 +1,6 @@
 module streaming;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 import std::option;
@@ -19,7 +20,7 @@ fn equal(
 
 // Vary the packet remainder, column wrap, single row and staging boundary.
 // Compare against independent scalar point evaluation as well as bulk output.
-fn traversal(graph: &g::Noise) fails g::Error {
+fn traversal(graph: &Noise) fails g::Error {
     let scalar = try graph.prepare4({ backend: .scalar });
     let fast = try graph.prepare4({ backend: .auto });
     var a: f32[5002] = [91.0; 5002];
@@ -59,9 +60,9 @@ fn traversal(graph: &g::Noise) fails g::Error {
 }
 
 fn rounded() fails g::Error {
-    let field = try g::sine(1.0).prepare2({ backend: .auto });
-    let power = g::gradient({ w: 1.0 });
-    let norm = try g::minkowski({}, &power).prepare4({ backend: .auto });
+    let field = try Noise::sine(1.0).prepare2({ backend: .auto });
+    let power = Noise::gradient({ w: 1.0 });
+    let norm = try Noise::minkowski_distance({}, &power).prepare4({ backend: .auto });
     var x: f32[259] = [0.0; 259];
     var y: f32[259] = [1.5707964; 259];
     var z: f32[259] = [0.0; 259];
@@ -117,7 +118,7 @@ fn rounded() fails g::Error {
 // The first eight points share one cell, with different interpolation
 // weights on every axis. The next eight differ only in the last lane's
 // w cell, so only the 3D projection can still share its directions.
-fn gradient_packets(graph: &g::Noise, seed: i32) fails g::Error {
+fn gradient_packets(graph: &Noise, seed: i32) fails g::Error {
     let three = try graph.prepare3({ backend: .auto });
     let four = try graph.prepare4({ backend: .auto });
     let scalar3 = try graph.prepare3({ backend: .scalar });
@@ -221,7 +222,7 @@ fn reject_position(
 
 // Exercise every gradient pair in a nine-by-seven cell rectangle and both
 // width and height fallbacks. Tail points need not lie inside the rectangle.
-fn perlin_positions(graph: &g::Noise) fails g::Error {
+fn perlin_positions(graph: &Noise) fails g::Error {
     let fast = try graph.prepare2({ backend: .auto });
     let scalar = try graph.prepare2({ backend: .scalar });
     var x: f32[263] = [0.0; 263];
@@ -274,7 +275,7 @@ fn perlin_positions(graph: &g::Noise) fails g::Error {
 
 // Cover all 448 packed cubes, positions on cell boundaries and the
 // first cell beyond each permitted axis. Check every overlapping tail.
-fn perlin_volume(graph: &g::Noise) fails g::Error {
+fn perlin_volume(graph: &Noise) fails g::Error {
     let fast = try graph.prepare3({ backend: .auto });
     let scalar = try graph.prepare3({ backend: .scalar });
     var x: f32[1031] = [0.0; 1031];
@@ -351,7 +352,7 @@ fn perlin_volume(graph: &g::Noise) fails g::Error {
 
 // Vary the number of complete packets and every remainder. The x and y
 // slices start at different offsets, with invalid neighbors just outside.
-fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
+fn positions(graph: &Noise, options: g::Options) fails g::Error {
     let field = try graph.prepare2(options);
     let scalar = try graph.prepare2({ backend: .scalar });
     let seed: i32 = 2147483645;
@@ -399,13 +400,13 @@ fn positions(graph: &g::Noise, options: g::Options) fails g::Error {
     return ok();
 }
 
-fn portable_positions(graph: &g::Noise) fails g::Error {
+fn portable_positions(graph: &Noise) fails g::Error {
     return positions(graph, { backend: .portable4 });
 }
 
 // Exercise the horizontal staging limit and a final strip shorter than
 // one packet. Negative origins and fractional steps check axis rounding.
-fn direct(graph: &g::Noise) fails g::Error {
+fn direct(graph: &Noise) fails g::Error {
     try traversal(graph);
     try positions(graph, { backend: .auto });
     let scalar = try graph.prepare4({ backend: .scalar });
@@ -438,7 +439,7 @@ fn direct(graph: &g::Noise) fails g::Error {
 // The packet scan may see a larger invalid magnitude at a later point.
 // Report the first invalid coordinate and do not touch output on failure.
 fn magnitude_bounds() fails g::Error {
-    let graph = g::constant(0.625);
+    let graph = Noise::constant(0.625);
     let three = try graph.prepare3({ backend: .auto });
     let four = try graph.prepare4({ backend: .auto });
     var values: f32[19] = [91.0; 19];
@@ -499,7 +500,7 @@ fn magnitude_bounds() fails g::Error {
 
 // Exercise repeated rows, changes of lattice cell on every axis,
 // and the overlapping final packet for nonmultiples of eight.
-fn dense(field: &g::Noise) fails g::Error {
+fn dense(field: &Noise) fails g::Error {
     let scalar = try field.prepare4({ backend: .scalar });
     let fast = try field.prepare4({ backend: .avx2 });
     let widths: usize[8] = [8, 9, 10, 11, 12, 15, 16, 17];
@@ -529,8 +530,8 @@ fn dense(field: &g::Noise) fails g::Error {
 // Cross the eight-packet dispatch and 28/48-packet strip boundaries.
 // Odd rows exercise carries and overlapping position tails, including
 // negative coordinates and seed wrap.
-fn layer_strips(graph: &g::Noise) fails g::Error {
-    let backend: g::Backend = if (g::Backend::avx2.available()) { .avx2 } else { .auto };
+fn layer_strips(graph: &Noise) fails g::Error {
+    let backend: g::Backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .auto };
     let plane = try graph.prepare2({ backend: backend });
     let scalar2 = try graph.prepare2({ backend: .scalar });
     let volume = try graph.prepare3({ backend: backend });
@@ -668,16 +669,20 @@ fn layer_strips(graph: &g::Noise) fails g::Error {
 }
 
 fn checks() fails g::Error {
-    try perlin_positions(&g::perlin(1.0));
-    try perlin_volume(&g::perlin(1.0));
-    try perlin_volume(&g::fbm(1.0, { octaves: 3, normalized: false }));
-    try perlin_volume(&g::ridged(1.0, { octaves: 4, lacunarity: 1.875, gain: 0.625 }));
-    try perlin_positions(&g::fbm(1.0, { octaves: 4, gain: 0.625, lacunarity: 1.875 }));
-    try perlin_positions(&g::ridged(1.0, { octaves: 3, normalized: false }));
-    if (g::Backend::avx2.available()) {
-        try dense(&g::value(1.7));
-        let source = g::simplex(5.125);
-        let vector = g::vector(2.75, .gradient);
+    try perlin_positions(&Noise::perlin(1.0));
+    try perlin_volume(&Noise::perlin(1.0));
+    try perlin_volume(&Noise::perlin_fbm(1.0, { octaves: 3, normalized: false }));
+    try perlin_volume(
+        &Noise::perlin_ridged(1.0, { octaves: 4, lacunarity: 1.875, gain: 0.625 })
+    );
+    try perlin_positions(
+        &Noise::perlin_fbm(1.0, { octaves: 4, gain: 0.625, lacunarity: 1.875 })
+    );
+    try perlin_positions(&Noise::perlin_ridged(1.0, { octaves: 3, normalized: false }));
+    if (g::Backend::avx2.is_available()) {
+        try dense(&Noise::value(1.7));
+        let source = Noise::simplex(5.125);
+        let vector = Noise::vector(2.75, .gradient);
         let layers = g::Fractal { octaves: 5, gain: 0.7, lacunarity: 1.9 };
         try dense(&source.warp(&vector, -1.75));
         try dense(&source.warp_independent(&vector, 1.75, layers));
@@ -686,11 +691,11 @@ fn checks() fails g::Error {
     try magnitude_bounds();
     try rounded();
     let f = g::Fractal { octaves: 3, gain: 0.625, lacunarity: 1.73, normalized: false };
-    let base = g::simplex(17.125);
-    let displacement = g::vector(3.625, .simplex_outer);
-    let grid = g::vector(1.0, .gradient);
+    let base = Noise::simplex(17.125);
+    let displacement = Noise::vector(3.625, .simplex_outer);
+    let grid = Noise::vector(1.0, .gradient);
     let settings = g::Fractal { octaves: 4, gain: 0.625, lacunarity: 1.875 };
-    let outer = g::vector(2.875, .super_outer);
+    let outer = Noise::vector(2.875, .super_outer);
     try layer_strips(&base.fbm(f));
     try layer_strips(&base.ridged(settings));
     let bases: g::VectorBasis[5] = [
@@ -701,56 +706,61 @@ fn checks() fails g::Error {
         .super_outer
     ];
     for (basis in bases) {
-        let vector = g::vector(3.625, *basis);
+        let vector = Noise::vector(3.625, *basis);
         try layer_strips(&base.warp(&vector, -1.75));
-        try layer_strips(&g::value(1.875).warp_independent(&vector, 2.5, f));
+        try layer_strips(&Noise::value(1.875).warp_independent(&vector, 2.5, f));
         try layer_strips(&base.warp_progressive(&vector, -2.125, settings));
     }
-    try traversal(&base.warp(&g::vector(2.75, .super_matrix), -1.625));
+    try traversal(&base.warp(&Noise::vector(2.75, .super_matrix), -1.625));
     try traversal(&base.warp_progressive(&grid, 1.25, settings));
-    let coherent = g::vector(23.375, .gradient);
+    let coherent = Noise::vector(23.375, .gradient);
     try traversal(&base.warp(&coherent, -2.25));
     try traversal(&base.warp_independent(&coherent, 2.25, f));
     try traversal(&base.warp_progressive(&coherent, -1.75, settings));
     try portable_positions(&base.warp_progressive(&grid, -2.5, settings));
     try portable_positions(&base.warp_progressive(&outer, 4.5, settings));
-    try portable_positions(&g::continuous(23.0).warp_independent(&outer, -3.5, f));
-    try portable_positions(&g::perlin(1.75).warp(&grid, 0.5));
-    try portable_positions(&g::value(2.25).warp_progressive(&grid, 1.75, f));
     try portable_positions(
-        &g::super_simplex(0.875).warp_independent(&grid, 0.25, settings)
+        &Noise::continuous_simplex(23.0).warp_independent(&outer, -3.5, f)
+    );
+    try portable_positions(&Noise::perlin(1.75).warp(&grid, 0.5));
+    try portable_positions(&Noise::value(2.25).warp_progressive(&grid, 1.75, f));
+    try portable_positions(
+        &Noise::super_simplex(0.875).warp_independent(&grid, 0.25, settings)
     );
     try gradient_packets(&base.warp(&grid, 3.0), -1729);
     try gradient_packets(&base.warp_independent(&grid, -2.75, f), 2147483647);
     try gradient_packets(&base.warp_progressive(&grid, 0.25, f), -1);
-    let axes: g::Axes[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
+    let axes: g::PerAxis[4] = [{ x: 1.0 }, { y: 1.0 }, { z: 1.0 }, { w: 1.0 }];
     for (axis in axes) {
-        try gradient_packets(&g::gradient(*axis).warp(&grid, 4194304.0), 1337);
+        try gradient_packets(&Noise::gradient(*axis).warp(&grid, 4194304.0), 1337);
     }
-    try traversal(&g::constant(-0.0));
-    try direct(&g::white(2.625));
-    try gradient_packets(&g::white(2.625), -2147483648);
-    try direct(&g::checkerboard(1.375));
-    try direct(&g::gradient({ x: -0.225, y: 0.125, z: -0.35, w: 0.5 }));
+    try traversal(&Noise::constant(-0.0));
+    try direct(&Noise::white(2.625));
+    try gradient_packets(&Noise::white(2.625), -2147483648);
+    try direct(&Noise::checkerboard(1.375));
+    try direct(&Noise::gradient({ x: -0.225, y: 0.125, z: -0.35, w: 0.5 }));
     try direct(
-        &g::distance({ x: 0.125, y: -3.75, z: 1.5, w: -0.25 }, .euclidean)
+        &Noise::distance({ x: 0.125, y: -3.75, z: 1.5, w: -0.25 }, .euclidean)
     );
-    try positions(&g::value(1.375), { backend: .auto });
+    try positions(&Noise::value(1.375), { backend: .auto });
     // Force the general schedule through the same row and tile boundaries.
-    try traversal(&base.add(&g::white(2.625)));
-    try traversal(&g::sine(1.25));
-    try traversal(&g::perlin(13.0));
+    try traversal(&base.add(&Noise::white(2.625)));
+    try traversal(&Noise::sine(1.25));
+    try traversal(&Noise::perlin(13.0));
     try traversal(
-        &g::fbm(7.5, { octaves: 4, normalized: false, lacunarity: 1.75, gain: 0.63 })
+        &Noise::perlin_fbm(
+            7.5,
+            { octaves: 4, normalized: false, lacunarity: 1.75, gain: 0.63 }
+        )
     );
-    try traversal(&g::ridged(5.5, f));
+    try traversal(&Noise::perlin_ridged(5.5, f));
     try traversal(&base.fbm(f));
     // Exercise remapped, scaled and literal displacement controls,
     // including a general graph which cannot take the direct path.
-    let factors = g::Axes { x: -0.875, y: 0.125, z: 0.0, w: 1.375 };
-    let value = g::value(3.75);
+    let factors = g::PerAxis { x: -0.875, y: 0.125, z: 0.0, w: 1.375 };
+    let value = Noise::value(3.75);
     let remapped = value.remap(0.75, -0.625, -0.25, 1.125);
-    let negative = g::constant(-2.375);
+    let negative = Noise::constant(-2.375);
     try layer_strips(&base.warp_by(&grid, &negative, factors));
     try layer_strips(&value.warp_by(&outer, &base, factors));
     try layer_strips(
@@ -767,8 +777,8 @@ fn checks() fails g::Error {
         { backend: .auto }
     );
     try traversal(&base.warp_independent(&displacement, -1.375, f));
-    try traversal(&g::perlin(3.625).warp_progressive(&displacement, 2.5, f));
-    try traversal(&g::cellular_lookup(4.25, {}, &base));
+    try traversal(&Noise::perlin(3.625).warp_progressive(&displacement, 2.5, f));
+    try traversal(&Noise::cellular_lookup(4.25, {}, &base));
     return ok();
 }
 

@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::env;
@@ -32,7 +33,7 @@ fn tile_grid(x: i32, y: i32): g::Grid2 {
 }
 
 fn tiles() fails Failure {
-    let hills = g::fbm(46.0, { octaves: 6 });
+    let hills = Noise::perlin_fbm(46.0, { octaves: 6 });
     let field = try hills.prepare2({});
     let grid = tile_grid(-128, -64);
     let seed: i32 = 1337;
@@ -108,7 +109,7 @@ fn replay() fails Failure {
         return err(.mismatch);
     }
     let expected = try fs::read_file("tile.f32");
-    let recipe = try g::decode(input.as_slice());
+    let recipe = try g::Recipe::decode(input.as_slice());
     let field = try recipe.prepare2(.scalar);
     let grid = tile_grid(word(options, 4), word(options, 8));
     var all = ArrayList<f32>::new();
@@ -124,7 +125,7 @@ fn replay() fails Failure {
         }
     }
     input[8] = 2;
-    match g::decode(input.as_slice()) {
+    match g::Recipe::decode(input.as_slice()) {
         err(.unsupported_revision { revision }) => {
             try io::println(
                 $"replayed 33153 samples exactly, rejected generator revision {revision}"
@@ -141,7 +142,7 @@ fn replay() fails Failure {
 }
 
 fn density() fails Failure {
-    let noise = g::fbm(128.0, { octaves: 4 });
+    let noise = Noise::perlin_fbm(128.0, { octaves: 4 });
     let field = try noise.prepare3({});
     let fast = try noise.prepare3({ profile: .fast });
     let grid = g::Grid3 {
@@ -207,9 +208,9 @@ fn buffer(): ArrayList<f32> {
 }
 
 fn fused() fails Failure {
-    let a = g::fbm(256.0, { octaves: 6, normalized: false });
-    let b = g::ridged(64.0, { octaves: 5, normalized: false });
-    let c = g::perlin(128.0);
+    let a = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
+    let b = Noise::perlin_ridged(64.0, { octaves: 5, normalized: false });
+    let c = Noise::perlin(128.0);
     let bc = b.mul(&c);
     let terrain = a.add(&bc);
     let fast = g::Options { profile: .fast };

@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::hint::black_box;
@@ -80,7 +81,7 @@ fn measure(field: &g::Field2, workers: usize, expected: Slice<f32>) fails io::Io
 }
 
 fn run() fails io::IoError {
-    let source = g::fbm(256.0, { octaves: 6, normalized: false });
+    let source = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
     let field = match source.prepare2({ profile: .fast }) {
         ok(plan) => move plan,
         err(e) => process::exit(e.exit_code()),

@@ -1,6 +1,6 @@
 # CPU dispatch and target verification
 
-Use `Backend.available()` before explicitly selecting an optional
+Use `Backend.is_available()` before explicitly selecting an optional
 backend. Preparing an unavailable backend returns
 `Error.unsupported_backend`. Automatic selection is unchanged.
 

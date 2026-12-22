@@ -1116,7 +1116,7 @@ fn allocate(program: &mut Program): bool {
 
 /// Expand domain changes and octaves once and allocate reusable registers.
 /// @fails invalid_graph,invalid_parameter,resource_limit Invalid or excessive input graph.
-/// @fails invalid_axis,domain_out_of_range,length,size_overflow,unsupported_backend,invalid_encoding,unsupported_revision,invalid_dimension Reserved for other operations.
+/// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub(pkg) fn prepare(nodes: Slice<Node>, dim: usize): Program fails Error {
     try validate(nodes);
     var builder = Builder {

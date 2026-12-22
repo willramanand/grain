@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::env;
@@ -322,13 +323,13 @@ fn measure<W: Work>(
     return ok();
 }
 
-fn family(settings: &Settings, id: StringView, noise: &g::Noise) fails io::IoError {
+fn family(settings: &Settings, id: StringView, noise: &Noise) fails io::IoError {
     var two = ArrayList<Work2>::new();
     var three = ArrayList<Work3>::new();
     var four = ArrayList<Work4>::new();
     let backends: g::Backend[4] = [.scalar, .portable4, .avx2, .avx512];
     for (backend in backends) {
-        if (!backend.available()) {
+        if (!backend.is_available()) {
             continue;
         }
         let options = g::Options { backend: *backend, profile: settings.profile };
@@ -373,8 +374,8 @@ fn family(settings: &Settings, id: StringView, noise: &g::Noise) fails io::IoErr
 fn warps(
     s: &Settings,
     id: StringView,
-    source: &g::Noise,
-    displacement: &g::Noise,
+    source: &Noise,
+    displacement: &Noise,
     layers: g::Fractal
 ) fails io::IoError {
     var single = String::new();
@@ -399,57 +400,61 @@ fn warps(
 
 fn run(s: &Settings) fails io::IoError {
     try io::println("family,dim,layout,backend,round,order,samples,calls,ns,digest");
-    let source = g::simplex(37.5);
-    let value = g::value(53.25);
-    let control = g::perlin(88.0).remap(-1.0, 1.0, 0.0, 1.0);
-    let strength = g::value(96.0).remap(-1.0, 1.0, 0.0, 1.0);
+    let source = Noise::simplex(37.5);
+    let value = Noise::value(53.25);
+    let control = Noise::perlin(88.0).remap(-1.0, 1.0, 0.0, 1.0);
+    let strength = Noise::value(96.0).remap(-1.0, 1.0, 0.0, 1.0);
     let layers = g::Fractal { octaves: 4, gain: 0.5, lacunarity: 2.0 };
-    try family(s, "perlin", &g::perlin(37.5));
+    try family(s, "perlin", &Noise::perlin(37.5));
     try family(s, "simplex", &source);
-    try family(s, "continuous", &g::continuous(37.5));
-    try family(s, "super_simplex", &g::super_simplex(37.5));
+    try family(s, "continuous", &Noise::continuous_simplex(37.5));
+    try family(s, "super_simplex", &Noise::super_simplex(37.5));
     try family(s, "value", &value);
-    try family(s, "white", &g::white(37.5));
-    try family(s, "sine", &g::sine(5.75));
-    try family(s, "checkerboard", &g::checkerboard(4.25));
-    try family(s, "constant", &g::constant(0.375));
+    try family(s, "white", &Noise::white(37.5));
+    try family(s, "sine", &Noise::sine(5.75));
+    try family(s, "checkerboard", &Noise::checkerboard(4.25));
+    try family(s, "constant", &Noise::constant(0.375));
     try family(
         s,
         "gradient",
-        &g::gradient({ x: 0.25, y: -0.375, z: 0.125, w: -0.0625 })
+        &Noise::gradient({ x: 0.25, y: -0.375, z: 0.125, w: -0.0625 })
     );
     try family(
         s,
         "distance",
-        &g::distance({ x: 0.25, y: 3.75, z: -1.25, w: 0.375 }, .euclidean)
+        &Noise::distance({ x: 0.25, y: 3.75, z: -1.25, w: 0.375 }, .euclidean)
     );
-    try family(s, "cell_value", &g::cellular_value(13.75, {}));
-    try family(s, "cell_lookup", &g::cellular_lookup(13.75, {}, &value));
-    try family(s, "cell_distance", &g::cellular_distance(13.75, {}));
+    try family(s, "cell_value", &Noise::cellular_value(13.75, {}));
+    try family(s, "cell_lookup", &Noise::cellular_lookup(13.75, {}, &value));
+    try family(s, "cell_distance", &Noise::cellular_distance(13.75, {}));
     try family(
         s,
         "cell_second",
-        &g::cellular_distances(13.75, { metric: .squared }, .second)
+        &Noise::cellular_distance(13.75, { metric: .squared }, .second)
     );
     try family(
         s,
         "cell_difference",
-        &g::cellular_distances(13.75, { metric: .manhattan }, .difference)
+        &Noise::cellular_distance(13.75, { metric: .manhattan }, .difference)
     );
     try family(
         s,
         "cell_sum",
-        &g::cellular_distances(13.75, { metric: .max_axis }, .sum)
+        &Noise::cellular_distance(13.75, { metric: .max_axis }, .sum)
     );
     try family(
         s,
         "cell_product",
-        &g::cellular_distances(13.75, { metric: .hybrid }, .product)
+        &Noise::cellular_distance(13.75, { metric: .hybrid }, .product)
     );
-    try family(s, "cell_ratio", &g::cellular_distances(13.75, {}, .ratio));
+    try family(s, "cell_ratio", &Noise::cellular_distance(13.75, {}, .ratio));
     let exponent = control.remap(0.0, 1.0, 1.25, 3.75);
-    let cells = g::cells(13.75, .minkowski, &control, &strength, &exponent);
-    try family(s, "minkowski", &g::minkowski({ x: 1.75, y: -9.25 }, &exponent));
+    let cells = g::Cells::new(13.75, .minkowski, &control, &strength, &exponent);
+    try family(
+        s,
+        "minkowski",
+        &Noise::minkowski_distance({ x: 1.75, y: -9.25 }, &exponent)
+    );
     try family(s, "ranked_value", &cells.value(.fourth));
     try family(s, "ranked_lookup", &cells.lookup(.third, &value));
     try family(s, "ranked_first", &cells.distances(.fourth, .first, .first));
@@ -462,37 +467,45 @@ fn run(s: &Settings) fails io::IoError {
     try family(s, "ranked_sum", &cells.distances(.fourth, .first, .sum));
     try family(s, "ranked_product", &cells.distances(.third, .second, .product));
     try family(s, "ranked_ratio", &cells.distances(.fourth, .second, .ratio));
-    try family(s, "perlin_fbm", &g::fbm(37.5, layers));
-    try family(s, "perlin_ridged", &g::ridged(37.5, layers));
+    try family(s, "perlin_fbm", &Noise::perlin_fbm(37.5, layers));
+    try family(s, "perlin_ridged", &Noise::perlin_ridged(37.5, layers));
     try family(s, "fbm", &source.fbm(layers));
     try family(s, "ridged", &source.ridged(layers));
     try family(s, "weighted_fbm", &source.weighted_fbm(layers, 0.625));
     try family(s, "weighted_ridged", &source.weighted_ridged(layers, 0.625));
-    try family(s, "dynamic_fbm", &source.dynamic_fbm(layers, &control, &strength));
-    try family(
-        s,
-        "dynamic_ridged",
-        &source.dynamic_ridged(layers, &control, &strength)
-    );
+    try family(s, "dynamic_fbm", &source.fbm_by(layers, &control, &strength));
+    try family(s, "dynamic_ridged", &source.ridged_by(layers, &control, &strength));
     try warps(s, "value", &source, &value, layers);
-    try warps(s, "simplex", &source, &g::simplex(53.25), layers);
-    try warps(s, "continuous", &source, &g::continuous(53.25), layers);
-    try warps(s, "perlin", &source, &g::perlin(53.25), layers);
-    try warps(s, "super_simplex", &source, &g::super_simplex(53.25), layers);
-    try warps(s, "gradient_grid", &source, &g::vector(53.25, .gradient), layers);
+    try warps(s, "simplex", &source, &Noise::simplex(53.25), layers);
+    try warps(s, "continuous", &source, &Noise::continuous_simplex(53.25), layers);
+    try warps(s, "perlin", &source, &Noise::perlin(53.25), layers);
+    try warps(s, "super_simplex", &source, &Noise::super_simplex(53.25), layers);
+    try warps(s, "gradient_grid", &source, &Noise::vector(53.25, .gradient), layers);
     try warps(
         s,
         "simplex_matrix",
         &source,
-        &g::vector(53.25, .simplex_matrix),
+        &Noise::vector(53.25, .simplex_matrix),
         layers
     );
-    try warps(s, "simplex_outer", &source, &g::vector(53.25, .simplex_outer), layers);
-    try warps(s, "super_matrix", &source, &g::vector(53.25, .super_matrix), layers);
-    try warps(s, "super_outer", &source, &g::vector(53.25, .super_outer), layers);
-    let axes = g::Axes { x: 1.0, y: 0.8, z: -0.5, w: 0.3 };
-    let vector = g::vector(53.25, .simplex_matrix);
-    let amplitude = strength.mul(&g::constant(4.5));
+    try warps(
+        s,
+        "simplex_outer",
+        &source,
+        &Noise::vector(53.25, .simplex_outer),
+        layers
+    );
+    try warps(
+        s,
+        "super_matrix",
+        &source,
+        &Noise::vector(53.25, .super_matrix),
+        layers
+    );
+    try warps(s, "super_outer", &source, &Noise::vector(53.25, .super_outer), layers);
+    let axes = g::PerAxis { x: 1.0, y: 0.8, z: -0.5, w: 0.3 };
+    let vector = Noise::vector(53.25, .simplex_matrix);
+    let amplitude = strength.mul(&Noise::constant(4.5));
     try family(s, "dynamic_warp", &source.warp_by(&vector, &amplitude, axes));
     try family(
         s,

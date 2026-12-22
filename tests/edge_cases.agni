@@ -1,9 +1,10 @@
 module edge_cases;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 
-fn sample(n: &g::Noise, target: f32) fails g::Error {
+fn sample(n: &Noise, target: f32) fails g::Error {
     let f = try n.prepare4({});
     let v = try f.sample(0.375, -1.625, 0.3125, -0.125, -1729);
     assert(v.is_finite() && v.abs() <= f.describe().output_bound);
@@ -14,15 +15,15 @@ fn sample(n: &g::Noise, target: f32) fails g::Error {
 // Direct binary64 Minkowski norms from six complete rings of sites.
 // Vary grid jitter independently from size jitter and saturate controls.
 fn ranked(jitter: f32, size: f32, power: f32, ratio: f32, w: f32) fails g::Error {
-    let cells = g::cells(
+    let cells = g::Cells::new(
         1.0,
         .minkowski,
-        &g::constant(jitter),
-        &g::constant(size),
-        &g::constant(power)
+        &Noise::constant(jitter),
+        &Noise::constant(size),
+        &Noise::constant(power)
     );
     try sample(&cells.distances(.fourth, .second, .ratio), ratio);
-    try sample(&cells.lookup(.fourth, &g::gradient({ w: 1.0 })), w);
+    try sample(&cells.lookup(.fourth, &Noise::gradient({ w: 1.0 })), w);
     return ok();
 }
 
@@ -30,13 +31,13 @@ fn ranked(jitter: f32, size: f32, power: f32, ratio: f32, w: f32) fails g::Error
 // reads twice the original or moved point. A strength of 0.5 halves its
 // contribution because the first displacement is longer than one.
 fn layers(mode: g::Layering, target: f32, damped: f32) fails g::Error {
-    let x = g::gradient({ x: 1.0 });
-    let y = g::gradient({ y: 1.0 });
-    let z = g::gradient({ z: 1.0 });
-    let w = g::gradient({ w: 1.0 });
-    let v = g::components(&w, &x, &y, &z);
-    let half = g::constant(0.5);
-    let sum = g::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
+    let x = Noise::gradient({ x: 1.0 });
+    let y = Noise::gradient({ y: 1.0 });
+    let z = Noise::gradient({ z: 1.0 });
+    let w = Noise::gradient({ w: 1.0 });
+    let v = Noise::from_components(&w, &x, &y, &z);
+    let half = Noise::constant(0.5);
+    let sum = Noise::gradient({ x: 1.0, y: 2.0, z: 4.0, w: 8.0 });
     let graph = sum.warp_layers(
         &v,
         &half,
@@ -57,23 +58,23 @@ fn checks() fails g::Error {
     try ranked(0.0, 1.0, 1.5, 1.401592153, -0.5);
     try ranked(2.0, 2.0, 18.0, 1.778852872, 0.41486656);
     try ranked(-1.0, -1.0, 0.5, 1.470588235, -0.5);
-    let zero = g::constant(0.0);
-    let one = g::constant(1.0);
-    let w = g::gradient({ w: 1.0 });
-    let axis = g::components(&zero, &zero, &zero, &one);
+    let zero = Noise::constant(0.0);
+    let one = Noise::constant(1.0);
+    let w = Noise::gradient({ w: 1.0 });
+    let axis = Noise::from_components(&zero, &zero, &zero, &one);
     try sample(&w.warp(&axis, 1.0), 0.875);
     try sample(&w.warp(&axis.cache(), 1.0), 0.875);
     try sample(&w.warp(&axis.seed_offset(0), 1.0), 0.875);
     try sample(&w.warp(&axis.offset_axes({}), 1.0), 0.875);
-    let lifted = g::components(&zero, &zero, &one, &zero).remove_dimension(1);
+    let lifted = Noise::from_components(&zero, &zero, &one, &zero).remove_dimension(.y);
     try sample(&w.warp(&lifted, 1.0), 0.875);
-    let y = g::gradient({ y: 1.0 });
+    let y = Noise::gradient({ y: 1.0 });
     try sample(&y.warp(&lifted, 1.0), -1.625);
-    let varying = g::components(&zero, &zero, &zero, &w);
-    let sites = g::cells(1.0, .euclidean, &zero, &zero, &one);
+    let varying = Noise::from_components(&zero, &zero, &zero, &w);
+    let sites = g::Cells::new(1.0, .euclidean, &zero, &zero, &one);
     try sample(&w.warp(&sites.lookup(.first, &varying), 1.0), -0.625);
     try sample(&w.warp(&varying.warp(&axis, 1.0), 1.0), 0.75);
-    let basis = g::vector(1.0, .super_matrix);
+    let basis = Noise::vector(1.0, .super_matrix);
     let raw = try w.warp(&basis, 1.0).prepare4({});
     let ref = try raw.sample(0.375, -1.625, 0.3125, -0.125, -1728);
     try sample(&w.warp(&basis.cache().seed_offset(1), 1.0), ref);

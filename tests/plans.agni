@@ -1,12 +1,13 @@
 module plans;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 
 fn compare(backend: g::Backend): void fails g::Error {
-    let a = g::fbm(256.0, { octaves: 6 });
-    let b = g::ridged(64.0, { octaves: 5 });
-    let c = g::perlin(128.0);
+    let a = Noise::perlin_fbm(256.0, { octaves: 6 });
+    let b = Noise::perlin_ridged(64.0, { octaves: 5 });
+    let c = Noise::perlin(128.0);
     let product = b.mul(&c);
     let terrain = a.add(&product);
     let field = try terrain.prepare2({ backend: backend });
@@ -31,12 +32,12 @@ fn compare(backend: g::Backend): void fails g::Error {
 }
 
 fn graph(): void fails g::Error {
-    let leaf = g::perlin(8.0);
+    let leaf = Noise::perlin(8.0);
     let shifted = leaf.transform({ scale: 2.0, x: 3.5, y: -1.0 });
     let sum = leaf.add(&shifted);
     let doubled = sum.add(&sum);
-    let low = g::constant(-0.5);
-    let high = g::constant(0.75);
+    let low = Noise::constant(-0.5);
+    let high = Noise::constant(0.75);
     let bounded = doubled.max(&low).min(&high).clamp(-0.4, 0.6).remap(-1.0, 1.0, 0.0, 4.0);
     let field = try bounded.prepare2({});
     let info = field.describe();

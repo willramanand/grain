@@ -31,9 +31,10 @@ The example exits with zero after checking its first sample and range. For a sep
 module main;
 
 import grain;
+import grain::Noise;
 
 fn tile(): void fails grain::Error {
-    let hills = grain::perlin(64.0);
+    let hills = Noise::perlin(64.0);
     let field = try hills.prepare2({});
     var heights: f32[289] = [0.0; 289];
     let grid = grain::Grid2 {
@@ -61,20 +62,20 @@ fn main(): i32 {
 
 | Operation | Semantics |
 | --- | --- |
-| `perlin(size)`, `simplex(size)` | Gradient fields in two through four dimensions. Larger finite positive sizes broaden features. The reflected 3D simplex variant has [small jumps at certain boundaries](docs/numerics-v1.md). |
-| `fbm(size, settings)`, `ridged(size, settings)` | Perlin octaves. Set `octaves` to 1–16. Defaults are `gain: 0.5`, `lacunarity: 2.0` and `normalized: true`. Valid gain is 0–1 and lacunarity 1–4. |
-| `constant(value)`, `add`, `mul`, `min`, `max` | Combine finite scalar outputs pointwise. Binary methods take the other noise by shared reference. |
+| `Noise::perlin(size)`, `Noise::simplex(size)` | Gradient fields in two through four dimensions. Larger finite positive sizes broaden features. The reflected 3D simplex variant has [small jumps at certain boundaries](docs/numerics-v1.md). |
+| `Noise::perlin_fbm(size, settings)`, `Noise::perlin_ridged(size, settings)` | Perlin octaves. Set `octaves` to 1–16. Defaults are `gain: 0.5`, `lacunarity: 2.0` and `normalized: true`. Valid gain is 0–1 and lacunarity 1–4. |
+| `Noise::constant(value)`, `add`, `mul`, `min`, `max` | Combine finite scalar outputs pointwise. Binary methods take the other noise by shared reference. |
 | `clamp(low, high)`, `remap(low, high, start, end)` | Clamp explicitly or extrapolate an affine map. A remap requires distinct source endpoints. |
 | `transform({scale: 2.0, x: 3.5})` | Scale every input coordinate, then add the offsets. Omitted offsets are zero. |
 | `prepare2({})`, `prepare3({})`, `prepare4({})` | Validate and snapshot the recipe. The default profile is `.strict` with automatic bulk backend selection. |
-| `describe()` | Read the resolved backend, lane count, required feature, plan kind, input and output bounds, evaluation count and scratch requirements. |
+| `describe()` | Read the resolved backend, lane count, plan kind, input and output bounds, evaluation count and scratch requirements. |
 
 The [showcase](examples/showcase/src/main.agni) includes a signed mask with a fused evaluation path. The same shape works with other valid sizes and octave settings.
 
 ```agni
-let a = grain::fbm(256.0, { octaves: 6 });
-let b = grain::ridged(64.0, { octaves: 5 });
-let c = grain::perlin(128.0);
+let a = Noise::perlin_fbm(256.0, { octaves: 6 });
+let b = Noise::perlin_ridged(64.0, { octaves: 5 });
+let c = Noise::perlin(128.0);
 let product = b.mul(&c);
 let terrain = a.add(&product);
 let field = try terrain.prepare2({ profile: .fast });

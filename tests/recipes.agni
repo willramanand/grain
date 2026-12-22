@@ -1,10 +1,11 @@
 module recipes;
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::math;
 
 fn rejected(data: Slice<u8>, code: i32) {
-    match g::decode(data) {
+    match g::Recipe::decode(data) {
         ok(_) => {
             assert(false);
         },
@@ -22,8 +23,8 @@ fn corrupt(data: &mut ArrayList<u8>, offset: usize, byte: u8, code: i32) {
 }
 
 fn checks(): void fails g::Error {
-    let a = g::simplex(64.25);
-    let b = g::ridged(
+    let a = Noise::simplex(64.25);
+    let b = Noise::perlin_ridged(
         17.5,
         { octaves: 3, gain: 0.375, lacunarity: 1.75, normalized: false }
     );
@@ -31,8 +32,8 @@ fn checks(): void fails g::Error {
         &b
     ).transform({ scale: 0.5, x: -1.25, z: 7.0 }).remap(-1.0, 1.0, 0.0, 2.0);
     var data = try graph.encode3(.fast);
-    let saved = try g::decode(data.as_slice());
-    assert(saved.dimension() == 3 && saved.numerical_profile() == .fast);
+    let saved = try g::Recipe::decode(data.as_slice());
+    assert(saved.dimensions() == 3 && saved.profile() == .fast);
     let encoded = try saved.encode();
     assert(data.len() == encoded.len());
     for (i in 0..encoded.len()) {
@@ -70,7 +71,7 @@ fn checks(): void fails g::Error {
     corrupt(&mut data, 32 + 44 * 3 + 8, 1, 7);
     data.push(0);
     rejected(data.as_slice(), 9);
-    var deep = g::perlin(1.0);
+    var deep = Noise::perlin(1.0);
     for (_i in 0..32) {
         deep = deep.clamp(-1.0, 1.0);
     }

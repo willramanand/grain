@@ -1,9 +1,10 @@
 module main;
 
+import grain::Noise;
 import grain;
 
 fn tile(): void fails grain::Error {
-    let hills = grain::perlin(64.0);
+    let hills = Noise::perlin(64.0);
     let field = try hills.prepare2({});
     var heights: f32[289] = [0.0; 289];
     let grid = grain::Grid2 {

@@ -1,5 +1,6 @@
 module partitions;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 
@@ -50,7 +51,7 @@ fn verify(field: &g::Field3, width: usize, seed: i32): void fails g::Error {
     return ok();
 }
 
-fn exercise(n: &g::Noise, options: g::Options): void fails g::Error {
+fn exercise(n: &Noise, options: g::Options): void fails g::Error {
     let field = try n.prepare3(options);
     let widths: usize[12] = [1, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33];
     for (w in widths) {
@@ -61,13 +62,13 @@ fn exercise(n: &g::Noise, options: g::Options): void fails g::Error {
 }
 
 fn checks() fails g::Error {
-    let perlin = g::perlin(1.0);
-    let simplex = g::simplex(1.0);
-    let fbm = g::fbm(17.5, { octaves: 6, gain: 0.375, lacunarity: 1.75 });
-    let ridge = g::ridged(64.0, { octaves: 5, normalized: false });
+    let perlin = Noise::perlin(1.0);
+    let simplex = Noise::simplex(1.0);
+    let fbm = Noise::perlin_fbm(17.5, { octaves: 6, gain: 0.375, lacunarity: 1.75 });
+    let ridge = Noise::perlin_ridged(64.0, { octaves: 5, normalized: false });
     let backends: g::Backend[3] = [.scalar, .portable4, .avx2];
     for (b in backends) {
-        if (*b == .avx2 && !g::Backend::avx2.available()) {
+        if (*b == .avx2 && !g::Backend::avx2.is_available()) {
             continue;
         }
         let profiles: g::Profile[2] = [.strict, .fast];
@@ -84,8 +85,8 @@ fn checks() fails g::Error {
     let field = try perlin.prepare2({});
     let corner = try field.sample(0.25, 0.25, 0);
     assert(corner.to_bits() == 0x3e61f013);
-    let one = try g::fbm(1.0, { octaves: 1 }).prepare2({});
-    let zero = try g::fbm(1.0, { octaves: 16, gain: 0.0 }).prepare2({});
+    let one = try Noise::perlin_fbm(1.0, { octaves: 1 }).prepare2({});
+    let zero = try Noise::perlin_fbm(1.0, { octaves: 16, gain: 0.0 }).prepare2({});
     let a = try one.sample(0.25, 0.25, 0);
     let b = try zero.sample(0.25, 0.25, 0);
     assert(a.to_bits() == corner.to_bits() && b.to_bits() == corner.to_bits());

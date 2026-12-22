@@ -1,9 +1,10 @@
 module bounds;
 
+import grain::Noise;
 import grain as g;
 import std::math;
 
-fn invalid(n: &g::Noise) {
+fn invalid(n: &Noise) {
     match n.prepare3({}) {
         ok(_) => {
             assert(false);
@@ -30,14 +31,14 @@ fn bad_grid(field: &g::Field2, x: g::Axis, code: i32) {
 fn checks(): void fails g::Error {
     let nan = f32::from_bits(0x7fc00000);
     let infinity = f32::from_bits(0x7f800000);
-    invalid(&g::perlin(0.0));
-    invalid(&g::simplex(nan));
-    invalid(&g::constant(infinity));
-    invalid(&g::fbm(1.0, { octaves: 17 }));
-    invalid(&g::ridged(1.0, { octaves: 0 }));
-    invalid(&g::fbm(1.0, { octaves: 1, gain: nan }));
-    invalid(&g::fbm(1.0, { octaves: 16, lacunarity: 4.125 }));
-    let n = g::fbm(128.0, { octaves: 4 });
+    invalid(&Noise::perlin(0.0));
+    invalid(&Noise::simplex(nan));
+    invalid(&Noise::constant(infinity));
+    invalid(&Noise::perlin_fbm(1.0, { octaves: 17 }));
+    invalid(&Noise::perlin_ridged(1.0, { octaves: 0 }));
+    invalid(&Noise::perlin_fbm(1.0, { octaves: 1, gain: nan }));
+    invalid(&Noise::perlin_fbm(1.0, { octaves: 16, lacunarity: 4.125 }));
+    let n = Noise::perlin_fbm(128.0, { octaves: 4 });
     let f = try n.prepare2({});
     let v = try n.prepare3({});
     bad_grid(&f, { count: 2, step: 0.0 }, 3);

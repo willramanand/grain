@@ -1,5 +1,6 @@
 module coherence;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::io;
@@ -41,7 +42,6 @@ fn check_guard(data: Slice<f32>, span: g::Range?): void fails Failure {
 // Maximum temporary array storage is a property of the prepared backend.
 // Short grids can take a path that uses less than the declared maximum.
 fn check_storage(info: g::Description) {
-    assert(info.workspace_bytes == 0);
     let bytes = info.scratch_bytes();
     if (info.backend != .avx2) {
         assert(bytes == 0);
@@ -58,7 +58,7 @@ fn check_storage(info: g::Description) {
 }
 
 fn compare3(
-    noise: &g::Noise,
+    noise: &Noise,
     name: StringView,
     grid: g::Grid3,
     seed: i32,
@@ -95,7 +95,7 @@ fn compare3(
 }
 
 fn compare2(
-    noise: &g::Noise,
+    noise: &Noise,
     name: StringView,
     grid: g::Grid2,
     seed: i32,
@@ -128,7 +128,7 @@ fn compare2(
 }
 
 fn both(
-    noise: &g::Noise,
+    noise: &Noise,
     name: StringView,
     grid: g::Grid3,
     seed: i32,
@@ -138,10 +138,10 @@ fn both(
     return compare3(noise, name, grid, seed, options);
 }
 
-fn terrain(normalized: bool): g::Noise {
-    let a = g::fbm(256.0, { octaves: 6, normalized: normalized });
-    let b = g::ridged(64.0, { octaves: 5, normalized: normalized });
-    let c = g::perlin(128.0);
+fn terrain(normalized: bool): Noise {
+    let a = Noise::perlin_fbm(256.0, { octaves: 6, normalized: normalized });
+    let b = Noise::perlin_ridged(64.0, { octaves: 5, normalized: normalized });
+    let c = Noise::perlin(128.0);
     let product = b.mul(&c);
     return a.add(&product);
 }
@@ -155,10 +155,10 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         y: { origin: -31, count: 67 },
         z: { origin: -31, count: 65 }
     };
-    let simplex = g::simplex(64.0);
+    let simplex = Noise::simplex(64.0);
     try compare3(&simplex, "cached boundary", cube, -1729, options);
     try compare2(
-        &g::simplex(55.0),
+        &Noise::simplex(55.0),
         "cached boundary",
         { x: cube.x, y: cube.y },
         2147483647,
@@ -216,7 +216,7 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
         x: { origin: 1048050, count: 527, step: 0.7, offset: 0.125 },
         y: { origin: -1048576, count: 9, step: 16.0 }
     };
-    try compare2(&g::simplex(16.0), "sparse y cache", edge, 2147483647, options);
+    try compare2(&Noise::simplex(16.0), "sparse y cache", edge, 2147483647, options);
 
     // Sweep both axes around a unit lattice step, including partial groups.
     let pitches: f32[4] = [
@@ -243,7 +243,7 @@ fn simplex_boundaries(options: g::Options): void fails Failure {
     // Put the documented 3D rank boundary in lane four of a packed
     // group. Compare both sides of the one-ULP jump and cycle the axes
     // so every pair participates in rank ties.
-    let unit = g::simplex(1.0);
+    let unit = Noise::simplex(1.0);
     let tie = f32::from_bits(0xbe2cacad);
     let adjacent: f32[2] = [tie, f32::from_bits(0xbe2cacae)];
     let fixed = g::Axis { count: 1, offset: tie };
@@ -276,10 +276,10 @@ fn last_column(options: g::Options): void fails Failure {
     // at the first strip and again after a full 32-row strip.
     let widths: usize[3] = [1, 9, 17];
     let heights: usize[10] = [7, 8, 9, 31, 32, 33, 39, 40, 41, 65];
-    let leaf = g::perlin(64.0);
-    let hills = g::fbm(256.0, { octaves: 6 });
-    let ridge = g::ridged(64.0, { octaves: 5, gain: 0.375, lacunarity: 1.75 });
-    let raw = g::fbm(128.0, { octaves: 4, normalized: false });
+    let leaf = Noise::perlin(64.0);
+    let hills = Noise::perlin_fbm(256.0, { octaves: 6 });
+    let ridge = Noise::perlin_ridged(64.0, { octaves: 5, gain: 0.375, lacunarity: 1.75 });
+    let raw = Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
     let fused = terrain(true);
     for (width in widths) {
         for (height in heights) {
@@ -307,10 +307,10 @@ fn last_column(options: g::Options): void fails Failure {
 // is exactly the legal index and lattice limit for the unit scale.
 fn masked_edges(options: g::Options): void fails Failure {
     let starts: usize[4] = [0, 8, 56, 64];
-    let dense = g::simplex(256.0);
-    let sparse = g::simplex(1.0);
-    let leaf = g::perlin(1.0);
-    let ridge = g::ridged(4.0, { octaves: 3 });
+    let dense = Noise::simplex(256.0);
+    let sparse = Noise::simplex(1.0);
+    let leaf = Noise::perlin(1.0);
+    let ridge = Noise::perlin_ridged(4.0, { octaves: 3 });
     for (start in starts) {
         for (tail in 1..8) {
             let width = *start + (tail as usize); // Checked lane index.
@@ -336,11 +336,11 @@ fn exercise(options: g::Options): void fails Failure {
     try masked_edges(options);
     try last_column(options);
     try simplex_boundaries(options);
-    let leaf = g::perlin(64.0);
-    let simplex = g::simplex(64.0);
-    let six = g::fbm(256.0, { octaves: 6, normalized: false });
-    let four = g::fbm(128.0, { octaves: 4, normalized: false });
-    let ridge = g::ridged(128.0, { octaves: 5, normalized: false });
+    let leaf = Noise::perlin(64.0);
+    let simplex = Noise::simplex(64.0);
+    let six = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
+    let four = Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
+    let ridge = Noise::perlin_ridged(128.0, { octaves: 5, normalized: false });
     let raw = terrain(false);
     let normalized = terrain(true);
     let min_seed = i32::from_le_bytes([0, 0, 0, 128]);
@@ -375,20 +375,26 @@ fn exercise(options: g::Options): void fails Failure {
         y: { origin: -5, count: 7, step: 1.1, offset: 0.375 },
         z: { origin: -2, count: 5, step: 0.7, offset: -0.125 }
     };
-    let slow = g::fbm(17.3, { octaves: 16, gain: 0.375, lacunarity: 1.75 });
-    let steep = g::ridged(0.5, { octaves: 8, gain: 1.0, lacunarity: 4.0 });
+    let slow = Noise::perlin_fbm(17.3, { octaves: 16, gain: 0.375, lacunarity: 1.75 });
+    let steep = Noise::perlin_ridged(0.5, { octaves: 8, gain: 1.0, lacunarity: 4.0 });
     try both(&slow, "16 octaves", odd, 2147483647, options);
     try both(&steep, "high lacunarity", odd, -1, options);
-    try both(&g::perlin(0.125), "many cells", odd, 1, options);
-    try both(&g::simplex(0.125), "simplex many cells", odd, 1, options);
+    try both(&Noise::perlin(0.125), "many cells", odd, 1, options);
+    try both(&Noise::simplex(0.125), "simplex many cells", odd, 1, options);
     let near = g::Grid3 {
         x: { origin: -64, count: 129, offset: f32::from_bits(0x3f7fffff) },
         y: { origin: -2, count: 5, offset: f32::from_bits(0xbf800001) },
         z: { origin: -2, count: 5, offset: f32::from_bits(0x3f800001) }
     };
-    try both(&g::perlin(1.0), "near integers", near, 1, options);
-    try both(&g::simplex(1.0), "near rank ties", near, 0, options);
-    try both(&g::fbm(2.0, { octaves: 4 }), "near octaves", near, -1, options);
+    try both(&Noise::perlin(1.0), "near integers", near, 1, options);
+    try both(&Noise::simplex(1.0), "near rank ties", near, 0, options);
+    try both(
+        &Noise::perlin_fbm(2.0, { octaves: 4 }),
+        "near octaves",
+        near,
+        -1,
+        options
+    );
     // Cross a partial vertical strip and a partial depth stripe while keeping
     // x divisible by eight. Repeat the adjacent depth lengths as well.
     let depths: usize[10] = [7, 8, 9, 31, 32, 33, 63, 64, 65, 131];
@@ -411,7 +417,7 @@ fn exercise(options: g::Options): void fails Failure {
     // Equal coordinates exercise deterministic simplex rank tie-breaking.
     let tie = g::Axis { origin: -4, count: 8, offset: 0.25 };
     try both(
-        &g::simplex(1.0),
+        &Noise::simplex(1.0),
         "exact rank ties",
         { x: tie, y: tie, z: tie },
         0,
@@ -420,8 +426,8 @@ fn exercise(options: g::Options): void fails Failure {
     // Scaled coordinates straddle signed zero and the subnormal range.
     let tiny = g::Axis { origin: -8, count: 16, step: 1.0e-25 };
     let small = g::Grid3 { x: tiny, y: tiny, z: tiny };
-    try both(&g::perlin(1.0e18), "subnormal Perlin", small, -1, options);
-    try both(&g::simplex(1.0e18), "subnormal simplex", small, -1, options);
+    try both(&Noise::perlin(1.0e18), "subnormal Perlin", small, -1, options);
+    try both(&Noise::simplex(1.0e18), "subnormal simplex", small, -1, options);
     let outside = g::Grid3 {
         x: { origin: 1048569, count: 8, offset: 0.25 },
         y: { origin: -1048576, count: 2, offset: -0.25 },
@@ -455,7 +461,7 @@ fn exercise(options: g::Options): void fails Failure {
 }
 
 fn checks() fails Failure {
-    let backend: g::Backend = if (g::Backend::avx2.available()) { .avx2 } else { .portable4 };
+    let backend: g::Backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .portable4 };
     try exercise({ backend: backend });
     let fast = g::Options { backend: backend, profile: .fast };
     try exercise(fast);
@@ -464,10 +470,10 @@ fn checks() fails Failure {
         x: { origin: -322, count: 512, offset: 0.75 },
         y: { origin: 67, count: 512, offset: 0.5 }
     };
-    try compare2(&g::perlin(64.0), "square Perlin", square, 1337, fast);
-    try compare2(&g::simplex(64.0), "square simplex", square, -1729, fast);
+    try compare2(&Noise::perlin(64.0), "square Perlin", square, 1337, fast);
+    try compare2(&Noise::simplex(64.0), "square simplex", square, -1729, fast);
     try compare2(
-        &g::fbm(256.0, { octaves: 6, normalized: false }),
+        &Noise::perlin_fbm(256.0, { octaves: 6, normalized: false }),
         "square fBm",
         square,
         0,
@@ -479,9 +485,9 @@ fn checks() fails Failure {
         y: { origin: 67, count: 64, offset: 0.5 },
         z: { origin: -24, count: 64, offset: 0.25 }
     };
-    try compare3(&g::perlin(64.0), "cube Perlin", cube, -1729, fast);
-    try compare3(&g::simplex(64.0), "cube simplex", cube, 0, fast);
-    let fbm = g::fbm(128.0, { octaves: 4, normalized: false });
+    try compare3(&Noise::perlin(64.0), "cube Perlin", cube, -1729, fast);
+    try compare3(&Noise::simplex(64.0), "cube simplex", cube, 0, fast);
+    let fbm = Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
     try compare3(&fbm, "cube fBm", cube, 1337, fast);
     var tall = cube;
     tall.x.count = 16;
@@ -492,7 +498,7 @@ fn checks() fails Failure {
     tall.y.count = 32;
     tall.z.count = 128;
     try compare3(
-        &g::ridged(128.0, { octaves: 5, normalized: false }),
+        &Noise::perlin_ridged(128.0, { octaves: 5, normalized: false }),
         "tall ridged",
         tall,
         0,

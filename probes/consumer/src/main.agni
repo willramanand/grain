@@ -1,5 +1,6 @@
 module main;
 
+import grain::Noise;
 import grain as g;
 import std::collection::ArrayList;
 import std::hint::black_box;
@@ -89,7 +90,7 @@ fn check_volume(
 
 fn reject_tile(field: &g::Field2, seed: i32, out: SliceMut<f32>) {
     match field.fill_grid(out[..], TILE, seed) {
-        err(.length { axis: _, expected, actual }) => {
+        err(.output_length { expected, actual }) => {
             assert(expected == 289 && actual == 288);
         },
         _ => {
@@ -101,13 +102,13 @@ fn reject_tile(field: &g::Field2, seed: i32, out: SliceMut<f32>) {
     }
 }
 
-fn confirm_dispatch(noise: &g::Noise) fails g::Error {
+fn confirm_dispatch(noise: &Noise) fails g::Error {
     let auto = try noise.prepare2({});
     var available = false;
     @target::arch("x86_64") {
         available = arch::has_feature("avx2");
     }
-    assert(available == g::Backend::avx2.available());
+    assert(available == g::Backend::avx2.is_available());
     if (available) {
         assert(auto.describe().backend == .avx2);
     } else {
@@ -205,29 +206,29 @@ fn run() fails g::Error {
     phase(1);
     control();
     phase(2);
-    let perlin = g::perlin(64.0);
-    let simplex = g::simplex(64.0);
-    let broad = g::fbm(256.0, { octaves: 6 });
-    let density = g::fbm(128.0, { octaves: 4 });
-    let ridges = g::ridged(128.0, { octaves: 5 });
-    let ridge = g::ridged(64.0, { octaves: 5 });
-    let mask = g::perlin(128.0);
+    let perlin = Noise::perlin(64.0);
+    let simplex = Noise::simplex(64.0);
+    let broad = Noise::perlin_fbm(256.0, { octaves: 6 });
+    let density = Noise::perlin_fbm(128.0, { octaves: 4 });
+    let ridges = Noise::perlin_ridged(128.0, { octaves: 5 });
+    let ridge = Noise::perlin_ridged(64.0, { octaves: 5 });
+    let mask = Noise::perlin(128.0);
     let terrain = broad.add(&ridge.mul(&mask));
     let general = terrain.clamp(-0.75, 0.75);
     var wide = simplex.transform({ scale: 0.75, x: 0.125, y: -2.0, z: 0.5 });
     for (i in 0..9) {
-        let layer = g::perlin(32.0 + (i as f32));
+        let layer = Noise::perlin(32.0 + (i as f32));
         wide = layer.add(&wide);
     }
     // Match the unnormalized fractals used by the timing candidate.
-    let raw_broad = g::fbm(256.0, { octaves: 6, normalized: false });
-    let raw_density = g::fbm(128.0, { octaves: 4, normalized: false });
-    let raw_ridges = g::ridged(128.0, { octaves: 5, normalized: false });
-    let raw_ridge = g::ridged(64.0, { octaves: 5, normalized: false });
+    let raw_broad = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
+    let raw_density = Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
+    let raw_ridges = Noise::perlin_ridged(128.0, { octaves: 5, normalized: false });
+    let raw_ridge = Noise::perlin_ridged(64.0, { octaves: 5, normalized: false });
     let raw_terrain = raw_broad.add(&raw_ridge.mul(&mask));
-    let shape = g::continuous(12.0).fbm({ octaves: 2 });
-    let vector = g::vector(8.0, .simplex_matrix);
-    let surface = shape.warp(&vector, 0.5).add(&g::cellular_distance(14.0, {}));
+    let shape = Noise::continuous_simplex(12.0).fbm({ octaves: 2 });
+    let vector = Noise::vector(8.0, .simplex_matrix);
+    let surface = shape.warp(&vector, 0.5).add(&Noise::cellular_distance(14.0, {}));
     phase(3);
     let fast = g::Options { profile: .fast };
     let p2 = try perlin.prepare2(fast);
