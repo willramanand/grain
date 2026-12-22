@@ -462,38 +462,37 @@ fn exercise(options: g::Options): void fails Failure {
 
 fn checks() fails Failure {
     let backend: g::Backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .portable4 };
-    try exercise({ backend: backend });
-    let fast = g::Options { backend: backend, profile: .fast };
-    try exercise(fast);
+    let options = g::Options { backend: backend };
+    try exercise(options);
     // Bulk shapes also force dispatch paths gated by axis length.
     let square = g::Grid2 {
         x: { origin: -322, count: 512, offset: 0.75 },
         y: { origin: 67, count: 512, offset: 0.5 }
     };
-    try compare2(&Noise::perlin(64.0), "square Perlin", square, 1337, fast);
-    try compare2(&Noise::simplex(64.0), "square simplex", square, -1729, fast);
+    try compare2(&Noise::perlin(64.0), "square Perlin", square, 1337, options);
+    try compare2(&Noise::simplex(64.0), "square simplex", square, -1729, options);
     try compare2(
         &Noise::perlin_fbm(256.0, { octaves: 6, normalized: false }),
         "square fBm",
         square,
         0,
-        fast
+        options
     );
-    try compare2(&terrain(false), "square B2", square, 2147483647, fast);
+    try compare2(&terrain(false), "square B2", square, 2147483647, options);
     let cube = g::Grid3 {
         x: { origin: -322, count: 64, offset: 0.75 },
         y: { origin: 67, count: 64, offset: 0.5 },
         z: { origin: -24, count: 64, offset: 0.25 }
     };
-    try compare3(&Noise::perlin(64.0), "cube Perlin", cube, -1729, fast);
-    try compare3(&Noise::simplex(64.0), "cube simplex", cube, 0, fast);
+    try compare3(&Noise::perlin(64.0), "cube Perlin", cube, -1729, options);
+    try compare3(&Noise::simplex(64.0), "cube simplex", cube, 0, options);
     let fbm = Noise::perlin_fbm(128.0, { octaves: 4, normalized: false });
-    try compare3(&fbm, "cube fBm", cube, 1337, fast);
+    try compare3(&fbm, "cube fBm", cube, 1337, options);
     var tall = cube;
     tall.x.count = 16;
     tall.y.count = 16;
     tall.z.count = 512;
-    try compare3(&fbm, "tall fBm", tall, 2147483647, fast);
+    try compare3(&fbm, "tall fBm", tall, 2147483647, options);
     tall.x.count = 32;
     tall.y.count = 32;
     tall.z.count = 128;
@@ -502,7 +501,7 @@ fn checks() fails Failure {
         "tall ridged",
         tall,
         0,
-        fast
+        options
     );
     return ok();
 }

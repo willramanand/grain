@@ -83,7 +83,7 @@ fn tiles() fails Failure {
         image.push(gray as u8); // Clamped to the display range before truncation.
     }
     try fs::write_file("tile.pgm", image.as_slice());
-    let recipe = try hills.encode2(.strict);
+    let recipe = try hills.encode2();
     try fs::write_file("tile.grain", recipe.as_slice());
     var binding = ArrayList<u8>::new();
     let words: i32[3] = [seed, -128, -64];
@@ -144,7 +144,7 @@ fn replay() fails Failure {
 fn density() fails Failure {
     let noise = Noise::perlin_fbm(128.0, { octaves: 4 });
     let field = try noise.prepare3({});
-    let fast = try noise.prepare3({ profile: .fast });
+    let scalar = try noise.prepare3({ backend: .scalar });
     let grid = g::Grid3 {
         x: { origin: -8, count: 16 },
         y: { origin: 67, count: 16 },
@@ -154,8 +154,7 @@ fn density() fails Failure {
     whole.resize(16 * 16 * 512, 0.0);
     try field.fill_grid(whole.as_mut_slice(), grid, -1729);
     var slab: f32[16 * 16 * 17] = [0.0; 16 * 16 * 17];
-    var preview: f32[16 * 16 * 17] = [0.0; 16 * 16 * 17];
-    var changed: usize = 0;
+    var reference: f32[16 * 16 * 17] = [0.0; 16 * 16 * 17];
     var boundary: usize = 0;
     var classified: usize = 0;
     let threshold: f32 = 0.0;
@@ -168,35 +167,35 @@ fn density() fails Failure {
         }
         let count = patch.z.count * 256;
         try field.fill_grid(slab[0..count], patch, -1729);
-        try fast.fill_grid(preview[0..count], patch, -1729);
+        try scalar.fill_grid(reference[0..count], patch, -1729);
         for (i in 0..count) {
             let start = ((31 - t) * 4096) as usize; // Checked nonnegative slab offset.
-            if (whole[start + i].to_bits() != slab[i].to_bits()) {
+            if (
+                whole[start + i].to_bits() != slab[i].to_bits() ||
+                    reference[i].to_bits() != slab[i].to_bits()
+            ) {
                 return err(.mismatch);
             }
             if (i < 4096) {
                 if (slab[i] >= threshold) {
                     classified += 1;
                 }
-                if ((slab[i] >= threshold) != (preview[i] >= threshold)) {
-                    changed += 1;
-                }
-                if ((preview[i] - threshold).abs() <= 0.00004) {
-                    let exact = try field.sample_index(
+                if ((slab[i] - threshold).abs() <= 0.00004) {
+                    let single = try field.sample_index(
                         patch,
                         i % 16,
                         (i / 16) % 16,
                         i / 256,
                         -1729
                     );
-                    assert(exact.to_bits() == slab[i].to_bits());
+                    assert(single.to_bits() == slab[i].to_bits());
                     boundary += 1;
                 }
             }
         }
     }
     try io::println(
-        $"density 131072 samples, at or above zero {classified}, sign changes {changed}, boundary rechecks {boundary}"
+        $"density 131072 samples, at or above zero {classified}, scalar slabs match, single samples checked {boundary}"
     );
     return ok();
 }
@@ -213,12 +212,11 @@ fn fused() fails Failure {
     let c = Noise::perlin(128.0);
     let bc = b.mul(&c);
     let terrain = a.add(&bc);
-    let fast = g::Options { profile: .fast };
-    let first = try a.prepare2(fast);
-    let second = try b.prepare2(fast);
-    let third = try c.prepare2(fast);
-    let scalar = try terrain.prepare2({ profile: .fast, backend: .scalar });
-    let plan = try terrain.prepare2(fast);
+    let first = try a.prepare2({});
+    let second = try b.prepare2({});
+    let third = try c.prepare2({});
+    let scalar = try terrain.prepare2({ backend: .scalar });
+    let plan = try terrain.prepare2({});
     assert(plan.describe().kind == .fused);
     let grid = g::Grid2 {
         x: { origin: -322, count: 512, offset: 0.75 },

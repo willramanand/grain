@@ -13,7 +13,7 @@ import domain;
 import evaluate;
 import recipe;
 import std::collection::ArrayList;
-pub import domain::{Axis, Backend, Options, Profile, Grid2, Grid3, Grid4, Range, Error};
+pub import domain::{Axis, Backend, Options, Grid2, Grid3, Grid4, Range, Error};
 pub import recipe::Fractal;
 
 /// An owned field expression. Preparing it snapshots all inputs, so the recipe can be reused.
@@ -209,18 +209,14 @@ pub fn Noise.transform(transform: Transform): Noise {
     };
 }
 
-/// Decoded graph with a fixed numerical profile and dimension. Store the seed separately.
+/// Decoded graph with a fixed dimension. Store the seed separately.
 pub struct Recipe {
     noise: Noise;
     axis_count: usize;
-    arithmetic: Profile;
 }
 
 /// Number of input axes required by the saved recipe.
 pub fn Recipe.dimensions(): usize => self.axis_count;
-
-/// Arithmetic profile stored in the recipe.
-pub fn Recipe.profile(): Profile => self.arithmetic;
 
 /// Validate a little-endian Grain descriptor and reject unknown revisions or malformed graphs.
 /// @fails invalid_encoding,unsupported_revision The record is malformed, names a retired operation or requires an unknown revision.
@@ -229,11 +225,7 @@ pub fn Recipe.profile(): Profile => self.arithmetic;
 pub fn Recipe::decode(data: Slice<u8>): Recipe fails Error {
     let saved = try codec::decode(data);
     return ok(
-        Recipe {
-            axis_count: saved.dimensions,
-            arithmetic: saved.profile,
-            noise: Noise { graph: move saved.graph }
-        }
+        Recipe { axis_count: saved.dimensions, noise: Noise { graph: move saved.graph } }
     );
 }
 
@@ -241,17 +233,17 @@ pub fn Recipe::decode(data: Slice<u8>): Recipe fails Error {
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
 pub fn Recipe.encode(): ArrayList<u8> fails Error {
-    return codec::encode(&self.noise.graph, self.axis_count, self.arithmetic);
+    return codec::encode(&self.noise.graph, self.axis_count);
 }
 
-/// Save a 2D recipe with explicit arithmetic settings and revision.
+/// Save a 2D recipe with its format revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub fn Noise.encode2(profile: Profile = .strict): ArrayList<u8> fails Error {
-    return codec::encode(&self.graph, 2, profile);
+pub fn Noise.encode2(): ArrayList<u8> fails Error {
+    return codec::encode(&self.graph, 2);
 }
 
-/// Restore a 2D plan with the saved profile on the requested backend.
+/// Restore a 2D plan on the requested backend.
 /// @fails invalid_dimension The saved axes differ from the requested field.
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
@@ -260,17 +252,17 @@ pub fn Recipe.prepare2(backend: Backend = .auto): Field2 fails Error {
     if (self.axis_count != 2) {
         return err(.invalid_dimension { expected: 2, actual: self.axis_count });
     }
-    return self.noise.prepare2({ backend: backend, profile: self.arithmetic });
+    return self.noise.prepare2({ backend: backend });
 }
 
-/// Save a 3D recipe with explicit arithmetic settings and revision.
+/// Save a 3D recipe with its format revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub fn Noise.encode3(profile: Profile = .strict): ArrayList<u8> fails Error {
-    return codec::encode(&self.graph, 3, profile);
+pub fn Noise.encode3(): ArrayList<u8> fails Error {
+    return codec::encode(&self.graph, 3);
 }
 
-/// Restore a 3D plan with the saved profile on the requested backend.
+/// Restore a 3D plan on the requested backend.
 /// @fails invalid_dimension The saved axes differ from the requested field.
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
@@ -279,7 +271,7 @@ pub fn Recipe.prepare3(backend: Backend = .auto): Field3 fails Error {
     if (self.axis_count != 3) {
         return err(.invalid_dimension { expected: 3, actual: self.axis_count });
     }
-    return self.noise.prepare3({ backend: backend, profile: self.arithmetic });
+    return self.noise.prepare3({ backend: backend });
 }
 
 /// Sample a local grid index using the exact coordinate arithmetic of bulk fills.
@@ -802,7 +794,7 @@ pub fn Noise.prepare4(options: Options): Field4 fails Error {
     return ok(Field4 { plan: move compiled });
 }
 
-/// Inspect the resolved numerical profile, backend and execution bounds.
+/// Inspect the resolved backend and execution bounds.
 pub fn Field4.describe(): Description => self.plan.info;
 
 /// Check a single input point and evaluate it with a signed 32-bit seed.
@@ -886,14 +878,14 @@ pub fn Field4.fill_positions(
     return ok(batches::positions(&self.plan, out, xs, ys, zs, ws, seed));
 }
 
-/// Save a 4D recipe with explicit arithmetic settings and revision.
+/// Save a 4D recipe with its format revision.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub fn Noise.encode4(profile: Profile = .strict): ArrayList<u8> fails Error {
-    return codec::encode(&self.graph, 4, profile);
+pub fn Noise.encode4(): ArrayList<u8> fails Error {
+    return codec::encode(&self.graph, 4);
 }
 
-/// Restore a 4D plan with the saved profile on the requested backend.
+/// Restore a 4D plan on the requested backend.
 /// @fails invalid_dimension The saved axes differ from the requested field.
 /// @fails unsupported_backend The requested implementation cannot run this plan on the current CPU.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
@@ -902,7 +894,7 @@ pub fn Recipe.prepare4(backend: Backend = .auto): Field4 fails Error {
     if (self.axis_count != 4) {
         return err(.invalid_dimension { expected: 4, actual: self.axis_count });
     }
-    return self.noise.prepare4({ backend: backend, profile: self.arithmetic });
+    return self.noise.prepare4({ backend: backend });
 }
 
 /// Evaluate one periodic 2D index on the 4D torus. Negative indices wrap.

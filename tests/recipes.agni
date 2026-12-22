@@ -126,19 +126,32 @@ fn checks(): void fails g::Error {
     let graph = a.mul(
         &b
     ).transform({ scale: 0.5, x: -1.25, z: 7.0 }).remap(-1.0, 1.0, 0.0, 2.0);
-    var data = try graph.encode3(.fast);
+    var data = try graph.encode3();
     let saved = try g::Recipe::decode(data.as_slice());
-    assert(saved.dimensions() == 3 && saved.profile() == .fast);
+    assert(saved.dimensions() == 3);
     let encoded = try saved.encode();
     assert(data.len() == encoded.len());
     for (i in 0..encoded.len()) {
         assert(data[i] == encoded[i]);
     }
     let field = try saved.prepare3(.auto);
-    let direct = try graph.prepare3({ profile: .fast });
+    let direct = try graph.prepare3({});
     let n = try field.sample(-1.75, 0.5, 1.25, 1337);
     let original = try direct.sample(-1.75, 0.5, 1.25, 1337);
     assert(n.to_bits() == original.to_bits());
+    // Records from the deleted fast profile hold one here. They still give the
+    // same samples, and are written back with zero.
+    assert(data[20] == 0);
+    data[20] = 1;
+    let old = try g::Recipe::decode(data.as_slice());
+    data[20] = 0;
+    let old_bytes = try old.encode();
+    for (i in 0..data.len()) {
+        assert(data[i] == old_bytes[i]);
+    }
+    let old_field = try old.prepare3();
+    let old_value = try old_field.sample(-1.75, 0.5, 1.25, 1337);
+    assert(old_value.to_bits() == original.to_bits());
     match saved.prepare2(.auto) {
         ok(_) => {
             assert(false);

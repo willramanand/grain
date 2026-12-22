@@ -226,7 +226,6 @@ fn backend_name(backend: g::Backend): StringView {
 struct Settings {
     points: Coordinates;
     rounds: usize;
-    profile: g::Profile;
 }
 
 fn measure<W: Work>(
@@ -332,7 +331,7 @@ fn family(settings: &Settings, id: StringView, noise: &Noise) fails io::IoError 
         if (!backend.is_available()) {
             continue;
         }
-        let options = g::Options { backend: *backend, profile: settings.profile };
+        let options = g::Options { backend: *backend };
 
         let f2 = match noise.prepare2(options) {
             ok(field) => move field,
@@ -520,7 +519,7 @@ fn run(s: &Settings) fails io::IoError {
 
 fn main(): i32 {
     let args = env::args();
-    if (args.len() != 3) {
+    if (args.len() != 2) {
         return 2;
     }
     let word = args[1].to_string_lossy();
@@ -528,14 +527,10 @@ fn main(): i32 {
         ok(n) => n,
         err(_) => process::exit(2),
     };
-    let name = args[2].to_string_lossy();
-    if (
-        rounds == 0 || rounds > 100 || (name.view() != "strict" && name.view() != "fast")
-    ) {
+    if (rounds == 0 || rounds > 100) {
         return 2;
     }
-    let profile: g::Profile = if (name.view() == "strict") { .strict } else { .fast };
-    let settings = Settings { points: coordinates(), rounds: rounds, profile: profile };
+    let settings = Settings { points: coordinates(), rounds: rounds };
     match run(&settings) {
         ok() => {
             return 0;

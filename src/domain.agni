@@ -32,16 +32,8 @@ pub fn Backend.is_available(): bool {
     return true;
 }
 
-/// Strict fixes operation order. Fast currently executes the same arithmetic.
-pub enum Profile: Copy, ops::Eq {
-    strict,
-    fast
-}
-
-/// Preparation policy. Defaults to strict arithmetic with automatic backend selection.
+/// Preparation policy. The backend changes speed, never the samples.
 pub struct Options: Copy {
-    /// Requested numerical profile.
-    pub profile: Profile = .strict;
     /// Requested bulk backend. Unsupported forced choices fail preparation.
     pub backend: Backend = .auto;
 }

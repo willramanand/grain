@@ -1,4 +1,4 @@
-"""Build the offline family explorer from the recorded JSON measurements."""
+"""Build the family explorer for recordings made while Grain had strict and fast profiles."""
 import argparse
 import json
 from pathlib import Path

@@ -36,7 +36,6 @@ typedef struct GrainSlice GrainSlice;
 struct GrainInfo {
     uint32_t revision;
     uint32_t dimensions;
-    uint32_t profile;
     uint32_t backend;
     size_t lanes;
     size_t evaluations;
@@ -49,8 +48,7 @@ GRAIN_STATIC_ASSERT(sizeof(GrainInfo) == 56, "GrainInfo size");
 GRAIN_STATIC_ASSERT(GRAIN_ALIGNOF(GrainInfo) == 8, "GrainInfo alignment");
 GRAIN_STATIC_ASSERT(offsetof(GrainInfo, revision) == 0, "GrainInfo.revision offset");
 GRAIN_STATIC_ASSERT(offsetof(GrainInfo, dimensions) == 4, "GrainInfo.dimensions offset");
-GRAIN_STATIC_ASSERT(offsetof(GrainInfo, profile) == 8, "GrainInfo.profile offset");
-GRAIN_STATIC_ASSERT(offsetof(GrainInfo, backend) == 12, "GrainInfo.backend offset");
+GRAIN_STATIC_ASSERT(offsetof(GrainInfo, backend) == 8, "GrainInfo.backend offset");
 GRAIN_STATIC_ASSERT(offsetof(GrainInfo, lanes) == 16, "GrainInfo.lanes offset");
 GRAIN_STATIC_ASSERT(offsetof(GrainInfo, evaluations) == 24, "GrainInfo.evaluations offset");
 GRAIN_STATIC_ASSERT(offsetof(GrainInfo, live_slots) == 32, "GrainInfo.live_slots offset");
@@ -113,14 +111,14 @@ GRAIN_API int32_t grain_positions(const GrainField *field, const GrainSlice *axe
 // SAFETY: Use a live field. The output and optional span must be writable and disjoint.
 GRAIN_API int32_t grain_tileable(const GrainField *field, size_t width, size_t height, float step_x, float step_y, int32_t seed, float *out, size_t length, GrainRange *span);
 
-// ABI check: the library generated with this header defines GRAIN_AGNI_ABI_8147717e8e7686b0.
-// "undefined symbol GRAIN_AGNI_ABI_8147717e8e7686b0" = this header and the library come from different builds;
+// ABI check: the library generated with this header defines GRAIN_AGNI_ABI_31a87da5d9149752.
+// "undefined symbol GRAIN_AGNI_ABI_31a87da5d9149752" = this header and the library come from different builds;
 // regenerate the header with the library (agni --emit-header).
-GRAIN_API extern const unsigned char GRAIN_AGNI_ABI_8147717e8e7686b0;
+GRAIN_API extern const unsigned char GRAIN_AGNI_ABI_31a87da5d9149752;
 #if defined(_MSC_VER)
-#pragma comment(linker, "/include:__imp_GRAIN_AGNI_ABI_8147717e8e7686b0")
+#pragma comment(linker, "/include:__imp_GRAIN_AGNI_ABI_31a87da5d9149752")
 #else
-static const unsigned char* const GRAIN_agni_abi_ref __attribute__((used)) = &GRAIN_AGNI_ABI_8147717e8e7686b0;
+static const unsigned char* const GRAIN_agni_abi_ref __attribute__((used)) = &GRAIN_AGNI_ABI_31a87da5d9149752;
 #endif
 
 #if defined(__cplusplus)

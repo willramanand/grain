@@ -14,9 +14,10 @@ def key(row):
 def load(folder, name, original=None):
     data = json.loads((folder / name).read_text(encoding="utf8"))
     if original is not None:
+        # Recordings made before Grain dropped its profiles also hold "profile".
         for field in ("agni_sha256", "fastnoise2", "fastsimd", "isa", "seeds", "profile",
                       "machine", "grain_preflight_by_pass"):
-            if original[field] != data[field]:
+            if original.get(field) != data.get(field):
                 raise ValueError(f"{name} changed {field}")
         for path, digest in original["input_sha256"].items():
             if not path.startswith("src/") and data["input_sha256"].get(path) != digest:

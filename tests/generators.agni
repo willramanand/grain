@@ -187,7 +187,7 @@ fn checks() fails g::Error {
     try fixtures();
     try boundaries();
     try backends({ backend: .portable4 });
-    try backends({ backend: .auto, profile: .fast });
+    try backends({ backend: .auto });
     if (g::Backend::avx512.is_available()) {
         try backends({ backend: .avx512 });
     }

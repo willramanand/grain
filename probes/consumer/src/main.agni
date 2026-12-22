@@ -230,24 +230,24 @@ fn run() fails g::Error {
     let vector = Noise::vector(8.0, .simplex_matrix);
     let surface = shape.warp(&vector, 0.5).add(&Noise::cellular_distance(14.0, {}));
     phase(3);
-    let fast = g::Options { profile: .fast };
-    let p2 = try perlin.prepare2(fast);
-    let p3 = try perlin.prepare3(fast);
-    let s2 = try simplex.prepare2(fast);
-    let s3 = try simplex.prepare3(fast);
-    let f2 = try broad.prepare2(fast);
-    let f3 = try density.prepare3(fast);
-    let r3 = try ridges.prepare3(fast);
-    let b2 = try terrain.prepare2(fast);
+    let auto = g::Options {};
+    let p2 = try perlin.prepare2(auto);
+    let p3 = try perlin.prepare3(auto);
+    let s2 = try simplex.prepare2(auto);
+    let s3 = try simplex.prepare3(auto);
+    let f2 = try broad.prepare2(auto);
+    let f3 = try density.prepare3(auto);
+    let r3 = try ridges.prepare3(auto);
+    let b2 = try terrain.prepare2(auto);
     let graph = try general.prepare2({});
     let graph3 = try general.prepare3({});
     let portable = try general.prepare2({ backend: .portable4 });
     let large = try wide.prepare3({});
     let scalar = try general.prepare2({ backend: .scalar });
-    let raw_f2 = try raw_broad.prepare2(fast);
-    let raw_f3 = try raw_density.prepare3(fast);
-    let raw_r3 = try raw_ridges.prepare3(fast);
-    let raw_b2 = try raw_terrain.prepare2(fast);
+    let raw_f2 = try raw_broad.prepare2(auto);
+    let raw_f3 = try raw_density.prepare3(auto);
+    let raw_r3 = try raw_ridges.prepare3(auto);
+    let raw_b2 = try raw_terrain.prepare2(auto);
     let field = try surface.prepare4({});
     let grid4 = g::Grid4 {
         x: { count: 9 },

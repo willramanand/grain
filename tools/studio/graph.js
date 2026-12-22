@@ -120,7 +120,7 @@ export const presets = {
 
 export function preset(name) {
   const nodes = presets[name].map(([tag, edges, values], i) => makeNode(i+1, tag, edges, values));
-  return {nodes, output: nodes.length, dim: 2, profile: 0};
+  return {nodes, output: nodes.length, dim: 2};
 }
 
 // Topological order validates all links including disconnected working nodes.
@@ -166,7 +166,7 @@ export function encode(graph) {
   const revision = graph.dim === 4 || nodes.some(n => n.words[0] > 12) ? 2 : 1;
   const stride = revision === 1 ? 44 : 56;
   const bytes = new DataView(new ArrayBuffer(32 + stride*nodes.length));
-  [0x4e415247, revision, revision, revision, graph.dim, graph.profile, nodes.length, nodes.length]
+  [0x4e415247, revision, revision, revision, graph.dim, 0, nodes.length, nodes.length]
     .forEach((word, i) => bytes.setUint32(i*4, word, true));
   const ids = new Map([[0, 0]]);
   nodes.forEach((n, j) => {
@@ -191,7 +191,7 @@ export function encode(graph) {
 export function decode(buffer) {
   const bytes = new DataView(buffer);
   const rev = bytes.getUint32(4, true), stride = rev === 1 ? 44 : 56;
-  const dim = bytes.getUint32(16, true), profile = bytes.getUint32(20, true);
+  const dim = bytes.getUint32(16, true);
   const output = bytes.getUint32(24, true);
   if (output < 1 || output > 256 || buffer.byteLength !== 32 + stride*output) throw Error('Invalid recipe size');
   const nodes = [];
@@ -204,5 +204,5 @@ export function decode(buffer) {
     if (!spec(n)) throw Error('Unknown operation');
     nodes.push(n);
   }
-  return {nodes, output, dim, profile};
+  return {nodes, output, dim};
 }

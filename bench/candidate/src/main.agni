@@ -330,7 +330,7 @@ fn main(): i32 {
         return 2;
     }
     let id = args[1].to_string_lossy();
-    var options = g::Options { profile: .fast };
+    var options = g::Options {};
     var quality = false;
     var mode = Sampling {};
     var i: usize = 2;
@@ -339,8 +339,6 @@ fn main(): i32 {
         i += 1;
         if (arg.view() == "quality") {
             quality = true;
-        } else if (arg.view() == "strict") {
-            options.profile = .strict;
         } else if (arg.view() == "scalar") {
             options.backend = .scalar;
         } else if (arg.view() == "portable4") {
@@ -369,7 +367,7 @@ fn main(): i32 {
             } else {
                 mode.width = size;
             }
-        } else if (arg.view() != "fast" && arg.view() != "auto") {
+        } else if (arg.view() != "auto") {
             return 2;
         }
     }

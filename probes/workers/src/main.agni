@@ -82,7 +82,7 @@ fn measure(field: &g::Field2, workers: usize, expected: Slice<f32>) fails io::Io
 
 fn run() fails io::IoError {
     let source = Noise::perlin_fbm(256.0, { octaves: 6, normalized: false });
-    let field = match source.prepare2({ profile: .fast }) {
+    let field = match source.prepare2({}) {
         ok(plan) => move plan,
         err(e) => process::exit(e.exit_code()),
     };

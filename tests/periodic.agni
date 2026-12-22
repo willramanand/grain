@@ -7,7 +7,7 @@ fn verify(backend: g::Backend) fails g::Error {
     let graph = Noise::value(2.0).add(
         &Noise::gradient({ x: 0.5, y: 0.25, z: -1.0, w: 0.75 })
     );
-    let data = try graph.encode4(.strict);
+    let data = try graph.encode4();
     let saved = try g::Recipe::decode(data.as_slice());
     let field = try saved.prepare4(backend);
     let tile = g::Tile2 { width: 67, height: 5, step_x: 0.25, step_y: 1.5 };

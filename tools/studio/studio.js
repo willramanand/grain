@@ -333,7 +333,6 @@ function updateView() {
 
 function refresh() {
   $('dim').value = graph.dim;
-  $('profile').value = graph.profile;
   updateView();
   $('undo').disabled = !undo.length;
   $('redo').disabled = !redo.length;
@@ -408,9 +407,9 @@ function bind() {
     refresh();
   };
   $('result').onclick = () => { remember(); graph.output = selected; refresh(); };
-  for (const id of ['dim','profile']) $(id).onchange = () => {
+  $('dim').onchange = () => {
     remember();
-    graph[id] = +$(id).value;
+    graph.dim = +$('dim').value;
     refresh();
   };
   $('next').onclick = () => {

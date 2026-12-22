@@ -13,8 +13,8 @@ from timing import CASES, STRETCH, HERE, WORK, Runner, affinity, digest, save
 def measure(case, shape, before, after, cpu):
     size = math.prod(shape)
     with TemporaryDirectory(dir=WORK) as a, TemporaryDirectory(dir=WORK) as b, \
-            Runner(a, before, case, ["fast", "auto"]) as old, \
-            Runner(b, after, case, ["fast", "auto"]) as new:
+            Runner(a, before, case, ["auto"]) as old, \
+            Runner(b, after, case, ["auto"]) as new:
         prev, curr = old.preflight(size, cpu), new.preflight(size, cpu)
         if curr["validation"] != prev["validation"] or curr["backend"] != prev["backend"]:
             raise ValueError(f"{case} results differ")

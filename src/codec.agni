@@ -1,6 +1,6 @@
 module codec;
 
-import domain::{Profile, Error};
+import domain::Error;
 import plan;
 import recipe::{Graph, Node, Op};
 import recipe;
@@ -112,12 +112,8 @@ fn tag(op: Op): u32 {
 /// Write explicit little-endian recipe words after validation.
 /// @fails invalid_parameter,invalid_graph,resource_limit A node, reference or bound failed validation. No plan or bytes are returned.
 /// @fails unsupported_backend,invalid_axis,domain_out_of_range,invalid_encoding,unsupported_revision,invalid_dimension,size_overflow,coordinate_length,output_length,invalid_range,invalid_sample Reserved for other operations.
-pub(pkg) fn encode(
-    g: &Graph,
-    dimensions: usize,
-    profile: Profile
-): ArrayList<u8> fails Error {
-    try plan::prepare(g, dimensions, { profile: profile, backend: .scalar });
+pub(pkg) fn encode(g: &Graph, dimensions: usize): ArrayList<u8> fails Error {
+    try plan::prepare(g, dimensions, { backend: .scalar });
     let count = g.nodes.len();
     let expanded = dimensions == 4 || recipe::extended(g.nodes.as_slice());
     let width = if (expanded) { EXTENDED } else { RECORD };
@@ -128,13 +124,8 @@ pub(pkg) fn encode(
     put(&mut out, revision);
     put(&mut out, revision);
     put(&mut out, index(dimensions));
-    put(
-        &mut out,
-        match profile {
-            .strict => 0,
-            .fast => 1,
-        }
-    );
+    // Reserved. It once chose between two profiles with the same arithmetic.
+    put(&mut out, 0);
     put(&mut out, index(count));
     put(&mut out, index(count));
     for (node in g.nodes.as_slice()) {
@@ -168,8 +159,6 @@ pub(pkg) struct Saved {
     pub(pkg) graph: Graph;
     /// Saved dimensionality.
     pub(pkg) dimensions: usize;
-    /// Saved arithmetic policy.
-    pub(pkg) profile: Profile;
 }
 
 fn canonical(n: Node): bool {
@@ -208,13 +197,12 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
         }
     }
     let dimensions = read(data, 16) as usize;
-    let mode = read(data, 20);
-    if ((dimensions != 2 && dimensions != 3 && !(expanded && dimensions == 4)) || mode > 1) {
+    // Zero, or one from the deleted fast profile. Both name the same samples.
+    let reserved = read(data, 20);
+    if (
+        (dimensions != 2 && dimensions != 3 && !(expanded && dimensions == 4)) || reserved > 1
+    ) {
         return err(.invalid_encoding { offset: 16 });
-    }
-    var profile = Profile::strict;
-    if (mode == 1) {
-        profile = .fast;
     }
     let count = read(data, 24) as usize;
     if (
@@ -267,6 +255,6 @@ pub(pkg) fn decode(data: Slice<u8>): Saved fails Error {
         return err(.invalid_encoding { offset: 4 });
     }
     let graph = Graph { nodes: move nodes };
-    try plan::prepare(&graph, dimensions, { profile: profile, backend: .scalar });
-    return ok(Saved { graph: move graph, dimensions: dimensions, profile: profile });
+    try plan::prepare(&graph, dimensions, { backend: .scalar });
+    return ok(Saved { graph: move graph, dimensions: dimensions });
 }

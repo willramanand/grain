@@ -193,7 +193,7 @@ def run_case(case, args, reference, candidate):
     spec = STRETCH if case == "B2" else CASES[case]
     size = math.prod(spec["shape"])
     extra = [args.isa] if args.isa != "auto" else []
-    options = [args.profile, args.backend]
+    options = [args.backend]
     print(case, "preflight", flush=True)
     with tempfile.TemporaryDirectory(dir=WORK, prefix="ref-g-") as g, \
             tempfile.TemporaryDirectory(dir=WORK, prefix="ref-f-") as f:
@@ -246,7 +246,7 @@ def manifest(args, candidate, reference):
                             stdlib="matching release archive",
                             target="x86_64-pc-windows-msvc", flags="--release", backend=args.backend,
                             build_command="agni fetch && agni build --release (bench/candidate)",
-                            run_command=f"candidate.exe CASE {args.profile} {args.backend}",
+                            run_command=f"candidate.exe CASE {args.backend}",
                             sha256=digest(candidate))
     else:
         doc["grain"] = {"role": "C bulk entry on same C++ node, no Grain"}

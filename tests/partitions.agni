@@ -71,14 +71,11 @@ fn checks() fails g::Error {
         if (*b == .avx2 && !g::Backend::avx2.is_available()) {
             continue;
         }
-        let profiles: g::Profile[2] = [.strict, .fast];
-        for (p in profiles) {
-            let options = g::Options { profile: *p, backend: *b };
-            try exercise(&perlin, options);
-            try exercise(&simplex, options);
-            try exercise(&fbm, options);
-            try exercise(&ridge, options);
-        }
+        let options = g::Options { backend: *b };
+        try exercise(&perlin, options);
+        try exercise(&simplex, options);
+        try exercise(&fbm, options);
+        try exercise(&ridge, options);
     }
     let mixed = perlin.add(&simplex).mul(&fbm);
     try exercise(&mixed, {});

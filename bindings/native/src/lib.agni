@@ -25,7 +25,6 @@ c struct GrainRange {
 c struct GrainInfo {
     revision: u32;
     dimensions: u32;
-    profile: u32;
     backend: u32;
     lanes: usize;
     evaluations: usize;
@@ -82,7 +81,7 @@ fn backend_id(backend: g::Backend): u32 {
 }
 
 /// Return the C interface revision, independent of the recipe revision.
-export C fn grain_abi_version(): u32 => 1;
+export C fn grain_abi_version(): u32 => 2;
 
 // SAFETY: A non-null status points to a writable int32_t for this call.
 unsafe fn report(status: i32*?, code: i32) {
@@ -171,12 +170,10 @@ export C unsafe fn grain_describe(field: (const GrainField*)?, info: GrainInfo*?
             /// SAFETY(raw-rw): The caller provides a live handle and a separate writable record.
             unsafe {
                 let p = (*ptr).description();
-                let profile: u32 = if (p.profile == .strict) { 0 } else { 1 };
                 dest.write(
                     GrainInfo {
                         revision: p.revision as u32, // Checked revision is 1 or 2.
                         dimensions: p.dimensions as u32, // Checked prepared dimensions are 2 through 4.
-                        profile: profile,
                         backend: backend_id(p.backend),
                         lanes: p.lanes,
                         evaluations: p.evaluations,

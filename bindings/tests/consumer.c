@@ -22,7 +22,7 @@ _Static_assert(offsetof(GrainInfo, input_limit) == 16 + 4 * sizeof(size_t), "pla
 
 int main(int argc, char **argv) {
     CHECK(argc == 2);
-    CHECK(grain_abi_version() == 1);
+    CHECK(grain_abi_version() == 2);
     FILE *recipe = NULL;
 #ifdef _MSC_VER
     CHECK(fopen_s(&recipe, argv[1], "rb") == 0);
@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
     memset(bytes, 0, sizeof(bytes)); /* The caller can release recipe storage. */
     GrainInfo info = {0};
     CHECK(grain_describe(field, &info) == 0);
-    CHECK(info.dimensions == 4 && info.revision == 2 && info.profile == 0);
+    CHECK(info.dimensions == 4 && info.revision == 2);
     CHECK(info.lanes == 1 && info.backend == 1 && info.evaluations == 1);
 
     const GrainAxis grid[] = {

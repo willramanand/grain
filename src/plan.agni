@@ -1,6 +1,6 @@
 module plan;
 
-import domain::{Backend, Options, Profile, Error};
+import domain::{Backend, Options, Error};
 import kernel::Octaves;
 import limits;
 import program;
@@ -32,8 +32,6 @@ pub struct Description: Copy {
     pub revision: usize = 1;
     /// Number of spatial axes.
     pub dimensions: usize;
-    /// Selected arithmetic contract.
-    pub profile: Profile;
     /// Resolved bulk implementation, including any automatic selection.
     pub backend: Backend;
     /// SIMD width. Scalar schedules process groups of up to four independent points.
@@ -252,7 +250,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         var info = Description {
             revision: 2,
             dimensions: dimensions,
-            profile: options.profile,
             backend: backend,
             lanes: lanes,
             kind: .expanded,
@@ -353,7 +350,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         instructions.bound = bounds[nodes.len()];
         let info = Description {
             dimensions: dimensions,
-            profile: options.profile,
             backend: backend,
             lanes: 16,
             kind: .expanded,
@@ -385,7 +381,6 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
     }
     let info = Description {
         dimensions: dimensions,
-        profile: options.profile,
         backend: backend,
         lanes: lanes,
         kind: kind,

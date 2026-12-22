@@ -103,7 +103,7 @@ def build(folder, compiler):
 
 
 def measurements(exe, backend, rounds, grain, cpu, timing, preflight):
-    command = [exe, str(rounds), "fast" if grain else backend]
+    command = [exe, str(rounds)] + ([] if grain else [backend])
     with subprocess.Popen(command, cwd=HERE, text=True, stdout=subprocess.PIPE) as runner:
         if cpu is not None:
             try:
@@ -225,7 +225,6 @@ def main():
         "fastnoise2": PIN,
         "fastsimd": SIMD_PIN,
         "isa": args.isa,
-        "profile": "fast",
         "rounds_per_pass": args.rounds,
         "seeds": [0, 1337, -1729],
         "excluded": EXCLUDED,

@@ -42,9 +42,9 @@ test('native admission and rendering of presets and operation records', () => {
         nodes.push(makeNode(3,66,[2,1]));
       }
       for (const dim of [2,3,4]) {
-        if (dim === 2 && [48,61].includes(def.tag)) continue;
+        if (dim === 2 && [44,48,61].includes(def.tag)) continue;
         if (dim === 4 && def.tag === 47) continue;
-        sample(folder, {nodes, output:nodes.length, dim, profile:0}, def.name+' '+dim+'D');
+        sample(folder, {nodes, output:nodes.length, dim}, def.name+' '+dim+'D');
       }
     }
     for (const [selector] of bases) {
@@ -54,13 +54,13 @@ test('native admission and rendering of presets and operation records', () => {
         makeNode(3, 5),
         makeNode(4, 59, [1,2,3,3], {Octaves:2}),
       ];
-      sample(folder,{nodes,output:4,dim:4,profile:1}, 'Vector mode '+selector);
+      sample(folder,{nodes,output:4,dim:4}, 'Vector mode '+selector);
     }
     for (const metric of [0,1,2,3,4,5]) {
       const flags = metric + 8*metric + 64*2 + 256*3;
       const nodes = [makeNode(1,5), makeNode(2,5,[],{Value:2.5}),
         makeNode(3,52,[1,1,2],{Rank:flags})];
-      sample(folder,{nodes,output:3,dim:3,profile:0}, 'Ranked metric '+metric);
+      sample(folder,{nodes,output:3,dim:3}, 'Ranked metric '+metric);
     }
   } finally {
     rmSync(folder, {recursive: true, force: true});

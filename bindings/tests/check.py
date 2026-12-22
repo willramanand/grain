@@ -41,7 +41,7 @@ class Span(c.Structure):
 class Info(c.Structure):
     _fields_ = [
         ("revision", c.c_uint32), ("dimensions", c.c_uint32),
-        ("profile", c.c_uint32), ("backend", c.c_uint32),
+        ("backend", c.c_uint32),
         ("lanes", c.c_size_t), ("evaluations", c.c_size_t),
         ("live_slots", c.c_size_t), ("scratch_bytes", c.c_size_t),
         ("input_limit", c.c_float), ("output_bound", c.c_float),
@@ -105,7 +105,7 @@ class NativeTests(unittest.TestCase):
         return field
 
     def test_header_and_linker(self):
-        self.assertEqual(self.lib.grain_abi_version(), 1)
+        self.assertEqual(self.lib.grain_abi_version(), 2)
         generated = BUILD / "grain.h"
         header = generated
         if WINDOWS:
@@ -138,7 +138,6 @@ class NativeTests(unittest.TestCase):
                     field = self.prepare(data, backend)
                     info = Info()
                     self.assertEqual(self.lib.grain_describe(field, c.byref(info)), 0)
-                    self.assertEqual(info.profile, data[20])
                     self.assertEqual(BACKENDS[info.backend], plan["backend"])
                     for key in ("revision", "dimensions", "lanes", "evaluations", "live_slots",
                                 "scratch_bytes", "input_limit", "output_bound"):

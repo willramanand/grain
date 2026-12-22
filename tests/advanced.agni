@@ -104,7 +104,7 @@ fn validation() fails g::Error {
 }
 
 fn packets(graph: &Noise, backend: g::Backend) fails g::Error {
-    let data = try graph.encode4(.strict);
+    let data = try graph.encode4();
     let recipe = try g::Recipe::decode(data.as_slice());
     let scalar = try graph.prepare4({ backend: .scalar });
     let field = try recipe.prepare4(backend);

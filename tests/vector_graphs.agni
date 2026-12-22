@@ -44,7 +44,6 @@ fn check_plan(info: g::Description, options: g::Options, large: bool) {
         backend = if (g::Backend::avx2.is_available()) { .avx2 } else { .portable4 };
     }
     assert(info.kind == .schedule && info.backend == backend);
-    assert(info.profile == options.profile);
     let lanes: usize = match backend {
         .avx2 => 8,
         .portable4 => 4,
@@ -399,7 +398,6 @@ fn checks(): void fails g::Error {
     try exercise({ backend: .scalar });
     try exercise({ backend: .portable4 });
     try exercise({ backend: .auto });
-    try exercise({ backend: .auto, profile: .fast });
     if (g::Backend::avx2.is_available()) {
         try exercise({ backend: .avx2 });
     } else {

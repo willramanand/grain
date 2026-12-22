@@ -66,7 +66,7 @@ test('all presets round trip with typed sockets in 2D, 3D and 4D', () => {
 test('retired operation is neither offered nor decoded', () => {
   assert(catalog.every(def => def.tag !== 2));
   assert.deepEqual(catalog.filter(def => def.name === 'Simplex').map(def => def.tag), [17]);
-  const data = encode({nodes: [makeNode(1, 1)], output: 1, dim: 2, profile: 0});
+  const data = encode({nodes: [makeNode(1, 1)], output: 1, dim: 2});
   new DataView(data).setUint32(32, 2, true);
   assert.throws(() => decode(data), /Unknown operation/);
 });
@@ -88,7 +88,7 @@ test('graph constraints, cycle detection and pruning', () => {
 test('all records preserve signed offsets, links and parameters', () => {
   for (const def of catalog) {
     if (def.tag === 12) continue;
-    const graph = {dim: 4, output: 2, profile: 1, nodes: [
+    const graph = {dim: 4, output: 2, nodes: [
       makeNode(1, 5), makeNode(2, def.tag, def.inputs.map(label => label === 'Domain' ? 0 : 1))
     ]};
     if (def.tag === 66) {

@@ -102,17 +102,17 @@ def main():
                    quality={}, timing_corpus={})
     for case in args.cases:
         shape = tuple(reversed(CASES[case]["shape"])) if case != "B2" else (512, 512)
-        oracle = corpus(candidate, case, shape, "strict", "scalar", timed=True)
+        oracle = corpus(candidate, case, shape, "scalar", timed=True)
         measurements = results["timing_corpus"][case] = {}
-        for profile, backend in [("fast", "auto"), ("strict", "portable4"), ("strict", "avx2")]:
-            actual = corpus(candidate, case, shape, profile, backend, timed=True)
-            measurements[profile + "-" + backend] = accuracy(oracle, actual, case)
+        for backend in ("auto", "portable4", "avx2"):
+            actual = corpus(candidate, case, shape, backend, timed=True)
+            measurements[backend] = accuracy(oracle, actual, case)
         sse = corpus(strict, case, shape, "sse2", timed=True)
         avx = corpus(strict, case, shape, "avx2", timed=True)
         measurements["fn2-strict-sse2-vs-avx2"] = accuracy(sse, avx, case)
         if case not in ("C3", "T2", "H2"):
             dims = (256, 256) if len(shape) == 2 else (64, 64, 64)
-            grain = corpus(candidate, case, dims, "fast", "auto")
+            grain = corpus(candidate, case, dims, "auto")
             ref = corpus(fast, case, dims)
             report = results["quality"][case] = compare(grain, ref)
             print(case, "mean shift", round(report["mean_shift_sigma"], 4),

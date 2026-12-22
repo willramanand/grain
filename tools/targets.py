@@ -140,7 +140,7 @@ def portable16(directory):
     packets = [r for r in rows if r["backend"] == "avx512"]
     if not packets or "tests/generators.agni ... ok" not in tests:
         raise RuntimeError("Missing 16-lane family comparisons or tail test")
-    return {"profile": "strict", "target_feature_removed": True,
+    return {"target_feature_removed": True,
             "test_programs": tests.count(" ... ok"),
             "families": len({r["family"] for r in packets}), "cases": len(packets),
             "seeds": [0, 1337, -1729]}

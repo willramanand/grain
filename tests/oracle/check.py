@@ -61,7 +61,6 @@ def golden():
 
 
 BACKENDS = ("scalar", "portable4", "avx2", "auto")
-PROFILES = ("strict", "fast")
 
 
 def grid(dimension):
@@ -77,17 +76,14 @@ def compare(run, coordinates, api, expected, observed):
     if not np.isfinite(observed).all():
         raise ValueError(f"{context} nonfinite output")
     absolute = np.abs(observed.astype(np.float64) - expected)
-    base, scale = (0.0001, 0.00005) if "B2 " in run else (0.00002, 0.00002)
-    tolerance = base + scale * np.abs(expected.astype(np.float64))
     unequal = observed.view(U) != expected.view(U)
-    bad = unequal if "strict" in run or run.startswith("G") else absolute > tolerance
-    if bad.any():
-        j = np.flatnonzero(bad)[0]
+    if unequal.any():
+        j = np.flatnonzero(unequal)[0]
         relative = absolute[j] / abs(float(expected[j])) if expected[j] else np.inf
         raise ValueError(
             f"{context} first mismatch at {coordinates[:, j].tolist()} index {j} "
             f"expected {expected[j].view(U):08x}, got {observed[j].view(U):08x}, "
-            f"abs {absolute[j]}, rel {relative}, failures {bad.sum()}"
+            f"abs {absolute[j]}, rel {relative}, failures {unequal.sum()}"
         )
     return absolute, unequal.sum()
 
@@ -101,14 +97,14 @@ def batch(case, i):
     return xyz, lattice, points, tile
 
 
-def check(executable, case, backend, profile):
+def check(executable, case, backend):
     differences = []
     bit_count = 0
-    label = f"{case} {backend} {profile}"
+    label = f"{case} {backend}"
     requests = []
     for i, (seed, size) in enumerate(zip(SEEDS, SIZES)):
         header = struct.pack("<ifBBBB", seed, size, BACKENDS.index(backend),
-                             PROFILES.index(profile), CASES.index(case), int(case[-1]))
+                             0, CASES.index(case), int(case[-1]))
         xyz = batch(case, i)[0]
         requests.append(header + xyz.astype("<f4").tobytes())
     process = subprocess.run([executable], input=b"".join(requests), stdout=subprocess.PIPE)
@@ -149,8 +145,7 @@ def main():
     if args.runner:
         for case in args.case or CASES:
             for backend in args.backend or ("scalar", "auto"):
-                for profile in PROFILES:
-                    check(args.runner.resolve(), case, backend, profile)
+                check(args.runner.resolve(), case, backend)
 
 
 if __name__ == "__main__":

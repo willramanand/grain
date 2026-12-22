@@ -73,7 +73,7 @@ class Meter:
 def measure(before, after, case, mode, cpu):
     shape = dimensions(case, mode)
     size = math.prod(shape)
-    args = ["fast", "auto"] + ([] if mode == "grid" else mode.split())
+    args = ["auto"] + ([] if mode == "grid" else mode.split())
     with TemporaryDirectory(dir=WORK) as a, TemporaryDirectory(dir=WORK) as b, \
             Runner(a, before, case, args) as old, Runner(b, after, case, args) as new:
         prev, curr = old.preflight(size, cpu), new.preflight(size, cpu)
@@ -128,7 +128,7 @@ def main():
     previous, current = build_info(baseline), build_info(ROOT)
     if previous["runner"] != current["runner"]:
         raise ValueError("both builds must use the same candidate source")
-    results = dict(scope="Grain fast auto, after first for even pairs. GF means after then before.",
+    results = dict(scope="Grain automatic backend, after first for even pairs. GF means after then before.",
                    timestamp=dt.datetime.now(dt.timezone.utc).isoformat(),
                    before=previous, after=current, host=host(),
                    compiler=digest(WORK / "pin/bin/agni.exe"), cpu_sets=topology(args.cpu),

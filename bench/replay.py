@@ -32,16 +32,15 @@ def main():
         size = math.prod(spec["shape"])
         expected = manifest["case_review"][case]["grain"]["validation"]
         checks = {}
-        for profile, backend in [("fast", "auto"), ("strict", "scalar"),
-                                 ("strict", "portable4"), ("strict", "avx2")]:
+        for backend in ("auto", "scalar", "portable4", "avx2"):
             with TemporaryDirectory(dir=WORK, prefix="ref-replay-") as out:
-                with Runner(out, candidate, case, [profile, backend]) as runner:
+                with Runner(out, candidate, case, [backend]) as runner:
                     data = runner.preflight(size)
                     runner.batch(1)
                 for seed, receipt in data["validation"].items():
                     if receipt["sha256"] != expected[str(seed)]["sha256"]:
-                        raise ValueError(f"changed output {case} {profile} {backend} {seed}")
-                checks[f"{profile}-{backend}"] = data["backend"]
+                        raise ValueError(f"changed output {case} {backend} {seed}")
+                checks[backend] = data["backend"]
         report["cases"][case] = dict(samples_per_path=size * len(expected),
                                      matching_backends=checks)
     print(sum(d["samples_per_path"] for d in report["cases"].values()),

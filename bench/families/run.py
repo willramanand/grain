@@ -116,7 +116,6 @@ def summarize(output, rounds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agni", default="agni")
-    parser.add_argument("--profile", choices=("strict", "fast"), default="strict")
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -138,7 +137,7 @@ def main():
         ):
             subprocess.run([compiler, *command], cwd=HERE, check=True)
         run = subprocess.run(
-            [exe, str(args.rounds), args.profile],
+            [exe, str(args.rounds)],
             cwd=HERE,
             stdout=subprocess.PIPE,
             text=True,
@@ -162,7 +161,6 @@ def main():
         "executable_sha256": binary_hash,
         "source_sha256": before,
         "build": "release",
-        "profile": args.profile,
         "rounds": args.rounds,
         "seeds": [0, 1337, -1729],
         "summary": summary,
