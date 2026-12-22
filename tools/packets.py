@@ -31,8 +31,8 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     let b=(a ^ (a>>15))*%0x846CA68B;
     let h=b ^ (b>>16);
     if(dim==3){
-        let x=h.lanes_lt(u32xN.splat(0xAAAAAAAA)).select(d[0],d[1]);
-        let y=h.lanes_lt(u32xN.splat(0x55555555)).select(d[1],d[2]);
+        let x=h.lanes_lt(u32xN::splat(0xAAAAAAAA)).select(d[0],d[1]);
+        let y=h.lanes_lt(u32xN::splat(0x55555555)).select(d[1],d[2]);
         let sx=memory::bitcast<f32xN>(memory::bitcast<u32xN>(x)^((h&1)<<31));
     let sy=memory::bitcast<f32xN>(memory::bitcast<u32xN>(y)^((h&2)<<30));
     *out=sx+sy;
@@ -41,7 +41,7 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
     // Move the independent gradient sign bits to the binary32 sign position.
     // The top two bits give the omitted axis. The three remaining
     // coordinates shift down for codes >= 1, >= 2 and >= 3 respectively.
-    let sign = i32xN.splat(0);
+    let sign = i32xN::splat(0);
     let x = memory::bitcast<i32xN>(h | (h << 1)).lanes_lt(sign).select(d[0],d[1]);
     let y = memory::bitcast<i32xN>(h).lanes_lt(sign).select(d[1],d[2]);
     let z = memory::bitcast<i32xN>(h & (h << 1)).lanes_lt(sign).select(d[2],d[3]);
@@ -54,27 +54,27 @@ fn dotN(code:&u32xN,d:&f32xN[4],dim:usize,out:&mut f32xN) {
 /// Four-dimensional Perlin with fixed x, y, z, w reduction order.
 @ATTR
 pub(pkg) fn perlinN(pos:&f32xN[4],seed:i32,out:&mut f32xN) {
-    var base=u32xN.splat(seed.cast_unsigned());
-    var local:f32xN[4]=[f32xN.splat(0.0);4];
+    var base=u32xN::splat(seed.cast_unsigned());
+    var local:f32xN[4]=[f32xN::splat(0.0);4];
     for(i in 0..4){
         let floor=pos[i].floor();
         local[i]=pos[i]-floor;
         let index=floor as i32xN; // Checked input limit and integer floor.
         base=base +% (memory::bitcast<u32xN>(index)*%PRIME[i]);
     }
-    var fade:f32xN[4]=[f32xN.splat(0.0);4];
+    var fade:f32xN[4]=[f32xN::splat(0.0);4];
     for(i in 0..4){
         let t=local[i];
         fade[i]=t*t*t*(t*(t*6.0-15.0)+10.0);
     }
     // Collapse each xy plane as soon as its four corners are evaluated.
-    var plane:f32xN[4]=[f32xN.splat(0.0);4];
+    var plane:f32xN[4]=[f32xN::splat(0.0);4];
     for(i in 0..4){
         var d=local;
         var key=base;
         if((i&1)!=0){d[2]-=1.0;key=key +% PRIME[2];}
         if((i&2)!=0){d[3]-=1.0;key=key +% PRIME[3];}
-        var a=f32xN.splat(0.0);
+        var a=f32xN::splat(0.0);
         var b=a;
         dotN(&key,&d,4,&mut a);
         d[0]-=1.0;
@@ -106,9 +106,9 @@ fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut 
     let inverse:f32=if(D==3){0.5}else{0.1381966011250105};
     let radius:f32=if(continuous){0.5}else{0.6};
     let gain:f32=if(D==3){76.0}else if(continuous){62.0}else{25.0};
-    let zero=f32xN.splat(0.0);
-    let one=f32xN.splat(1.0);
-    var key=u32xN.splat(seed.cast_unsigned());
+    let zero=f32xN::splat(0.0);
+    let one=f32xN::splat(1.0);
+    var key=u32xN::splat(seed.cast_unsigned());
     var sum=zero;
     for(i in 0..D){sum+=pos[i];}
     var local:f32xN[4]=[zero;4];
@@ -121,7 +121,7 @@ fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut 
         key=key +% (memory::bitcast<u32xN>(index)*%PRIME[i]);
         // Each axis starts behind every later axis. Transfer one
         // count to the later axis when the earlier coordinate wins.
-        rank[i]=f32xN.splat((D-1-i) as f32);
+        rank[i]=f32xN::splat((D-1-i) as f32);
         for(j in 0..i){
             let before=local[j].lanes_ge(local[i]);
             rank[i]+=before.select(one,zero);
@@ -144,8 +144,8 @@ fn simplex_bodyN<const D:usize>(pos:&f32xN[4],seed:i32,continuous:bool,out:&mut 
 fn prefixN<const D:usize,const K:usize>(
     base:&u32xN, local:&f32xN[4], rank:&f32xN[4], inverse:f32, radius:f32, result:&mut f32xN
 ){
-    let zero=f32xN.splat(0.0);
-    let one=f32xN.splat(1.0);
+    let zero=f32xN::splat(0.0);
+    let one=f32xN::splat(1.0);
     var key=*base;
     var d=*local;
     var total=zero;
@@ -154,14 +154,14 @@ fn prefixN<const D:usize,const K:usize>(
             d[i]-=one;
             key=key +% PRIME[i];
         }else if(K>0){
-            let take=rank[i].lanes_lt(f32xN.splat(K as f32));
+            let take=rank[i].lanes_lt(f32xN::splat(K as f32));
             d[i]-=take.select(one,zero);
-            key=key +% take.select(u32xN.splat(PRIME[i]),u32xN.splat(0));
+            key=key +% take.select(u32xN::splat(PRIME[i]),u32xN::splat(0));
         }
         total+=d[i];
     }
     let shift=total*inverse;
-    var weight=f32xN.splat(radius);
+    var weight=f32xN::splat(radius);
     for(i in 0..D){
         d[i]-=shift;
         weight-=d[i]*d[i];
@@ -185,10 +185,10 @@ def source():
             body = body.replace(prefix + 'N', prefix + str(width))
         if width == 8:
             for arg in ("pos[i]", "x"):
-                body = body.replace(f"{arg}.floor()", f"hw::_mm256_floor_ps(hw::M256.from_repr({arg})).repr()")
+                body = body.replace(f"{arg}.floor()", f"hw::_mm256_floor_ps(hw::M256::from_repr({arg})).repr()")
             for comment in ("input limit and integer floor", "skewed floor within signed 32-bit range"):
                 body = body.replace(f"let index=floor as i32x8; // Checked {comment}.",
-                                    "var index=u32x8.splat(0);cpu::lattice8(&floor,&mut index);")
+                                    "var index=u32x8::splat(0);cpu::lattice8(&floor,&mut index);")
             body = body.replace("memory::bitcast<u32x8>(index)", "index")
         result += body
     return result

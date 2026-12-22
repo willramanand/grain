@@ -9,7 +9,7 @@ fn add(x: f32x8, y: f32x8): f32x8 {
 
 @codegen::target_feature("avx2")
 fn guarded(x: Slice<f32>, y: Slice<f32>, out: SliceMut<f32>) {
-    add(f32x8.load(x, 0), f32x8.load(y, 0)).store(move out, 0);
+    add(f32x8::load(x, 0), f32x8::load(y, 0)).store(move out, 0);
 }
 
 fn main(): i32 {

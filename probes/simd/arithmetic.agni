@@ -6,17 +6,17 @@ import std::math;
 import std::memory;
 
 fn floats() {
-    let x = black_box(f32.from_bits(0x3F800001));
-    let y = black_box(f32.from_bits(0x3F7FFFFE));
+    let x = black_box(f32::from_bits(0x3F800001));
+    let y = black_box(f32::from_bits(0x3F7FFFFE));
     let separate = x * y - 1.0;
     assert(separate.to_bits() == 0);
     assert(x.mul_add(y, -1.0).to_bits() == 0xA8800000);
-    assert(black_box(f32.from_bits(1)) * 2.0 == f32.from_bits(2));
-    assert((-black_box(f32.from_bits(0))).to_bits() == 0x80000000);
-    assert(black_box(f32.from_bits(0xBE000000)).floor() == -1.0);
-    assert(!black_box(f32.from_bits(0x7F800000)).is_finite());
-    assert(!black_box(f32.from_bits(0x7FC00000)).is_finite());
-    assert(black_box(f32.from_bits(0x40000000)).sqrt().to_bits() == 0x3FB504F3);
+    assert(black_box(f32::from_bits(1)) * 2.0 == f32::from_bits(2));
+    assert((-black_box(f32::from_bits(0))).to_bits() == 0x80000000);
+    assert(black_box(f32::from_bits(0xBE000000)).floor() == -1.0);
+    assert(!black_box(f32::from_bits(0x7F800000)).is_finite());
+    assert(!black_box(f32::from_bits(0x7FC00000)).is_finite());
+    assert(black_box(f32::from_bits(0x40000000)).sqrt().to_bits() == 0x3FB504F3);
 }
 
 fn integers() {
@@ -27,20 +27,20 @@ fn integers() {
     assert((hi +% 1) == lo);
     assert((hi *% 2) == -2);
     assert((lo.cast_unsigned() >> 31) == 1);
-    let large = black_box(f32.from_bits(0x4EFFFFFF));
+    let large = black_box(f32::from_bits(0x4EFFFFFF));
     assert((large as i32) == 2147483520); // Checked, largest positive binary32 below 2^31.
-    assert(black_box(f32.from_bits(0x4F000000)).checked_to_i32() == null);
-    let lower = black_box(f32.from_bits(0xCF000000)).checked_to_i32();
+    assert(black_box(f32::from_bits(0x4F000000)).checked_to_i32() == null);
+    let lower = black_box(f32::from_bits(0xCF000000)).checked_to_i32();
     assert((lower ?? 0) == lo);
 }
 
 fn narrow(values: Slice<f32>, out: SliceMut<u32>) {
     var i: usize = 0;
     while (i + 4 <= out.len()) {
-        let a = f32x4.load(values, i).floor();
+        let a = f32x4::load(values, i).floor();
         let b = memory::bitcast<u32x4>(a as i32x4); // Small integral floors.
         let code = b *% 0x9E3779B1;
-        let transformed = a.lanes_lt(f32x4.splat(0.0)).select(code, b);
+        let transformed = a.lanes_lt(f32x4::splat(0.0)).select(code, b);
         transformed.store(out[..], i);
         i += 4;
     }
@@ -51,10 +51,10 @@ fn narrow(values: Slice<f32>, out: SliceMut<u32>) {
 fn wide(values: Slice<f32>, out: SliceMut<u32>) {
     var i: usize = 0;
     while (i + 8 <= out.len()) {
-        let a = f32x8.load(values, i).floor();
+        let a = f32x8::load(values, i).floor();
         let b = memory::bitcast<u32x8>(a as i32x8); // Small integral floors.
         let code = b *% 0x9E3779B1;
-        let transformed = a.lanes_lt(f32x8.splat(0.0)).select(code, b);
+        let transformed = a.lanes_lt(f32x8::splat(0.0)).select(code, b);
         transformed.store(out[..], i);
         i += 8;
     }
@@ -106,8 +106,8 @@ fn main(): i32 {
         }
     }
     if (arch::has_feature("avx2") && arch::has_feature("fma")) {
-        let x = black_box(f32.from_bits(0x3F800001));
-        let y = black_box(f32.from_bits(0x3F7FFFFE));
+        let x = black_box(f32::from_bits(0x3F800001));
+        let y = black_box(f32::from_bits(0x3F7FFFFE));
         assert(fused(x, y).to_bits() == 0xA8800000);
     }
     return 0;

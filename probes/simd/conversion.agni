@@ -13,15 +13,15 @@ import std::time::Instant;
 fn biased(value: &f32x8, output: &mut u32x8) {
     let bits = memory::bitcast<u32x8>(value.abs() + 8388608.0);
     let magnitude = bits -% 0x4B000000;
-    let negative = value.lanes_lt(f32x8.splat(0.0));
-    *output = negative.select(u32x8.splat(0) -% magnitude, magnitude);
+    let negative = value.lanes_lt(f32x8::splat(0.0));
+    *output = negative.select(u32x8::splat(0) -% magnitude, magnitude);
 }
 
 @codegen::target_feature("avx2")
 fn verify() {
     let lane: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var x: i32 = -8388608;
-    var actual = u32x8.splat(0);
+    var actual = u32x8::splat(0);
     while (x < 8388608) {
         let values = lane + (x as f32); // Checked exact binary32 integer.
         biased(&values, &mut actual);
@@ -29,19 +29,19 @@ fn verify() {
         assert(actual.lanes_eq(expected).all());
         x += 8;
     }
-    biased(&f32x8.splat(8388608.0), &mut actual);
-    assert(actual.lanes_eq(u32x8.splat(8388608)).all());
-    biased(&f32x8.splat(-0.0), &mut actual);
-    assert(actual.lanes_eq(u32x8.splat(0)).all());
+    biased(&f32x8::splat(8388608.0), &mut actual);
+    assert(actual.lanes_eq(u32x8::splat(8388608)).all());
+    biased(&f32x8::splat(-0.0), &mut actual);
+    assert(actual.lanes_eq(u32x8::splat(0)).all());
 }
 
 @codegen::target_feature("avx2")
 fn timed(use_bias: bool): u64 {
     let lane: f32x8 = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
     var i: i32 = -8388608;
-    var bits = u32x8.splat(0);
-    var sum = u32x8.splat(0);
-    let start = Instant.now();
+    var bits = u32x8::splat(0);
+    var sum = u32x8::splat(0);
+    let start = Instant::now();
     while (i < 8388608) {
         let values = lane + (black_box(i) as f32); // Checked exact binary32 integer.
         if (use_bias) {

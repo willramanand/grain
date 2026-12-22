@@ -40,7 +40,7 @@ const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4
 # Expose independent sites to the scheduler. The emitted blocks
 # preserve the x-fastest order and specialize their constant offsets.
 COST = """let offset: i32[4] = [x, y, z, w];
-var cost = f32xN.splat(0.0);
+var cost = f32xN::splat(0.0);
 for (i in 0..D) {
     let d = (local[i] - @STEP(offset[i] as f32)) - shift[i];
     if (M == 4) {
@@ -67,7 +67,7 @@ if (distance) {
     }
 } else {
     let digit = (x + 1) | ((y + 1) << 2) | ((z + 1) << 4) | ((w + 1) << 6);
-    let code = u32xN.splat(digit.cast_unsigned());
+    let code = u32xN::splat(digit.cast_unsigned());
     var closer = cost.lanes_lt(first);
     if (D >= 3) {
         closer = closer | (cost.lanes_eq(first) & code.lanes_lt(order));
@@ -103,7 +103,7 @@ ROW_BOUND = """// The x component of the center distance is minimized
 // at offset zero for every lane. Each jitter shifts
 // that distance by at most r in L2 and sqrt(D)*r in L1.
 let delta: i32[4] = [0, y, z, w];
-var center = f32xN.splat(0.0);
+var center = f32xN::splat(0.0);
 var square = center;
 for (i in 0..D) {
     let d = local[i] - @STEP(delta[i] as f32);
@@ -115,7 +115,7 @@ for (i in 0..D) {
     }
 }
 let r = radius + 0.001;
-let zero = f32xN.splat(0.0);
+let zero = f32xN::splat(0.0);
 let l2 = square.sqrt() - r;
 let clipped = l2.lanes_gt(zero).select(l2, zero);
 let l1 = center - r * (D as f32).sqrt();
@@ -159,16 +159,16 @@ BODY = """
 @codegen::inline
 @ATTR
 fn displacementN<const D: usize>(key: &u32xN, radius: f32, shift: &mut f32xN[4]) {
-    var word = u32xN.splat(0);
+    var word = u32xN::splat(0);
     @WORD
-    var square = f32xN.splat(0.0);
+    var square = f32xN::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32xN>(word & 255) as f32xN) - 127.5;
         square += d * d;
         shift[i] = d;
         word = word >> 8;
     }
-    let scale = (f32xN.splat(radius) / (square.sqrt() * 2.0)) * 2.0;
+    let scale = (f32xN::splat(radius) / (square.sqrt() * 2.0)) * 2.0;
     for (i in 0..D) {
         shift[i] *= scale;
     }
@@ -222,7 +222,7 @@ fn resolveN(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut
 // offset, +/-2. Evaluate only their viable faces before considering edges.
 @ATTR
 fn facesN<const D: usize>(base: &u32xN, local: &f32xN[4], radius: f32, bound: &f32xN, first: &mut f32xN, second: &mut f32xN) {
-    var shift: f32xN[4] = [f32xN.splat(0.0); 4];
+    var shift: f32xN[4] = [f32xN::splat(0.0); 4];
     for (i in 0..D) {
         for (side in 0..2) {
             let step: i32 = 4 * side - 2;
@@ -233,7 +233,7 @@ fn facesN<const D: usize>(base: &u32xN, local: &f32xN[4], radius: f32, bound: &f
             }
             let key = *base +% step.cast_unsigned() *% PRIME[i];
             displacementN<D>(&key, radius, &mut shift);
-            var cost = f32xN.splat(0.0);
+            var cost = f32xN::splat(0.0);
             for (j in 0..D) {
                 let d = if (j == i) { delta } else { local[j] };
                 cost += (d - shift[j]).abs();
@@ -248,27 +248,27 @@ fn facesN<const D: usize>(base: &u32xN, local: &f32xN[4], radius: f32, bound: &f
 @ATTR
 fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(q: Query, pos: &f32xN[4], seed: i32, sites: &mut f32xN[4], out: &mut f32xN, @CACHE_NAME:Slice<f32xN[4]>) {
     let radius = q.jitter * 0.35;
-    var floor: f32xN[4] = [f32xN.splat(0.0); 4];
+    var floor: f32xN[4] = [f32xN::splat(0.0); 4];
     var local = floor;
-    var base = u32xN.splat(seed.cast_unsigned());
+    var base = u32xN::splat(seed.cast_unsigned());
     for (i in 0..D) {
         floor[i] = @FLOOR;
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32xN.splat(0);
+        var index = u32xN::splat(0);
         @INDEX
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
     // implement min and max without handling unordered or negative-zero cases.
-    var first = f32xN.splat(12.0);
+    var first = f32xN::splat(12.0);
     var second = first;
     let distance = if (KIND == 3) { q.output >= 0 } else { KIND != 0 };
     let both = if (KIND == 3) { q.output > 0 } else { KIND == 2 };
     var winner = base;
-    var order = u32xN.splat(0);
+    var order = u32xN::splat(0);
     let depth: i32 = if (D > 2) { 1 } else { 0 };
     let frames: i32 = if (D > 3) { 1 } else { 0 };
-    var shift: f32xN[4] = [f32xN.splat(0.0); 4];
+    var shift: f32xN[4] = [f32xN::splat(0.0); 4];
 @ORIENT
     // Visit the containing row first in 3D and 4D so partial distances
     // can exclude subsequent whole rows. Preserve the x-fastest tie
@@ -304,7 +304,7 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32xN.splat(0);
+        var hash = u32xN::splat(0);
         @HASH
         let bits = memory::bitcast<i32xN>(hash) >> 8;
         *out = (bits as f32xN) * (1.0 / 8388608.0);
@@ -317,7 +317,7 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
         // along the axis with largest |local|. A shift of length r can
         // reduce L1 by at most r*sqrt(D) and L2 by r. Leave 0.001 per
         // term for binary32 rounding before excluding any site.
-        var largest = f32xN.splat(0.0);
+        var largest = f32xN::splat(0.0);
         var next = largest;
         var l1 = largest;
         var square = largest;
@@ -358,7 +358,7 @@ fn by_metricN<const D: usize, const KIND: usize, const CACHED:usize>(q: Query, p
         2 => { scanN<D,2,KIND,CACHED>(q, pos, seed, sites, out,cache); },
         3 => { scanN<D,3,KIND,CACHED>(q, pos, seed, sites, out,cache); },
         4 => { scanN<D,4,KIND,CACHED>(q, pos, seed, sites, out,cache); },
-        5 => { resolveN(q, pos, seed, sites, out, &f32xN.splat(0.0), &f32xN.splat(0.0)); },
+        5 => { resolveN(q, pos, seed, sites, out, &f32xN::splat(0.0), &f32xN::splat(0.0)); },
         _ => { scanN<D,0,KIND,CACHED>(q, pos, seed, sites, out,cache); },
     }
 }
@@ -401,15 +401,15 @@ ORIENT = """    // For distance-only queries, orient the higher axes so the side
     // nearer the query comes first in every lane. Opposite sides can
     // then be rejected across a whole packet by the existing row bound.
     let orient = KIND == 2 && CACHED == 0 && D >= 3;
-    let zero_step = u32xN.splat(0);
-    var step:f32xN[4]=[f32xN.splat(1.0);4];
+    let zero_step = u32xN::splat(0);
+    var step:f32xN[4]=[f32xN::splat(1.0);4];
     var stride:u32xN[4]=[zero_step;4];
     for (i in 1..D) {
-        let prime=u32xN.splat(PRIME[i]);
+        let prime=u32xN::splat(PRIME[i]);
         stride[i]=prime;
         if (orient) {
-            let sign=local[i].lanes_ge(f32xN.splat(0.0));
-            step[i]=sign.select(f32xN.splat(-1.0),f32xN.splat(1.0));
+            let sign=local[i].lanes_ge(f32xN::splat(0.0));
+            step[i]=sign.select(f32xN::splat(-1.0),f32xN::splat(1.0));
             stride[i]=sign.select(zero_step -% prime,prime);
         }
     }
@@ -423,20 +423,20 @@ BOX = """
 fn box8<const D:usize,const KIND:usize>(
     base:&u32x8, local:&f32x8[4], radius:f32, first:&mut f32x8, winner:&mut u32x8, order:&mut u32x8
 ):bool {
-    let zero=f32x8.splat(0.0);
-    let none=u32x8.splat(0);
-    var least=f32x8.splat(1.0);
+    let zero=f32x8::splat(0.0);
+    let none=u32x8::splat(0);
+    var least=f32x8::splat(1.0);
     var square=zero;
     var low=*local;
     var high=*local;
     var origin=*base;
-    var digits=u32x8.splat(0x55);
+    var digits=u32x8::splat(0x55);
     for (i in 0..D) {
         let negative=local[i].lanes_lt(zero);
         low[i]=negative.select(local[i]+1.0,local[i]);
         high[i]=negative.select(local[i],local[i]-1.0);
-        origin=origin -% negative.select(u32x8.splat(PRIME[i]),none);
-        digits=digits -% negative.select(u32x8.splat(1<<(2*i)),none);
+        origin=origin -% negative.select(u32x8::splat(PRIME[i]),none);
+        digits=digits -% negative.select(u32x8::splat(1<<(2*i)),none);
         square+=local[i]*local[i];
         least=least.lanes_lt(local[i].abs()).select(least,local[i].abs());
     }
@@ -461,7 +461,7 @@ CORNER = """{
     for (i in 0..D) {
         if (((mask>>i)&1)!=0) {
             key=key +% PRIME[i];
-            code=code +% u32x8.splat(1<<(2*i));
+            code=code +% u32x8::splat(1<<(2*i));
             delta[i]=high[i];
         }
     }
@@ -533,9 +533,9 @@ def specialization(width, feature):
     if (CACHED==0 && M==0 && KIND<=1) {
         resolved=box8<D,KIND>(&base,&local,radius,&mut first,&mut winner,&mut order);
         if (!resolved) {
-            first=f32x8.splat(12.0);
+            first=f32x8::splat(12.0);
             winner=base;
-            order=u32x8.splat(0);
+            order=u32x8::splat(0);
         }
     }
     if (!resolved) {
@@ -568,7 +568,7 @@ def specialization(width, feature):
     text = text.replace('@CACHE_NAME', 'cache' if width == 8 else '_cache')
     text = text.replace('@DISPLACE', displacement)
     text = text.replace('@SELECT', SELECT if width == 8 else '    by_metricN<D,3,0>(q,pos,seed,sites,out,empty[..]);')
-    floor = ('hw::_mm256_floor_ps(hw::M256.from_repr(pos[i])).repr()'
+    floor = ('hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr()'
              if width == 8 else 'pos[i].floor()')
     text = text.replace('@FLOOR', floor)
     if width == 4:
