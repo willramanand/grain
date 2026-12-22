@@ -377,7 +377,9 @@ fn rejected(noise: &Noise, backend: g::Backend): void fails g::Error {
 }
 
 // A cache node keeps a graph on the instruction stream. Both must give the same bits.
-fn streams(noise: &Noise, backend: g::Backend): void fails g::Error {
+// The schedule also keeps the stream's input limit, which is a power of two. Its own
+// limit would be larger for the last two graphs in exercise.
+fn streams(noise: &Noise, limit: f32, backend: g::Backend): void fails g::Error {
     let stream = noise.cache();
     let grid = g::Grid3 {
         x: { origin: -18, count: 35, step: 0.7, offset: 0.25 },
@@ -390,7 +392,7 @@ fn streams(noise: &Noise, backend: g::Backend): void fails g::Error {
     let volume_stream = try stream.prepare3(backend);
     assert(volume.describe().kind == .schedule);
     assert(volume_stream.describe().kind == .expanded);
-    assert(volume.describe().input_limit == volume_stream.describe().input_limit);
+    assert(volume.describe().input_limit == limit);
     try volume.fill_grid(&mut direct, grid, -1729);
     try volume_stream.fill_grid(&mut expanded, grid, -1729);
     for (i in 0..525) {
@@ -399,6 +401,7 @@ fn streams(noise: &Noise, backend: g::Backend): void fails g::Error {
     let plane = try noise.prepare2(backend);
     let plane_stream = try stream.prepare2(backend);
     assert(plane.describe().kind == .schedule);
+    assert(plane.describe().input_limit == limit);
     assert(plane_stream.describe().kind == .expanded);
     try plane.fill_grid(direct[..175], { x: grid.x, y: grid.y }, 1337);
     try plane_stream.fill_grid(expanded[..175], { x: grid.x, y: grid.y }, 1337);
@@ -494,9 +497,13 @@ fn fallbacks(backend: g::Backend): void fails g::Error {
 fn exercise(backend: g::Backend): void fails g::Error {
     let graph = mixed(&Noise::simplex(7.0));
     let deep = wide(&Noise::simplex(5.0));
-    try streams(&graph, backend);
-    try streams(&deep, backend);
-    try streams(&Noise::simplex(5.0).transform({ scale: 1.5, x: 0.25 }), backend);
+    try streams(&graph, 16777216.0, backend);
+    try streams(&deep, 4194304.0, backend);
+    try streams(
+        &Noise::simplex(5.0).transform({ scale: 1.5, x: 0.25 }),
+        8388608.0,
+        backend
+    );
     try fallbacks(backend);
     try grids(&graph, backend, false);
     try grids(&deep, backend, true);
