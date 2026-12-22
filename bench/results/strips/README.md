@@ -1,5 +1,7 @@
 # Simplex sampling results
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 **Each target took less time in both sessions.** All six paired
 95% intervals for elapsed time were below parity. Each median also
 improved when pairs were separated by which build ran first.

@@ -130,4 +130,4 @@ Exit codes are the same: both length errors return 6, and the two conversion err
 
 ## Hot paths
 
-No kernel, schedule or grid traversal changed. Batch entry points take the same slices and allocate nothing. The differences around them are a smaller `Description` inside each plan, length checks that build a different error on failure, and `fill_rgba8` reading its limits from a `Range`. Timings were not taken in this pass.
+The API pass changed no kernel, schedule or grid traversal. Batch entry points take the same slices and allocate nothing. The differences around them are a smaller `Description` inside each plan, length checks that build a different error on failure, and `fill_rgba8` reading its limits from a `Range`. Timed against the revision before it, the API pass caused no regression. One AVX2 row, cell_lookup on a 3D grid, measured 5.6 percent slower without a code change, and it is level with the baseline in the final build. The [Agni 0.10 comparison](../bench/results/agni-0.10/README.md) separates it from the compiler and the later simplex support change.

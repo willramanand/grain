@@ -1,5 +1,7 @@
 # Simplex gradients and corner evaluation
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 **The standard 65,537-point 2D simplex fill took 18.6% and
 22.3% less time** than the [previous build](../strips/README.md)
 in two sessions. It took 22.2% less time than the build preceding

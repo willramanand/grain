@@ -1,5 +1,7 @@
 # Vector schedules and grid performance
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 This report describes the [previous vector build](https://github.com/willramanand/grain/tree/72f7ca01f7842d8f622e0d7908b840d319bcc8b8). Use that checkout for its source, compiler probes and verification logs.
 
 **All ten primary cases met their limits in both fast sessions.**

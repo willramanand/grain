@@ -1,5 +1,7 @@
 # Grain packet performance
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 Grain recorded a lower median time than FastNoise2 in **47 of 273** small workloads. It won 34 in both runs, lost 199 in both, and 40 changed order or tied. The median Grain/FastNoise2 time ratio was **1.627×**. The broad gap remains open.
 
 [Interactive table](workloads.html) · [All timings by workload](workloads.csv) · [Run A](comparison.json) · [Starting build](before.json) · [Run B](repeat.json)

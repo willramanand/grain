@@ -1,5 +1,7 @@
 # N6 first optimization pass
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 **Nine of ten primary cases met the timing rules twice. H2 remained uncertain.** In the second fast session, the 17×17 tile's 95% interval reached 1.2549 against a limit of 1.25. Both B2 sessions passed the separate stretch rule. These records stay separate from the [next build](../n6-rows/README.md).
 
 The candidate implements planar and volume gradient reuse and packed simplex tables. The measured source at `babdf3a` is identical to `b1569e6` for the library and benchmark application. Both programs ran on logical CPU 6 of the i9-13900K under Windows 11 build 26300, High performance, one worker, AVX2. Grain used Agni 0.9.0 Release. The reference used the [direct FastNoise2 v1.1.1 graph](../../reference/README.md) built with ClangCL. The [independent audit](../../../docs/n6-review.md#strip-and-table-build) supports equivalent work. [Quality](quality.json), [replay](replay.json), [allocation evidence](https://github.com/willramanand/grain/blob/2d3e9f1e7a87f950e0301483571b55aa202cc88d/probes/evidence.json) and [verification](https://github.com/willramanand/grain/blob/2d3e9f1e7a87f950e0301483571b55aa202cc88d/docs/verification.log) cover this build.

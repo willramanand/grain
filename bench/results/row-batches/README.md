@@ -1,5 +1,7 @@
 # Simplex and AVX2 graph performance
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 **The AVX2 graph improvements were the most consistent.** Both graph
 workloads took less time for grids and positions in both sessions.
 All ten [width tests](#short-graph-rows) also improved. The short-row

@@ -1,5 +1,7 @@
 # AVX2 sampling architecture against FastNoise2
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 Grain won **91 of 273 comparisons (33.3%)** using the pooled median for each workload. The goal was at least 219 wins. The measured shortfall was **128**.
 
 [Explore the timings offline](workloads.html) · [Download all rows](workloads.csv) · [Read the kernel notes](../../../docs/sampling-architecture.md)

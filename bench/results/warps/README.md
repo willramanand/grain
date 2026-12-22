@@ -1,5 +1,7 @@
 # Gradient-grid and SuperSimplex performance
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 In the alternating-build test, 4D gradient-grid warps used **18.3% less time** and the other 4D cases with SuperSimplex used **26.6% less time** by median paired ratio. All 30 focused 4D cases improved on the previous Grain build by that measure. In 28 cases the candidate was faster in every pair. Grain beat FastNoise2 in 14 of the 30 by pooled median.
 
 Gradient-grid warps remain the largest consistent 4D gap in this group. They took 2.37× as long as FastNoise2 at the median. The 4D SuperSimplex matrix warps took 0.65× as long and had lower pooled times in all nine cases. The reference itself varied substantially across runs. See the session table below before interpreting small differences.

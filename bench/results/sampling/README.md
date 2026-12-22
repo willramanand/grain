@@ -1,5 +1,7 @@
 # Simplex position and grid performance
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 This intermediate build identified a slowdown on sparse rows of 15
 samples. See the [final build and measurements](../strips/README.md)
 for the follow-up. The [archived checkout](https://github.com/willramanand/grain/tree/fd8cc2a)

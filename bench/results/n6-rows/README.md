@@ -1,5 +1,7 @@
 # N6 performance qualification
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 This report covers [the earlier N6 checkout](https://github.com/willramanand/grain/tree/ea60738b01ed3fb2627b71e57893dc710de695aa). Use that revision for the associated source, verification logs and allocation evidence.
 
 **All ten primary workloads met the timing and tail limits in both fast sessions on the tested host.** All ten also passed a third run with the case order reversed. The closest upper confidence bound in A and B was 1.0067× for S2 against its 1.10× limit. This interval includes equality, so the comparison does not establish a speed advantage on every workload.

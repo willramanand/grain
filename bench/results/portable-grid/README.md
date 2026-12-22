@@ -1,5 +1,7 @@
 # Portable4 positions and gradient-grid performance
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 Against 2a38afa, portable4 took less time in all 45 position workloads and all 21 gradient-grid workloads by median paired time. The median reductions were 54.9% and 66.4%, respectively. Both previously slower 2D position cases also beat 424cfb0 in all four pairs.
 
 AVX2 gradient grids used 3.2% less time at the median. Across all 105 AVX2 vector warps the median increased 1.4%. The [4D simplex-matrix follow-up](#checking-the-avx2-simplex-matrix-slowdown) examines the one AVX2 case that lost every pair. FastNoise2 remained ahead on all 21 AVX2 gradient grids in the separate 273-workload session.

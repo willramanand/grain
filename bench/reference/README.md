@@ -203,3 +203,7 @@ use the previous vector build at `72f7ca0` as the baseline. The optional
 Choose `grid`, `sparse`, `"positions N"` or `"width N"`. Each count must
 be between 1 and 1,048,576 inclusive. Omit the filter to use the
 original workload selection.
+
+## Compare several Grain builds
+
+[compare_builds.py](../compare_builds.py) times any number of Grain executables in one interleaved session, without FastNoise2. Name one build twice to get an A/A control. `run` writes one pass of raw samples, and `report` reads every pass and prints one ratio per build pair. The [Agni 0.10 comparison](../results/agni-0.10/README.md) shows the commands.

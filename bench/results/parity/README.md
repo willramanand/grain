@@ -1,5 +1,7 @@
 # Grain and FastNoise2 v1.1.1
 
+> **Historical.** Measured with Agni 0.9.0 before the simplex support change. Rows named `simplex` here time the old wide-support generator, which was deleted. Where a `continuous` row exists, it times the generator that is now called `simplex`. The `strict` and `fast` profiles no longer exist either. See the [Agni 0.10 comparison](../agni-0.10/README.md) for the current code.
+
 **All ten original uniform-grid limits passed in both fast sessions.** The separate B2 graph met both stretch limits, and the single forced AVX2 diagnostic met the ten primary limits. In the broader small-batch diagnostic Grain recorded a lower median time in **4 of 273** matched cases. The workloads have different shapes, algorithms and timing protocols. The original result does not establish a general speed advantage.
 
 [Open the offline explorer](families.html) · [Comparison CSV](comparison.csv) · [Reproduction](../../family-reference/README.md) · [Numerical evidence](../../../docs/parity-review.md)

@@ -2,6 +2,8 @@
 
 Grain is a procedural noise library for Agni. Build a field from generators, transforms and operators. Prepare it once, then sample points, grids, positions or repeating textures in caller-owned memory. The [native library](src) has no external runtime or benchmark dependency.
 
+**Status: experimental.** The version is below 1.0.0, and the API can change in any revision. Pin a revision and read [what changed](docs/api-edition-2.md) before you move it.
+
 **Start with the [field guide](docs/fields.md) or [open Grain Studio](tools/studio/README.md).** Studio edits graphs, renders 2D slices and 3D volumes, profiles individual nodes and exports Grain recipes. It uses the same Agni sampler as application code.
 
 | What you need | Where to look |
@@ -11,9 +13,19 @@ Grain is a procedural noise library for Agni. Build a field from generators, tra
 | Repeating textures, RGBA8 and 4D grids | [Run a texture example](docs/fields.md#a-repeating-terrain-texture) |
 | Binary recipes and compatibility | [Read the wire format](docs/recipes.md) |
 | Native C or foreign language access | [Build a shared library](bindings/native/README.md) · [Use the sampler from Python](tools/studio/README.md#use-from-another-process) |
-| Target support and performance | [CPU dispatch](docs/target-support.md) · [Measured workloads](bench/results/vector-positions/README.md) · [Verification](docs/vector-positions-verification.log) |
+| Target support and performance | [CPU dispatch](docs/target-support.md) · [Agni 0.10 timings](bench/results/agni-0.10/README.md) · [Measured workloads](bench/results/vector-positions/README.md) · [Verification](docs/vector-positions-verification.log) |
 
-Grain uses its own gradients, seeds, numerical conventions and recipe format. On the tested Windows x64 host, Grain recorded a lower pooled median time than FastNoise2 in 114 of 273 small AVX2 comparisons. It won both sessions in 105. Host load varied and the two libraries produce different fields. See [the measurements](bench/results/vector-positions/README.md), [offline explorer](bench/results/vector-positions/workloads.html), [vector warps and scattered positions](docs/vector-positions.md), [prior measurements](bench/results/sampling-architecture/README.md) and [earlier grid qualification](bench/results/streaming/README.md#original-grid-qualification).
+Grain uses its own gradients, seeds, numerical conventions and recipe format. On the tested Windows x64 host with Agni 0.9.0 and the earlier simplex generator, Grain recorded a lower pooled median time than FastNoise2 in 114 of 273 small AVX2 comparisons. It won both sessions in 105. Host load varied and the two libraries produce different fields. See [the measurements](bench/results/vector-positions/README.md), [offline explorer](bench/results/vector-positions/workloads.html), [vector warps and scattered positions](docs/vector-positions.md), [prior measurements](bench/results/sampling-architecture/README.md) and [earlier grid qualification](bench/results/streaming/README.md#original-grid-qualification).
+
+## Install
+
+Grain needs Agni 0.10. Add it to a project by git revision, with the full commit hash of the revision you tested.
+
+```powershell
+agni add grain --git https://github.com/willramanand/grain.git --rev <commit>
+```
+
+For a local checkout, use `agni add grain --path ../grain` instead.
 
 ## Run a first tile
 
@@ -25,7 +37,7 @@ $a = (Resolve-Path .work/pin/bin/agni.exe).Path
 & $a run --release --manifest-path examples/basic
 ```
 
-The example exits with zero after checking its first sample and range. For a separate Agni project, add `grain = { path = "../grain" }` under `[dependencies]` in `agni.toml`, adjusting the relative path, and run `agni fetch` with the pin.
+The example exits with zero after checking its first sample and range.
 
 ```agni
 module main;
@@ -114,3 +126,7 @@ try {
     Pop-Location
 }
 ```
+
+## License
+
+Grain is under the [MIT license](LICENSE), Copyright (c) 2026 Will Ramanand. The repository contains no third-party or ported source code, so no other notice applies. FastNoise2 and FastSIMD appear only as an external benchmark reference. The benchmark scripts fetch them on request, and nothing from them is stored here or linked into the library.
