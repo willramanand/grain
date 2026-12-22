@@ -13,7 +13,7 @@ import std::arch::x86_64 as hw;
 import cpu;
 import packets;
 import plan::Plan;
-import program::{Program, Pipeline, CAPACITY, ZERO};
+import program::{Instruction, Program, Pipeline, CAPACITY, ZERO};
 import recipe::Op;
 @target::arch("x86_64")
 import simplex;
@@ -255,6 +255,39 @@ fn execute4(p: &Program, work: SliceMut<f32x4>, root: i32, out: &mut f32x4) {
     *out = work[p.output] + 0.0;
 }
 
+// Kept out of line. The interpreter below is large, and the registers left for
+// a kernel inlined into it change whenever an unrelated arm changes.
+@target::arch("x86_64")
+@codegen::noinline
+@codegen::target_feature("avx2")
+fn lattice8(
+    n: &Instruction,
+    a: &f32x8,
+    b: &f32x8,
+    c: &f32x8,
+    d: &f32x8,
+    seed: i32,
+    out: &mut f32x8
+) {
+    if (n.op == .perlin) {
+        if (n.dim == 2) {
+            cpu::block8(a, b, seed, out);
+        } else if (n.dim == 3) {
+            cpu::perlin3x8(a, b, c, seed, out);
+        } else {
+            let pos: f32x8[4] = [*a, *b, *c, *d];
+            packets::perlin8(&pos, seed, out);
+        }
+    } else if (n.dim == 2) {
+        simplex::block2(a, b, seed, out);
+    } else if (n.dim == 3) {
+        simplex::block3(a, b, c, seed, out);
+    } else {
+        let pos: f32x8[4] = [*a, *b, *c, *d];
+        packets::simplex8(&pos, seed, out);
+    }
+}
+
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
@@ -272,25 +305,8 @@ fn execute8(p: &Program, work: SliceMut<f32x8>, root: i32, out: &mut f32x8) {
         let p1 = n.args[1];
         var result = f32x8::splat(0.0);
         match n.op {
-            .perlin => {
-                if (n.dim == 2) {
-                    cpu::block8(&a, &b, seed, &mut result);
-                } else if (n.dim == 3) {
-                    cpu::perlin3x8(&a, &b, &c, seed, &mut result);
-                } else {
-                    let pos: f32x8[4] = [a, b, c, d];
-                    packets::perlin8(&pos, seed, &mut result);
-                }
-            },
-            .simplex => {
-                if (n.dim == 2) {
-                    simplex::block2(&a, &b, seed, &mut result);
-                } else if (n.dim == 3) {
-                    simplex::block3(&a, &b, &c, seed, &mut result);
-                } else {
-                    let pos: f32x8[4] = [a, b, c, d];
-                    packets::simplex8(&pos, seed, &mut result);
-                }
+            .perlin | .simplex => {
+                lattice8(n, &a, &b, &c, &d, seed, &mut result);
             },
             .minkowski => {
                 if (n.dim == 0) {
