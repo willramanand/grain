@@ -377,47 +377,40 @@ fn neighbors4<
     let none = u32x4::splat(0);
     var pending = none;
     let score1 = residual[0];
-    let slot1 = score1.lanes_lt(zero).select(
-        u32x4::splat(0x00000008),
-        u32x4::splat(0x00000004)
-    );
+    let slot1 = score1.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00000008), u32x4::splat(0x00000004));
     pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
     let score2 = residual[1];
-    let slot2 = score2.lanes_lt(zero).select(
-        u32x4::splat(0x00000020),
-        u32x4::splat(0x00000010)
-    );
+    let slot2 = score2.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00000020), u32x4::splat(0x00000010));
     pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
     let score3 = score1 + residual[1];
-    let slot3 = score3.lanes_lt(zero).select(
-        u32x4::splat(0x00000080),
-        u32x4::splat(0x00000040)
-    );
+    let slot3 = score3.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00000080), u32x4::splat(0x00000040));
     pending |= score3.abs().lanes_gt(pair).select(slot3, none);
     let score4 = residual[2];
-    let slot4 = score4.lanes_lt(zero).select(
-        u32x4::splat(0x00000200),
-        u32x4::splat(0x00000100)
-    );
+    let slot4 = score4.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00000200), u32x4::splat(0x00000100));
     pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
     let score5 = score1 + residual[2];
-    let slot5 = score5.lanes_lt(zero).select(
-        u32x4::splat(0x00000800),
-        u32x4::splat(0x00000400)
-    );
+    let slot5 = score5.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00000800), u32x4::splat(0x00000400));
     pending |= score5.abs().lanes_gt(pair).select(slot5, none);
     let score6 = score2 + residual[2];
-    let slot6 = score6.lanes_lt(zero).select(
-        u32x4::splat(0x00002000),
-        u32x4::splat(0x00001000)
-    );
+    let slot6 = score6.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00002000), u32x4::splat(0x00001000));
     pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
     let score7 = score3 + residual[2];
-    let slot7 = score7.lanes_lt(zero).select(
-        u32x4::splat(0x00008000),
-        u32x4::splat(0x00004000)
-    );
+    let slot7 = score7.lanes_lt(
+        zero
+    ).select(u32x4::splat(0x00008000), u32x4::splat(0x00004000));
     pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
         let score8 = residual[3];
@@ -1279,47 +1272,40 @@ fn neighbors8<
     let none = u32x8::splat(0);
     var pending = none;
     let score1 = residual[0];
-    let slot1 = score1.lanes_lt(zero).select(
-        u32x8::splat(0x00000008),
-        u32x8::splat(0x00000004)
-    );
+    let slot1 = score1.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00000008), u32x8::splat(0x00000004));
     pending |= score1.abs().lanes_gt(cutoff).select(slot1, none);
     let score2 = residual[1];
-    let slot2 = score2.lanes_lt(zero).select(
-        u32x8::splat(0x00000020),
-        u32x8::splat(0x00000010)
-    );
+    let slot2 = score2.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00000020), u32x8::splat(0x00000010));
     pending |= score2.abs().lanes_gt(cutoff).select(slot2, none);
     let score3 = score1 + residual[1];
-    let slot3 = score3.lanes_lt(zero).select(
-        u32x8::splat(0x00000080),
-        u32x8::splat(0x00000040)
-    );
+    let slot3 = score3.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00000080), u32x8::splat(0x00000040));
     pending |= score3.abs().lanes_gt(pair).select(slot3, none);
     let score4 = residual[2];
-    let slot4 = score4.lanes_lt(zero).select(
-        u32x8::splat(0x00000200),
-        u32x8::splat(0x00000100)
-    );
+    let slot4 = score4.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00000200), u32x8::splat(0x00000100));
     pending |= score4.abs().lanes_gt(cutoff).select(slot4, none);
     let score5 = score1 + residual[2];
-    let slot5 = score5.lanes_lt(zero).select(
-        u32x8::splat(0x00000800),
-        u32x8::splat(0x00000400)
-    );
+    let slot5 = score5.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00000800), u32x8::splat(0x00000400));
     pending |= score5.abs().lanes_gt(pair).select(slot5, none);
     let score6 = score2 + residual[2];
-    let slot6 = score6.lanes_lt(zero).select(
-        u32x8::splat(0x00002000),
-        u32x8::splat(0x00001000)
-    );
+    let slot6 = score6.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00002000), u32x8::splat(0x00001000));
     pending |= score6.abs().lanes_gt(pair).select(slot6, none);
     let triple = if (D == 3) { cutoff } else { pair };
     let score7 = score3 + residual[2];
-    let slot7 = score7.lanes_lt(zero).select(
-        u32x8::splat(0x00008000),
-        u32x8::splat(0x00004000)
-    );
+    let slot7 = score7.lanes_lt(
+        zero
+    ).select(u32x8::splat(0x00008000), u32x8::splat(0x00004000));
     pending |= score7.abs().lanes_gt(triple).select(slot7, none);
     if (D == 4) {
         let score8 = residual[3];

@@ -93,8 +93,12 @@ fn power4(x: f32x4, exponent: f32x4): f32x4 {
     q = r * q + 1.0 / 6.0;
     q = r * q + 0.5;
     let center = scale * (1.0 + r * (1.0 + r * q));
-    var lower = hw::_mm256_cvtpd_ps(hw::M256d::from_repr(center * (1.0 - 1.0e-10))).repr(); // Checked magnitude below 2^34.
-    let upper = hw::_mm256_cvtpd_ps(hw::M256d::from_repr(center * (1.0 + 1.0e-10))).repr(); // Checked magnitude below 2^34.
+    var lower = hw::_mm256_cvtpd_ps(
+        hw::M256d::from_repr(center * (1.0 - 1.0e-10))
+    ).repr(); // Checked magnitude below 2^34.
+    let upper = hw::_mm256_cvtpd_ps(
+        hw::M256d::from_repr(center * (1.0 + 1.0e-10))
+    ).repr(); // Checked magnitude below 2^34.
     let accept = normal & lower.lanes_eq(
         upper
     ) & memory::bitcast<i32x8>(bounded).shuffle([0, 2, 4, 6]);

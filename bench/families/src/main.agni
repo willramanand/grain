@@ -48,7 +48,6 @@ enum Layout: ops::Eq {
 
 interface Work {
     fn fill(
-        
         out: SliceMut<f32>,
         points: &Coordinates,
         mode: Layout,
@@ -64,7 +63,6 @@ struct Work2: Work {
 fn Work2.describe(): g::Description => self.field.describe();
 
 fn Work2.fill(
-    
     out: SliceMut<f32>,
     points: &Coordinates,
     mode: Layout,
@@ -98,7 +96,6 @@ struct Work3: Work {
 fn Work3.describe(): g::Description => self.field.describe();
 
 fn Work3.fill(
-    
     out: SliceMut<f32>,
     points: &Coordinates,
     mode: Layout,
@@ -134,7 +131,6 @@ struct Work4: Work {
 fn Work4.describe(): g::Description => self.field.describe();
 
 fn Work4.fill(
-    
     out: SliceMut<f32>,
     points: &Coordinates,
     mode: Layout,

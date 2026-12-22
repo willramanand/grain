@@ -37,8 +37,16 @@ fn run() fails Failure {
     }
     let seed = word(data, 4).cast_signed();
     let step = f32::from_bits(word(data, 8));
-    let x = g::Axis { count: side, step: step, offset: f32::from_bits(word(data, 12)) };
-    let y = g::Axis { count: side, step: step, offset: f32::from_bits(word(data, 16)) };
+    let x = g::Axis {
+        count: side,
+        step: step,
+        offset: f32::from_bits(word(data, 12))
+    };
+    let y = g::Axis {
+        count: side,
+        step: step,
+        offset: f32::from_bits(word(data, 16))
+    };
     let depth = word(data, 32) as usize;
     if (depth == 0 || depth > 1024 || side * side * depth > 1048576) {
         return err(.request);
