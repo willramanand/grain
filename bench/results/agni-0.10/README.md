@@ -1,5 +1,7 @@
 # Agni 0.10 comparison
 
+**Later finding:** the [Agni 0.10.1 comparison](../agni-0.10.1/README.md) names the cause of the slower portable4 warps and the fix in Grain. The text below is the record from Agni 0.10.0.
+
 This compares Grain on Agni 0.10 with the last revision before the migration, on Agni 0.9.0. It separates three causes for a difference: the compiler, the Edition 2 API, and the corrected simplex support.
 
 - **API migration:** no regression. One of 1,449 rows is above 5 percent in a consistent way, and that row is level with the baseline in the final build.

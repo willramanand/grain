@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "date": "2026-12-22",
+  "host": {
+    "cpu": "Intel Core i9-13900K",
+    "os": "Windows 11 build 26300",
+    "logical_cpu": 6,
+    "isa": "AVX2, no AVX-512"
+  },
+  "llvm": "23.1.6 in all three compilers",
+  "build": "agni build --offline --release in bench/families and bench/candidate, clean",
+  "arguments": {
+    "families v0": "fast",
+    "other": "none"
+  },
+  "builds": {
+    "v0": {
+      "revision": "6b99a3f0c5b99b5d52fd70876cb9e0dffcbfc429",
+      "note": "Before the move to Agni 0.10. Baseline.",
+      "compiler": {
+        "version": "0.9.0",
+        "agni_exe_sha256": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63"
+      },
+      "sha256": {
+        "families": "4e57406e7c2b56f949789f4f2b9272cc994730f416148008d07d4cec30aab700",
+        "candidate": "ebd52e4ccc18631d115478351bd5b5b302d63141b2909bc6aedd22265087bdf6"
+      }
+    },
+    "old": {
+      "revision": "9f7d91629d19bf8367d5da8ee6ae0fed8f7867f6",
+      "note": "Last revision on Agni 0.10.0.",
+      "compiler": {
+        "version": "0.10.0",
+        "agni_exe_sha256": "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
+      },
+      "sha256": {
+        "families": "68817a84e8b401bcf292e1cbb920964a61a903bbcde7665bf55ffa4a5fd15eb8",
+        "candidate": "5362a0111dec372e4bb9f9302bee82cc21a5d4517b5716e387cb977fe78226d8"
+      }
+    },
+    "new": {
+      "revision": "9f7d91629d19bf8367d5da8ee6ae0fed8f7867f6",
+      "note": "Same source on Agni 0.10.1. Byte-identical to old, so new/old is the A/A control.",
+      "compiler": {
+        "version": "0.10.1",
+        "agni_exe_sha256": "ec9a0a208694d01216542aa61e6db4695c744f293816f1e4bd5da5eb3f83dbf8"
+      },
+      "sha256": {
+        "families": "68817a84e8b401bcf292e1cbb920964a61a903bbcde7665bf55ffa4a5fd15eb8",
+        "candidate": "5362a0111dec372e4bb9f9302bee82cc21a5d4517b5716e387cb977fe78226d8"
+      }
+    },
+    "final": {
+      "revision": "0894ed03f9361107ce7541ee8a9e55d57f777d34",
+      "note": "Vectors by value in small helpers, operations compared by tag.",
+      "compiler": {
+        "version": "0.10.1",
+        "agni_exe_sha256": "ec9a0a208694d01216542aa61e6db4695c744f293816f1e4bd5da5eb3f83dbf8"
+      },
+      "sha256": {
+        "families": "11599523a9a4c4203846a949ea1db86f95bd825493794af4afd0bea92d24def8",
+        "candidate": "f5d5c0b57bcf09c8b192a3a149e57563c3852f4cc16d227ff306aebee0d2a6b0"
+      }
+    },
+    "reference": {
+      "revision": "7539437d9fb9081108e38c034c0d616e1ba0a6b9",
+      "note": "Eight-lane kernels through references. by-value-*.csv only.",
+      "compiler": {
+        "version": "0.10.1",
+        "agni_exe_sha256": "ec9a0a208694d01216542aa61e6db4695c744f293816f1e4bd5da5eb3f83dbf8"
+      },
+      "sha256": {
+        "families": "cd0a3db3dc0f1f7641120deecc103006517e914016fabfbead1a01b9452bc4c0",
+        "candidate": "3b1e49379a2973c016163fb6c1770e4f4123386c92d777c4509e2992daf6277c"
+      }
+    },
+    "by-value": {
+      "revision": "0d0b444dab5e1a0c42a05ffbe624f2369fb488cc",
+      "note": "All eight-lane kernels by value, not kept. by-value-*.csv only.",
+      "compiler": {
+        "version": "0.10.1",
+        "agni_exe_sha256": "ec9a0a208694d01216542aa61e6db4695c744f293816f1e4bd5da5eb3f83dbf8"
+      },
+      "sha256": {
+        "families": "2fd38677ddb91602447e0bbb0cd29e7e1fb566d065e69a52edbcf544e2df85c6",
+        "candidate": "c03540b16058bf964d0cb7785a0eb6d45f21e4e0d6427206324a25bbd9de851a"
+      }
+    }
+  },
+  "same_source_checks": {
+    "9f7d916": "families and candidate are byte-identical on 0.10.0 and 0.10.1",
+    "2777c5b": {
+      "result": "families and candidate are byte-identical on 0.10.0 and 0.10.1",
+      "families": "3858e5c1ade7101f62c89bc6de6109c4c046257f3a9f175a0392174d3aa4956e",
+      "candidate": "d415276f1e19b5dedd43750cbf46b4f6f4db68197ebb1573526a2bb96c518069"
+    }
+  },
+  "files": {
+    "by-value-0.csv": "bb17c3cf17ab53c17c2a16521b05c902581e58e3577fd9e14b36f3de249f25c9",
+    "by-value-1.csv": "be3e9c9c23f2572876b5d700514f6428b4c21c7f80361a732f544f1c134eb950",
+    "by-value-2.csv": "4cc6121ef9a383acdd1d6539333d06eae64c1464fd3b7216684d4025d9cdc323",
+    "by-value-3.csv": "db60f9dd99263d2688e08f2cfe4c348b0bba03c3d33516dd1d2b72ed29e8f2ae",
+    "by-value-4.csv": "2f98a5a2dc30ea039a5d85dc5f89f451777c582ce544006a31914fc065f8aab0",
+    "by-value-5.csv": "52d70f68618f9f0ac38bdb2a22fc704e6ed1d5ab701041b63e8b65200cab5ef7",
+    "by-value-report.csv": "ca367bedf64c1c36af569362b7f5ea6e46954b0d4ec6684b66a6c5f9821bcd35",
+    "families-0.csv": "1921327d72c97e90ee3fe4a51d35850f949e9160eb3369582f3fcd4f7fcc2b7a",
+    "families-1.csv": "479d0ae7b6f667a90dcfb1b49ba48e421a89692bb8ddc83a22abe1050284061c",
+    "families-2.csv": "b59f69fd863d3fd1f23e2b866ea873a221582cd2d7d20c958df91c24252d9cb3",
+    "families-3.csv": "be4db66f5bc861b8be37d9b3100053a26e1cc46f71bbeede1c4df6c16e6ce29a",
+    "families-4.csv": "4165a996528088b5931a19ee22d9cb14db1c222ec090656fe946e6e9af2c6147",
+    "families-5.csv": "0c4e7a1acccd5a4c2581a16ac92419d33b342e60b64477e0398b5e98ce35a4b8",
+    "families-report.csv": "0c51db5a5a5c8a7abc81d6803e107ec6c17cb5d0c0d7df7bff638ba9437f557b",
+    "graphs-0.csv": "26cbabb394ea0bef2499b11ef019fb993296c8a08ba3ac3da2434fc479128dc3",
+    "graphs-1.csv": "1de2fb726029deb22077c3791b90d08b5724a024ead9c84cd0f697ed57dfe885",
+    "graphs-2.csv": "0de6fc8e41901a9a3d260fd8aa715b816d8f5aeb68ece0ad171335aa7a28c191",
+    "graphs-3.csv": "bc9dbb87bef52f9c7824ac43efe12532ae52d6e523621fa4ef699fa8ac034d15",
+    "graphs-4.csv": "ea0f9a6886292339738d96fb532d4062006fda5e922672f1429d3c28243d069e",
+    "graphs-report.csv": "a91f80bfb9a12fa0074d02358804bd6c634086eccb9a913ecbfa13361b1ef654",
+    "scalar-0.csv": "f715699abbb48d0dda4fdec66aad08c6c8526d519875a35a844d48dec97e6b1e",
+    "scalar-1.csv": "b9196d385c8b06d0bcf765726d50c500018da8b19518f52ce1f5bbd66b7d1716",
+    "scalar-2.csv": "9ab36d02a953d7db9e61c8143b3a369954c7888836a2b5542f119ccb95f3731c",
+    "scalar-3.csv": "75f9e13caab42181c8a856aded5571a54128ccd35397cf370afa7a5cd62ff464",
+    "scalar-4.csv": "24d5f47cff524e76fd50ed9f44027b91dca959b2280a4172ed97b8d2e1489dfc",
+    "scalar-report.csv": "08672a4173a324581fb26dd12e17a8f4ae8a609dcad14f992055eb947546093b"
+  }
+}

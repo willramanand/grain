@@ -1,6 +1,6 @@
 # Original Grain measurements
 
-The current numbers are in the [Agni 0.10 comparison](agni-0.10/README.md). Everything else in this folder is **historical**: it was measured with Agni 0.9.0 before the simplex support change and before the `strict` and `fast` profiles were removed.
+The current numbers are in the [Agni 0.10.1 comparison](agni-0.10.1/README.md). The [Agni 0.10 comparison](agni-0.10/README.md) covers the step before it. Everything else in this folder is **historical**: it was measured with Agni 0.9.0 before the simplex support change and before the `strict` and `fast` profiles were removed.
 
 The follow-up [N6 comparison](n6-rows/README.md) uses the optimized kernels and fixed processor affinity. The data below is the original OS-scheduled comparison.
 

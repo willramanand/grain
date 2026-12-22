@@ -13,7 +13,7 @@ Grain is a procedural noise library for Agni. Build a field from generators, tra
 | Repeating textures, RGBA8 and 4D grids | [Run a texture example](docs/fields.md#a-repeating-terrain-texture) |
 | Binary recipes and compatibility | [Read the wire format](docs/recipes.md) |
 | Native C or foreign language access | [Build a shared library](bindings/native/README.md) · [Use the sampler from Python](tools/studio/README.md#use-from-another-process) |
-| Target support and performance | [CPU dispatch](docs/target-support.md) · [Agni 0.10 timings](bench/results/agni-0.10/README.md) · [Measured workloads](bench/results/vector-positions/README.md) · [Verification](docs/vector-positions-verification.log) |
+| Target support and performance | [CPU dispatch](docs/target-support.md) · [Agni 0.10.1 timings](bench/results/agni-0.10.1/README.md) · [Measured workloads](bench/results/vector-positions/README.md) · [Verification](docs/vector-positions-verification.log) |
 
 Grain uses its own gradients, seeds, numerical conventions and recipe format. On the tested Windows x64 host with Agni 0.9.0 and the earlier simplex generator, Grain recorded a lower pooled median time than FastNoise2 in 114 of 273 small AVX2 comparisons. It won both sessions in 105. Host load varied and the two libraries produce different fields. See [the measurements](bench/results/vector-positions/README.md), [offline explorer](bench/results/vector-positions/workloads.html), [vector warps and scattered positions](docs/vector-positions.md), [prior measurements](bench/results/sampling-architecture/README.md) and [earlier grid qualification](bench/results/streaming/README.md#original-grid-qualification).
 
