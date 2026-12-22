@@ -408,12 +408,96 @@ fn streams(noise: &Noise, options: g::Options): void fails g::Error {
     return ok();
 }
 
+// Graphs that cannot move onto a schedule must still prepare and keep their samples.
+fn keeps_stream(noise: &Noise, options: g::Options): void fails g::Error {
+    let grid = g::Grid3 {
+        x: { origin: -18, count: 35, step: 0.7, offset: 0.25 },
+        y: { origin: -1, count: 5, step: 3.5, offset: -0.125 },
+        z: { origin: -7, count: 3, step: 0.3, offset: 0.75 }
+    };
+    var expected: f32[525] = [0.0; 525];
+    var data: f32[527] = [GUARD; 527];
+    let volume = try noise.prepare3(options);
+    let volume_scalar = try noise.prepare3({ backend: .scalar });
+    assert(volume.describe().kind == .expanded);
+    let bounds3 = try volume.fill_grid(data[1..526], grid, -1729);
+    for (i in 0..525) {
+        expected[i] = try volume_scalar.sample_index(
+            grid,
+            i % 35,
+            i / 35 % 5,
+            i / 175,
+            -1729
+        );
+    }
+    check(&data, bounds3, &expected);
+    let tile = g::Grid2 { x: grid.x, y: grid.y };
+    var pixels: f32[177] = [GUARD; 177];
+    let plane = try noise.prepare2(options);
+    let plane_scalar = try noise.prepare2({ backend: .scalar });
+    assert(plane.describe().kind == .expanded);
+    let bounds2 = try plane.fill_grid(pixels[1..176], tile, 1337);
+    for (i in 0..175) {
+        expected[i] = try plane_scalar.sample_index(tile, i % 35, i / 35, 1337);
+    }
+    check(&pixels, bounds2, expected[..175]);
+    return ok();
+}
+
+// Each step doubles the domains that read the leaf, so 19 nodes need 512 leaves.
+fn many_nodes(): Noise {
+    var x = Noise::simplex(5.0);
+    for (i in 0..9) {
+        let moved = x.transform({ scale: 0.75, x: 0.5 + (i as f32), y: -0.25 });
+        x = moved.add(&x);
+    }
+    return x;
+}
+
+// Ten domains visit 127 shared nodes each. The rewritten graph itself would fit.
+fn many_visits(): Noise {
+    var shared = Noise::constant(0.0);
+    for (group in 0..8) {
+        // Groups keep the graph well below the depth limit of 32.
+        var part = Noise::constant((group as f32) + 0.125);
+        for (i in 2..9) {
+            part = part.max(&Noise::constant((group as f32) + (i as f32) * 0.125));
+        }
+        shared = if (group == 0) { move part } else { shared.min(&part) };
+    }
+    let source = shared.add(&Noise::simplex(5.0));
+    var sum = source.transform({ scale: 0.75 });
+    for (i in 1..10) {
+        sum = source.transform({ scale: 0.75, x: i as f32 }).add(&sum);
+    }
+    return sum;
+}
+
+// The instruction stream bounds simplex by 16, a schedule by 256. Only the
+// latter overflows at the sixteenth power.
+fn large_bound(): Noise {
+    let leaf = Noise::simplex(5.0);
+    var x = leaf.add(&Noise::constant(0.75));
+    for (_ in 0..4) {
+        x = x.mul(&x);
+    }
+    return x;
+}
+
+fn fallbacks(options: g::Options): void fails g::Error {
+    try keeps_stream(&many_nodes(), options);
+    try keeps_stream(&many_visits(), options);
+    try keeps_stream(&large_bound(), options);
+    return ok();
+}
+
 fn exercise(options: g::Options): void fails g::Error {
     let graph = mixed(&Noise::simplex(7.0));
     let deep = wide(&Noise::simplex(5.0));
     try streams(&graph, options);
     try streams(&deep, options);
     try streams(&Noise::simplex(5.0).transform({ scale: 1.5, x: 0.25 }), options);
+    try fallbacks(options);
     try grids(&graph, options, false);
     try grids(&deep, options, true);
     try grids(&mixed(&Noise::perlin(7.0)), options, false);

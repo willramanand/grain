@@ -347,7 +347,8 @@ pub(pkg) fn prepare(noise: &Graph, dimensions: usize, options: Options): Plan fa
         // hold. The bounds established above apply to both.
         if (dimensions < 4 && backend != .avx512) {
             if let direct = flatten::direct(nodes) {
-                // A graph too deep for a schedule keeps its instructions.
+                // A schedule bounds every leaf by 256. A graph whose products
+                // overflow under that bound keeps its instructions.
                 if let made = schedule(direct.as_slice()).ok() {
                     info.kind = .schedule;
                     info.live_slots = made.live;
