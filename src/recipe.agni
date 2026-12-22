@@ -2,6 +2,7 @@ module recipe;
 
 import std::collection::ArrayList;
 import std::math;
+import std::meta;
 import std::ops;
 
 /// Perlin octave settings. Preparation validates the complete sequence of scales.
@@ -84,6 +85,20 @@ pub(pkg) enum Op: Copy, ops::Eq {
     components,
     weight_warp
 }
+
+fn Op.tag(): usize {
+    const for (v in meta::variants<Self>()) {
+        if (v.is(self)) {
+            return v.tag();
+        }
+    }
+    return 0;
+}
+
+// The default comparison tests every variant in turn, and the interpreters compare
+// operations in every packet. See docs/compiler.md, "Enum equality".
+@codegen::inline
+pub(pkg) fn Op.eq(other: &Self): bool => self.tag() == other.tag();
 
 // One-based references. Zero means the original domain or an absent operand.
 

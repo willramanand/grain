@@ -88,6 +88,37 @@ take and return values. References remain in these places:
 * The AVX-512 kernels. No test host can run them with the feature enabled,
   so a new calling convention there would go out untested.
 
+### Enum equality
+
+The default body of `ops::Eq` in the standard library tests both values
+against every variant in turn, up to the one that matches. For the 65
+operations of a Grain graph that is a function of about 650 instructions.
+LLVM reduces it to one integer comparison when it inlines the call and one
+side is a constant. When it does not, the comparison runs in full.
+
+The [standalone reproducer](../probes/enum_equality.agni) compares two
+values of an enum with 64 variants and no fields, in a function that is
+not inlined. Best of 40 rounds on an i9-13900K, median of three runs:
+
+| Comparison | ns per call |
+|---|---:|
+| `a == b`, both the first variant | 0.73 |
+| `a == b`, both the last variant | 34.9 |
+| The two variant tags, both the last variant | 0.64 |
+
+The expected cost of `a == b` is the cost of the tag comparison. To run it:
+
+```powershell
+& $agni run --release probes/enum_equality.agni
+```
+
+This was the cause of the slower portable4 warps after the move from
+0.9.0 to 0.10.0. The body of `ops::Eq` is the same in both. The 0.9.0
+build of the benchmark inlined the comparison into the packet loop, and
+the 0.10.0 build called it once per packet. A one-field program calls it
+with either compiler, and is equally slow with both. Grain's `Op` now
+compares tags itself, so the result no longer depends on inlining.
+
 ### Release code generation
 
 The [original ledger](https://github.com/willramanand/grain/blob/c43ecf827be8ff64fd7e2d703a25c098f2fa4c06/docs/compiler.md)

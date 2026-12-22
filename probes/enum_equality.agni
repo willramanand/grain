@@ -1,0 +1,130 @@
+module enum_equality;
+
+import std::hint;
+import std::io;
+import std::math;
+import std::meta;
+import std::ops;
+import std::option;
+import std::time::Instant;
+
+/// Sixty-four variants without fields.
+///
+/// The default body of ops::Eq tests both values against every variant in
+/// turn, up to the one that matches. Comparing the two tags would be enough.
+/// docs/compiler.md has the measured numbers.
+pub enum Op: Copy, ops::Eq {
+    a0,
+    a1,
+    a2,
+    a3,
+    a4,
+    a5,
+    a6,
+    a7,
+    a8,
+    a9,
+    a10,
+    a11,
+    a12,
+    a13,
+    a14,
+    a15,
+    a16,
+    a17,
+    a18,
+    a19,
+    a20,
+    a21,
+    a22,
+    a23,
+    a24,
+    a25,
+    a26,
+    a27,
+    a28,
+    a29,
+    a30,
+    a31,
+    a32,
+    a33,
+    a34,
+    a35,
+    a36,
+    a37,
+    a38,
+    a39,
+    a40,
+    a41,
+    a42,
+    a43,
+    a44,
+    a45,
+    a46,
+    a47,
+    a48,
+    a49,
+    a50,
+    a51,
+    a52,
+    a53,
+    a54,
+    a55,
+    a56,
+    a57,
+    a58,
+    a59,
+    a60,
+    a61,
+    a62,
+    a63
+}
+
+fn Op.tag(): usize {
+    const for (v in meta::variants<Self>()) {
+        if (v.is(self)) {
+            return v.tag();
+        }
+    }
+    return 0;
+}
+
+const COUNT: usize = 1024;
+
+// The compiler keeps the default comparison out of line in large programs.
+@codegen::noinline
+fn same(a: &Op, b: &Op): bool => *a == *b;
+
+@codegen::noinline
+fn same_tag(a: &Op, b: &Op): bool => a.tag() == b.tag();
+
+fn time<const TAG: usize>(ops: &Op[COUNT], wanted: &Op): f64 {
+    var best: u64 = 1 << 60;
+    for (_round in 0..40) {
+        let start = Instant::now();
+        var hits: i32 = 0;
+        for (_repeat in 0..64) {
+            for (op in *ops) {
+                let equal = if (TAG == 1) { same_tag(op, wanted) } else { same(op, wanted) };
+                if (equal) {
+                    hits += 1;
+                }
+            }
+        }
+        hint::black_box(hits);
+        best = best.min(start.elapsed().as_nanos().expect("timer overflow"));
+    }
+    return (best as f64) / 65536.0;
+}
+
+fn main() fails io::IoError {
+    let first: Op[COUNT] = [.a0; COUNT];
+    let last: Op[COUNT] = [.a63; COUNT];
+    let head = time<0>(&first, &.a0);
+    let tail = time<0>(&last, &.a63);
+    let tag = time<1>(&last, &.a63);
+    try io::println($"== first variant {head} ns");
+    try io::println($"== last variant {tail} ns");
+    try io::println($"tag last variant {tag} ns");
+    return ok();
+}

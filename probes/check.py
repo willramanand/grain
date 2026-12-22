@@ -54,6 +54,7 @@ def probe(agni):
     run(agni, "check", wide, "--lint")
     run(agni, "run", wide)
     run(agni, "run", wide, "--release")
+    run(agni, "run", HERE / "enum_equality.agni", "--release")
     run(agni, "lint", "--test", "--deny-warnings", cwd=CONSUMER)
     run(agni, "run", arithmetic)
     run(agni, "run", cwd=CONSUMER)
