@@ -159,7 +159,6 @@ BODY = """
 @codegen::inline
 @ATTR
 fn displacementN<const D: usize>(key: &u32xN, radius: f32, shift: &mut f32xN[4]) {
-    var word = u32xN::splat(0);
     @WORD
     var square = f32xN::splat(0.0);
     for (i in 0..D) {
@@ -254,7 +253,6 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
     for (i in 0..D) {
         floor[i] = @FLOOR;
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32xN::splat(0);
         @INDEX
         base = base +% index *% PRIME[i];
     }
@@ -304,7 +302,6 @@ fn scanN<const D: usize, const M: usize, const KIND: usize, const CACHED:usize>(
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32xN::splat(0);
         @HASH
         let bits = memory::bitcast<i32xN>(hash) >> 8;
         *out = (bits as f32xN) * (1.0 / 8388608.0);
@@ -572,14 +569,14 @@ def specialization(width, feature):
              if width == 8 else 'pos[i].floor()')
     text = text.replace('@FLOOR', floor)
     if width == 16:
-        text = text.replace('@INDEX', 'wide::lattice16(&floor[i], &mut index);')
-        text = text.replace('@WORD', 'wide::mix16(key, &mut word);')
-        text = text.replace('@HASH', 'wide::mix16(&(winner ^ 0xD1B54A35), &mut hash);')
+        text = text.replace('@INDEX', 'var index = u32x16::splat(0); wide::lattice16(&floor[i], &mut index);')
+        text = text.replace('@WORD', 'var word = u32x16::splat(0); wide::mix16(key, &mut word);')
+        text = text.replace('@HASH', 'var hash = u32x16::splat(0); wide::mix16(&(winner ^ 0xD1B54A35), &mut hash);')
     else:
         lattice = 'index_bits4' if width == 4 else 'lattice8'
-        text = text.replace('@INDEX', f'index = cpu::{lattice}(floor[i]);')
-        text = text.replace('@WORD', f'word = cpu::mix{width}(*key);')
-        text = text.replace('@HASH', f'hash = cpu::mix{width}(winner ^ 0xD1B54A35);')
+        text = text.replace('@INDEX', f'let index = cpu::{lattice}(floor[i]);')
+        text = text.replace('@WORD', f'var word = cpu::mix{width}(*key);')
+        text = text.replace('@HASH', f'let hash = cpu::mix{width}(winner ^ 0xD1B54A35);')
     for prefix in ('x', '0..', 'apply', 'displacement', 'finish', 'faces', 'scan', 'metric', 'resolve'):
         text = text.replace(prefix + 'N', prefix + str(width))
     return text

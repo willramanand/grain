@@ -635,8 +635,7 @@ fn project_xy(local: &Point, code: &u32x8, table: &mut Projection[16]) {
                 key = key +% PRIMES[j];
             }
         }
-        var h = zero;
-        h = cpu::mix8(key);
+        let h = cpu::mix8(key);
         let a = one ^ (h << 31);
         let b = one ^ ((h & 2) << 30);
         let c = one ^ ((h & 4) << 29);

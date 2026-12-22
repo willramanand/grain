@@ -31,8 +31,7 @@ const PRIME: u32[4] = [kernel::X_PRIME, kernel::Y_PRIME, kernel::Z_PRIME, 0x27D4
 // a subnormal scale rounds just as in the scalar displacement.
 @codegen::inline
 fn displacement4<const D: usize>(key: &u32x4, radius: f32, shift: &mut f32x4[4]) {
-    var word = u32x4::splat(0);
-    word = cpu::mix4(*key);
+    var word = cpu::mix4(*key);
     var square = f32x4::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32x4>(word & 255) as f32x4) - 127.5;
@@ -164,8 +163,7 @@ fn scan4<
     for (i in 0..D) {
         floor[i] = pos[i].floor();
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32x4::splat(0);
-        index = cpu::index_bits4(floor[i]);
+        let index = cpu::index_bits4(floor[i]);
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
@@ -281,8 +279,7 @@ fn scan4<
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32x4::splat(0);
-        hash = cpu::mix4(winner ^ 0xD1B54A35);
+        let hash = cpu::mix4(winner ^ 0xD1B54A35);
         let bits = memory::bitcast<i32x4>(hash) >> 8;
         *out = (bits as f32x4) * (1.0 / 8388608.0);
     } else {
@@ -423,8 +420,7 @@ pub(pkg) fn apply4(
 @target::arch("x86_64")
 @codegen::target_feature("avx2")
 fn displacement8<const D: usize>(key: &u32x8, radius: f32, shift: &mut f32x8[4]) {
-    var word = u32x8::splat(0);
-    word = cpu::mix8(*key);
+    var word = cpu::mix8(*key);
     var square = f32x8::splat(0.0);
     for (i in 0..D) {
         let d = (memory::bitcast<i32x8>(word & 255) as f32x8) - 127.5;
@@ -564,8 +560,7 @@ fn scan8<
     for (i in 0..D) {
         floor[i] = hw::_mm256_floor_ps(hw::M256::from_repr(pos[i])).repr();
         local[i] = pos[i] - floor[i] - 0.5;
-        var index = u32x8::splat(0);
-        index = cpu::lattice8(floor[i]);
+        let index = cpu::lattice8(floor[i]);
         base = base +% index *% PRIME[i];
     }
     // All site costs are finite and nonnegative. The same strict comparisons
@@ -2166,8 +2161,7 @@ fn scan8<
         }
         *out = sites[0];
     } else if (q.output == VALUE) {
-        var hash = u32x8::splat(0);
-        hash = cpu::mix8(winner ^ 0xD1B54A35);
+        let hash = cpu::mix8(winner ^ 0xD1B54A35);
         let bits = memory::bitcast<i32x8>(hash) >> 8;
         *out = (bits as f32x8) * (1.0 / 8388608.0);
     } else {
