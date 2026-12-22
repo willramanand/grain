@@ -105,7 +105,7 @@ These rows are consistently slower in `v3/v2`. All are AVX2.
 | minkowski | 4D tileable | 1.051 | 1.046 |
 | simplex_warp | 2D positions | 1.050 | 1.061 |
 
-They run in the AVX2 interpreter. The 4D `perlin_independent` rows warp a simplex field, so they also include the support change. The Perlin warps now pay for a call that used to be inlined, which is the price of the second fix. In the same comparison 41 rows are consistently faster. We accept these nine.
+They run in the AVX2 interpreter. The 4D `perlin_independent` rows and `perlin_warp` 4D positions warp a simplex field, so they also include the simplex support change. The Perlin warps now pay for a call that used to be inlined, which is the price of the second fix. In the same comparison 41 rows are consistently faster. We accept these nine.
 
 **Open:** the cause of the `minkowski`, `simplex_matrix_progressive` and `simplex_warp` rows is not known. Changed code generation around the interpreter loop is a guess that no measurement has tested.
 

@@ -6,7 +6,7 @@ arithmetic to enclose a real result. A lane can use an endpoint only
 when both endpoints convert to the same binary32 value. Otherwise the
 lane calls the scalar operation. The test works because rounding is
 monotone. Neither acceptance test uses the graph's error tolerance.
-The same checks apply in both profiles. The range reduction uses AVX
+The range reduction uses AVX
 floor and the endpoint conversions use AVX binary64-to-binary32
 conversion on finite values with magnitude below 2³⁴. Exponent assembly
 converts integral values in [873,1055] to signed 32-bit lanes.
