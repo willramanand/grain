@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "date": "2026-12-22",
+  "host": {
+    "cpu": "Intel Core i9-13900K",
+    "os": "Windows 11 build 26300",
+    "logical_cpu": 6,
+    "isa": "AVX2, no AVX-512"
+  },
+  "llvm": "23.1.6 in both compilers",
+  "build": "agni build --offline --release in bench/families and bench/candidate",
+  "arguments": {
+    "families v0 to v2": "fast",
+    "families v3": "none, the profile argument is gone"
+  },
+  "builds": {
+    "v0": {
+      "revision": "6b99a3f0c5b99b5d52fd70876cb9e0dffcbfc429",
+      "note": "Before the migration. Baseline.",
+      "compiler": {
+        "version": "0.9.0",
+        "agni_exe_sha256": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63"
+      },
+      "sha256": {
+        "families": "4e57406e7c2b56f949789f4f2b9272cc994730f416148008d07d4cec30aab700",
+        "candidate": "ebd52e4ccc18631d115478351bd5b5b302d63141b2909bc6aedd22265087bdf6"
+      }
+    },
+    "v0b": {
+      "revision": "6b99a3f0c5b99b5d52fd70876cb9e0dffcbfc429",
+      "note": "Copy of v0, the A/A control.",
+      "compiler": {
+        "version": "0.9.0",
+        "agni_exe_sha256": "507008178c85890405792ffbbd33fbfe53887d56d6b09e9d92b02e0fc8c29e63"
+      },
+      "sha256": {
+        "families": "4e57406e7c2b56f949789f4f2b9272cc994730f416148008d07d4cec30aab700",
+        "candidate": "ebd52e4ccc18631d115478351bd5b5b302d63141b2909bc6aedd22265087bdf6"
+      }
+    },
+    "v1": {
+      "revision": "2777c5b9e323264bebd28fcff977027c36bd39f4",
+      "note": "Same code in Agni 0.10 syntax.",
+      "compiler": {
+        "version": "0.10.0",
+        "agni_exe_sha256": "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
+      },
+      "sha256": {
+        "families": "3858e5c1ade7101f62c89bc6de6109c4c046257f3a9f175a0392174d3aa4956e",
+        "candidate": "d415276f1e19b5dedd43750cbf46b4f6f4db68197ebb1573526a2bb96c518069"
+      }
+    },
+    "v2": {
+      "revision": "2c154b0ce06873cab78117e1995bff27465a2271",
+      "note": "Edition 2 API.",
+      "compiler": {
+        "version": "0.10.0",
+        "agni_exe_sha256": "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
+      },
+      "sha256": {
+        "families": "fd773d2f84e6e2ac218fbfd1b758ff84f7a98951c618db91f068fd7180a4e769",
+        "candidate": "583e59cb4b50f0303cd49cdb07cec1d88dcf1a17514200ff22382933675fb96f"
+      }
+    },
+    "v3": {
+      "revision": "1ad80512dca92fa6e8db30ac35e575253c57c895",
+      "note": "Corrected simplex support, last API cuts and the fixes this comparison led to.",
+      "compiler": {
+        "version": "0.10.0",
+        "agni_exe_sha256": "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
+      },
+      "sha256": {
+        "families": "faa1fdbd473daef47bd6c7c6722680968793b472140c346365a265e48ca11f0c",
+        "candidate": "5142f5b49aa983225cfd3d9cb1f8dc050cecd22a4dc8a52d3105a3cd7fcc1145"
+      }
+    },
+    "v3a": {
+      "revision": "663b437723df7103f464986caa085dafd517499e",
+      "note": "v3 without those three fixes.",
+      "compiler": {
+        "version": "0.10.0",
+        "agni_exe_sha256": "6a15b98a1d047e9e4502a282eff0e05ee117bf9f940697d1a38db160e7a3a8ed"
+      },
+      "sha256": {
+        "candidate": "ae54b8481af717f67e5d12d1beeaddcb4b1b50c3356197ecb97cc7a018f2c36c"
+      }
+    }
+  },
+  "files": {
+    "families-0.csv": "255c0421791422c84f6d2480218c15586fae27f999b9ee6eeb976884976e51a8",
+    "families-1.csv": "486473003654c07467d3ba397450a520ce9e1497a3e8708e42c91e5f52ac469e",
+    "families-2.csv": "f437c738aef179abf411e229bdddd13e1f85c129cd56f77b42650961f4ad8f17",
+    "families-3.csv": "718720764fa7746210b02ea460ce07c06567366c2a114704deb01e64824cb67e",
+    "families-4.csv": "650f1836f3717714087dcd0382919b4df7977f37179199961ea5d41c44b953c6",
+    "families-5.csv": "1f31a6e025fa0edc2ad208409d8c2cf8b60485406020edc5e54f7433412c0683",
+    "families-report.csv": "1ce4fd38d9272537c9effa484777a8a4ec6b9090eecc0bd5f334ee71513d1a0e",
+    "graphs-0.csv": "1bf95079d00a4cfb5ac0da3b07338642d250224cb41c1c85b03d0cd140515a65",
+    "graphs-1.csv": "340fa3fe3635a5beae2d12928ac8bcb59117e5ffec13ea6a00a0c81ab3f1e147",
+    "graphs-2.csv": "dba22a5c810b09c9ba6b904d478db02c27d77237090635dc0d6b6479cb2de639",
+    "graphs-3.csv": "74c656bd63afe8e2ed6e39721077181fff28218ce78312f5e0209a1eecf564ef",
+    "graphs-4.csv": "0d2e961b5ae2c473e4c2fc177323c212e3d02467d0a120262f0b7cd9d6e694e8",
+    "graphs-report.csv": "4db3475ae8c6033f93daf0688fec59963417a6bc026f3358a34a93028bcfe9c3",
+    "scalar-0.csv": "3846842d38b6ba7f5dce8c0a8d0785fcea30112c3c567abe8bfde6054842fde6",
+    "scalar-1.csv": "c687651fdd29b6d8d8bd0f5346192b5870ba660fe0946b76f12330d2ef899bf8",
+    "scalar-2.csv": "9a478d581b1bd71419b72c327e306a10d87ed14a36a11107aac850c18da05452",
+    "scalar-3.csv": "f7f96f10b95ace1075ec919f9ebe4addecd1d249b736b9bf2bd123ce42fb1f35",
+    "scalar-4.csv": "6730bb87f08db3ae0294994d34a2c3097a82908ffddd2e90b111d6c865b6b32b",
+    "scalar-report.csv": "fe7b68c51c678e5aa550c9728d9e8319ced83dfc33f54836a3ca164bd154a65b"
+  }
+}
