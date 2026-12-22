@@ -3,7 +3,7 @@
 This compares Grain on Agni 0.10.1 with the last revision on Agni 0.10.0, and with the baseline on Agni 0.9.0 from the [previous comparison](../agni-0.10/README.md). It answers three questions.
 
 - **Did Agni 0.10.1 change the speed?** No. From the same source it produces the same executable, byte for byte.
-- **Do the 52 rows that Agni 0.10.0 made slower recover?** Not through the compiler. A change in Grain brings back most of them: 6 of the 52 are still consistently slower than on 0.9.0, by at most 9 percent.
+- **Do the 52 rows that Agni 0.10.0 made slower recover?** Not through the compiler. A change in Grain brings back most of them: 6 of the 52 are still consistently slower than on 0.9.0, by at most 9 percent. Three of those 6 also compute [different samples](#what-the-v0-columns-include) than the baseline.
 - **Are the nine slower AVX2 rows still there?** No. All nine are within 4 percent of the baseline, and none is consistently slower.
 
 The final build gives the same samples as the build before it in every row. Against it, 597 of 1,365 rows are consistently faster and 2 are slower. The gain comes from [one comparison](#cause-of-the-slower-warps) that the interpreters made for every packet.
@@ -20,6 +20,14 @@ FastNoise2 is not part of this comparison.
 | final | `0894ed0` | 0.10.1 | Small helpers by value, operations compared by tag |
 
 The `new` executables have the same SHA-256 as the `old` ones. The same is true for `2777c5b`, the revision on which the 52 rows were found. Its executables from 0.10.1 match the recorded 0.10.0 hashes. All compilers use LLVM 23.1.6. [manifest.json](manifest.json) has the revisions and the hashes of compilers, executables and CSV files.
+
+A later commit removes unused zero vectors from the cell search and the stream kernels, which changes the executables slightly. A check against final with six family passes and three graph passes gave the same samples in every row, and no row was consistently faster or slower. The files of that check are not kept.
+
+### What the v0 columns include
+
+**`old/v0` and `final/v0` do not show the compiler alone.** Between v0 and old, Grain also got the Edition 2 API, the corrected simplex support, and fixes for the regressions these caused. The [previous comparison](../agni-0.10/README.md#builds) separates the causes. Its `v1/v0` is the compiler, `v2/v1` the API, and `v3/v2` the support change and the last API cuts.
+
+The support change gives different samples wherever 3D or 4D simplex takes part, including as the field of a warp. That is 185 of the 448 family rows on each backend, and the 3D rows of the graphs S3 and G3. For them the ratio compares different work. The column `final/v0_same_output` in the reports says `no` for these rows. The tables of single rows below mark them or say that there are none. `new/old` and `final/new` have the same samples in every row.
 
 ## Method
 
@@ -56,7 +64,7 @@ The 13 workload graphs run in compiled schedules and make no such comparison. Th
 
 ## The 52 rows
 
-In this session 28 of the 52 rows are consistently slower in `old/v0`, and 6 in `final/v0`. In the final build 29 are within 2 percent of the baseline or faster. The five worst rows of the previous comparison, all 2D positions on portable4:
+In this session 28 of the 52 rows are consistently slower in `old/v0`, and 6 in `final/v0`. The 52 were found in `v1/v0`, which compares the same work. The two ratios here do not for 28 of the 52 rows, whose samples changed with the simplex support. Of these 28, 11 are consistently slower in `old/v0` and 3 in `final/v0`. In the final build 29 are within 2 percent of the baseline or faster. The five worst rows of the previous comparison, all 2D positions on portable4 and with the same samples as v0:
 
 | Family | old/v0 | final/new | final/v0 |
 |---|---:|---:|---:|
@@ -68,42 +76,42 @@ In this session 28 of the 52 rows are consistently slower in `old/v0`, and 6 in 
 
 ## The nine AVX2 rows
 
-These were consistently slower after the simplex support change. `v3/v2` is the ratio in the previous comparison.
+These were consistently slower after the simplex support change. `v3/v2` is the ratio in the previous comparison. The last column says whether the samples are those of v0.
 
-| Family | Dimension, layout | v3/v2 | old/v0 | final/v0 |
-|---|---|---:|---:|---:|
-| minkowski | 3D grid | 1.073 | 1.025 | 1.037 |
-| perlin_independent | 4D positions | 1.063 | 1.027 | 0.992 |
-| simplex_matrix_progressive | 2D grid | 1.062 | 0.963 | 0.945 |
-| perlin_independent | 2D grid | 1.062 | 1.045 | 1.034 |
-| simplex_matrix_progressive | 2D positions | 1.062 | 0.965 | 0.940 |
-| perlin_independent | 4D grid | 1.059 | 1.026 | 1.003 |
-| perlin_warp | 4D positions | 1.056 | 1.051 | 1.008 |
-| minkowski | 4D tileable | 1.051 | 1.030 | 1.001 |
-| simplex_warp | 2D positions | 1.050 | 0.990 | 0.957 |
+| Family | Dimension, layout | v3/v2 | old/v0 | final/v0 | Same samples as v0 |
+|---|---|---:|---:|---:|---|
+| minkowski | 3D grid | 1.073 | 1.025 | 1.037 | yes |
+| perlin_independent | 4D positions | 1.063 | 1.027 | 0.992 | no |
+| simplex_matrix_progressive | 2D grid | 1.062 | 0.963 | 0.945 | yes |
+| perlin_independent | 2D grid | 1.062 | 1.045 | 1.034 | yes |
+| simplex_matrix_progressive | 2D positions | 1.062 | 0.965 | 0.940 | yes |
+| perlin_independent | 4D grid | 1.059 | 1.026 | 1.003 | no |
+| perlin_warp | 4D positions | 1.056 | 1.051 | 1.008 | no |
+| minkowski | 4D tileable | 1.051 | 1.030 | 1.001 | yes |
+| simplex_warp | 2D positions | 1.050 | 0.990 | 0.957 | yes |
 
 ## Remaining slower rows
 
 Every row that is consistently slower in `final/v0`:
 
-| Family | Dimension, layout | Backend | old/v0 | final/v0 | Among the 52 |
-|---|---|---|---:|---:|---|
-| gradient_grid_progressive | 3D grid | AVX2 | 1.092 | 1.087 | yes |
-| super_outer_independent | 2D grid | AVX2 | 1.084 | 1.084 | no |
-| distance | 3D positions | AVX2 | 1.007 | 1.072 | no |
-| dynamic_progressive | 3D grid | portable4 | 1.046 | 1.060 | yes |
-| fbm | 2D positions | AVX2 | 1.088 | 1.058 | yes |
-| super_simplex | 2D positions | AVX2 | 1.011 | 1.057 | no |
-| simplex_matrix_progressive | 3D positions | AVX2 | 1.069 | 1.055 | no |
-| super_outer_independent | 2D positions | portable4 | 1.110 | 1.055 | no |
-| simplex_matrix_independent | 3D grid | AVX2 | 1.065 | 1.055 | yes |
-| gradient | 3D positions | AVX2 | 0.982 | 1.054 | no |
-| gradient_grid_progressive | 2D grid | portable4 | 1.088 | 1.053 | yes |
-| super_outer_progressive | 2D positions | portable4 | 1.087 | 1.052 | yes |
+| Family | Dimension, layout | Backend | old/v0 | final/v0 | Among the 52 | Same samples as v0 |
+|---|---|---|---:|---:|---|---|
+| gradient_grid_progressive | 3D grid | AVX2 | 1.092 | 1.087 | yes | no |
+| super_outer_independent | 2D grid | AVX2 | 1.084 | 1.084 | no | yes |
+| distance | 3D positions | AVX2 | 1.007 | 1.072 | no | yes |
+| dynamic_progressive | 3D grid | portable4 | 1.046 | 1.060 | yes | no |
+| fbm | 2D positions | AVX2 | 1.088 | 1.058 | yes | yes |
+| super_simplex | 2D positions | AVX2 | 1.011 | 1.057 | no | yes |
+| simplex_matrix_progressive | 3D positions | AVX2 | 1.069 | 1.055 | no | no |
+| super_outer_independent | 2D positions | portable4 | 1.110 | 1.055 | no | yes |
+| simplex_matrix_independent | 3D grid | AVX2 | 1.065 | 1.055 | yes | no |
+| gradient | 3D positions | AVX2 | 0.982 | 1.054 | no | yes |
+| gradient_grid_progressive | 2D grid | portable4 | 1.088 | 1.053 | yes | yes |
+| super_outer_progressive | 2D positions | portable4 | 1.087 | 1.052 | yes | yes |
 
 `gradient` and `distance` on 3D positions, at about 0.3 ns per sample, are also the two rows that are slower in `final/new`.
 
-**Open:** the cause of these twelve is not known. They were not disassembled, and code placement alone can move a row this far.
+**Open:** four of the twelve compute different samples than v0, so their ratio includes the simplex support change: `dynamic_progressive`, `gradient_grid_progressive` and `simplex_matrix_independent` on the 3D grid, and `simplex_matrix_progressive` on 3D positions. How much of it the support explains was not measured. The cause of the other eight is not known. None of the twelve was disassembled, and code placement alone can move a row this far.
 
 ## Cause of the slower warps
 
