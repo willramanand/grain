@@ -70,28 +70,15 @@ the recorded diagnostic. These are separate from package sources.
 
 ### Wide-vector calling convention
 
-The pin rejects functions explicitly annotated for AVX2 that take or
-return a 32-byte vector by value (E0901). Baseline functions do accept
-these parameters. A baseline helper called from a feature-enabled function
-can then use an incompatible convention. In the first experimental P2
-loop the caller passed two addresses in RCX and RDX, while the callee
-loaded additional input through R8 and R9. The [minimal isolated reproducer](../probes/simd/wide-abi.agni.txt)
-adds 1 and 2, expecting eight 3s and exit 0. On this AVX2 host it exited
-with 0xc0000005 in both modes before returning valid output.
-The reproducer is deliberately excluded from the automated tests.
-To reproduce this compiler failure in an isolated build, expect a process
-crash on the affected compiler.
+AVX2 functions can take and return 32-byte vectors by value. Agni passes
+wide vectors indirectly, so a baseline function and an AVX2 function agree
+on the call. The [regression check](../probes/simd/wide_abi.agni) calls a
+baseline and an AVX2 function by value, neither of them inlined. The probe
+driver runs it in both modes.
 
-```powershell
-Copy-Item probes/simd/wide-abi.agni.txt .work/wide_abi.agni
-& $agni run .work/wide_abi.agni
-& $agni run --release .work/wide_abi.agni
-```
-
-The shipped AVX2 functions use references for vector parameters and
-results throughout. A small isolated loop using this convention passed
-1,032 AVX2 versus scalar comparisons in both modes. The independent
-oracle exercises the same kernels through public entry points.
+Agni 0.10.0 and older rejected the AVX2 signature (E0901) and crashed with
+0xc0000005 in the baseline call. Grain therefore passes every wide vector
+by reference.
 
 ### Release code generation
 

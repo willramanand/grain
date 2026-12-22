@@ -19,7 +19,6 @@ EXPECTED = {
     "capture": "E0202",
     "generic": "E0102",
     "guard": "E0851",
-    "signature": "E0901",
 }
 
 
@@ -51,6 +50,10 @@ def probe(agni):
     run(agni, "check", candidate, "--lint")
     run(agni, "run", candidate)
     run(agni, "run", candidate, "--release")
+    wide = HERE / "simd/wide_abi.agni"
+    run(agni, "check", wide, "--lint")
+    run(agni, "run", wide)
+    run(agni, "run", wide, "--release")
     run(agni, "lint", "--test", "--deny-warnings", cwd=CONSUMER)
     run(agni, "run", arithmetic)
     run(agni, "run", cwd=CONSUMER)

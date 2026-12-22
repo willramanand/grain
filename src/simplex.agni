@@ -713,11 +713,7 @@ pub(pkg) fn scan<const D: usize>(
     for (group in 0..groups) {
         let x = f32x8::load(xs, group * 8);
         let y = f32x8::load(ys, group * 8);
-        let z: f32x8 = if (D == 3) {
-            f32x8::load(zs, group * 8)
-        } else {
-            f32x8::splat(0.0)
-        };
+        let z = if (D == 3) { f32x8::load(zs, group * 8) } else { f32x8::splat(0.0) };
         if (!(x.abs().lanes_le(bound) & y.abs().lanes_le(bound) & z.abs().lanes_le(bound)).all()) {
             *checked = group * 8;
             return null;
