@@ -72,7 +72,8 @@ def build(directory, revision, compiler, manifest, families):
     for command in (["fmt", "src"], ["lint", "--locked", "--offline", "--deny-warnings"],
                     ["build", "--locked", "--offline", "--release", "-o", exe]):
         subprocess.run([compiler, *command], cwd=driver, check=True)
-    return exe
+    # Drivers before 7868e34 require a profile. Later ones accept only the rounds.
+    return [exe, str(ROUNDS), *(["fast"] if "g::Profile" in code else [])]
 
 
 def summarize(rows, expected):
@@ -140,13 +141,13 @@ def main():
     path = folder / f"{args.suite}-trials.csv"
     if args.agni:
         with tempfile.TemporaryDirectory() as tmp:
-            exes = {name: build(Path(tmp) / name, revision, args.agni.resolve(), report, families)
+            runs = {name: build(Path(tmp) / name, revision, args.agni.resolve(), report, families)
                     for name, revision, report in zip(("before", "after"),
                                                        (before, after), reports)}
             timing.affinity(os.getpid(), args.cpu, set_mask=True)
             rows = []
             for i, name in enumerate(ORDER):
-                out = subprocess.check_output([exes[name], str(ROUNDS), "fast"], text=True)
+                out = subprocess.check_output(runs[name], text=True)
                 rows.extend({"pass": i, "build": name, **r} for r in csv.DictReader(io.StringIO(out)))
                 print(i + 1, name, flush=True)
             summarize(rows, expected)

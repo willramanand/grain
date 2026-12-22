@@ -87,6 +87,8 @@ Builds v0 to v2 also have a `continuous` family, which used the support that `si
 
 The last fix also makes scalar simplex faster than the baseline: S2 positions 0.81, S2 grid 0.93, G3 positions 0.89. See [scalar-report.csv](scalar-report.csv). None of the fixes changes a sample.
 
+The 6 to 19 percent for `ced63ed` come from a diagnostic run that was not recorded. v3a was recorded for graphs only, so the CSV files here cannot confirm that row.
+
 ## Remaining rows
 
 These rows are consistently slower in `v3/v2`. All are AVX2.
@@ -103,7 +105,9 @@ These rows are consistently slower in `v3/v2`. All are AVX2.
 | minkowski | 4D tileable | 1.051 | 1.046 |
 | simplex_warp | 2D positions | 1.050 | 1.061 |
 
-They run in the AVX2 interpreter. The 4D `perlin_independent` rows warp a simplex field, so they also include the support change. The Perlin warps now pay for a call that used to be inlined, which is the price of the second fix. The other rows are likely changes in code generation around the interpreter loop, but that was not isolated per row. In the same comparison 41 rows are consistently faster. We accept these nine.
+They run in the AVX2 interpreter. The 4D `perlin_independent` rows warp a simplex field, so they also include the support change. The Perlin warps now pay for a call that used to be inlined, which is the price of the second fix. In the same comparison 41 rows are consistently faster. We accept these nine.
+
+**Open:** the cause of the `minkowski`, `simplex_matrix_progressive` and `simplex_warp` rows is not known. Changed code generation around the interpreter loop is a guess that no measurement has tested.
 
 In `v2/v1`, `cell_lookup` 3D grid is at 1.056 with a lowest pass of 1.021. Its code did not change, and its `v3/v0` is 1.003.
 

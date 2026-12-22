@@ -1,9 +1,10 @@
 """Time several Grain builds in one interleaved session and attribute the differences.
 
-Builds are named NAME=EXE[,ARG...]. Name one build twice to get an A/A control.
+Builds are named NAME=EXE[,ARG...]. Pass one executable under two names to get
+an A/A control.
 Unlike compare_paths.py, the builds may give different samples, so every row
-keeps its output digest. Each `run` appends one pass to a CSV file; `report`
-reads all passes. Never scores FastNoise2.
+keeps its output digest. Each `run` writes one pass to its own CSV file and
+replaces an existing one. `report` reads all passes. Never scores FastNoise2.
 """
 import argparse
 import csv
@@ -161,6 +162,8 @@ def main():
     if args.command == "report":
         rows = list(summarize(args.inputs, args.pairs))
     else:
+        if len({name for name, _, _ in args.builds}) != len(args.builds):
+            parser.error("every --build needs its own name")
         timing.affinity(os.getpid(), args.cpu, set_mask=True)
         if args.suite == "families":
             rows = list(families(args.builds, args.index, args.rounds))
